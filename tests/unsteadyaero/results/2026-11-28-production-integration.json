@@ -1,0 +1,510 @@
+{
+  "date": "2026-11-28",
+  "project_base": "46ebb5d355afeef91d62b859bb83d76883e8720f",
+  "openfast": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+  "r_test": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+  "host": "macOS-26.5.2-arm64-arm-64bit",
+  "backend": "Kokkos 5.3.0 Serial, host per-node production paths",
+  "precision": "OpenFAST DOUBLE_PRECISION=ON, Release, OPENMP=OFF",
+  "comparison_precision": "Native .outb data are decoded from quantized output. Linearization arrays are parsed at the precision written to .lin files. Full-precision public-entry comparisons use the separate L0 oracle.",
+  "normal_entry_points": [
+    "unsteadyaero_driver",
+    "aerodyn_driver",
+    "openfast"
+  ],
+  "source_sha256": {
+    "src/modules/aerodyn/src/UnsteadyAero.f90": "e4763b72aa03da932de45693842a85244d8bc59de5d13518c8aad36a31a5a437",
+    "src/modules/kokkos/ofk_kernels.cmake": "792f47a1eaf098d1944f2110afad449e19650ababffd5a9cf49afacf30dd1cf9",
+    "src/modules/kokkos/src/unsteadyaero/attached_flow.cpp": "fc7d3b4fe81e888705d0e0872cc9262725782c030e706eed21add73d540c11af",
+    "src/modules/kokkos/src/unsteadyaero/attached_flow.hpp": "10b114db22917c14c8fe6260ab3d1a759d976178a8c6dddf1b46cc131d9bf8f8",
+    "src/modules/kokkos/src/unsteadyaero/boeing_vertol.cpp": "594be70c37ceca4953237a069547f3082b2aeeb75795ebc797f8744841bfc1ff",
+    "src/modules/kokkos/src/unsteadyaero/boeing_vertol.hpp": "2c3404a3d0e43b4b70e9cd28509290b819e454786d35700cd26ccceb5c5351a4",
+    "src/modules/kokkos/src/unsteadyaero/continuous_loads.cpp": "0caf3d741bb1979d29da49d662260ec2264c13b646f40057504d8164f60ca21b",
+    "src/modules/kokkos/src/unsteadyaero/continuous_loads.hpp": "6fe4fe0f1cece382f0435089b8e7a02e9d7e754f8f393d604b9b90abaae70c35",
+    "src/modules/kokkos/src/unsteadyaero/continuous_rhs.cpp": "c4e63585b3d68b0cc9044cc65d64f04acc0ae2f1a25d3dc2fc00e270403317e4",
+    "src/modules/kokkos/src/unsteadyaero/continuous_rhs.hpp": "386fa93fb8550cca52f911cb0d8516301027318281789f58e162922bb00d3681",
+    "src/modules/kokkos/src/unsteadyaero/kelvin_loads.hpp": "4e8ca9f01315d857d362726d92e878e870b8d5e53ffbd9413638c8a2660c29a2",
+    "src/modules/kokkos/src/unsteadyaero/node_batch.hpp": "d73d5b3dad45801fdd8eeff8b9d0eb350091c59795e7e978237b2889c9fd6534"
+  },
+  "native_stress": {
+    "fixture": "ua_redfreq/UA2.dvr, except model/airfoil, 60 steps, 1 cycle, 12-degree amplitude. Model 7 uses ad_VerticalAxis_OLAF/Polars.dat. All decoded outputs including diagnostics checked.",
+    "run": "tests/unsteadyaero/time_drivers.py --pin <pin-driver> --port <production-driver> --cycles 1 --amplitude 12 --repeats 1 --require-identical --output <json>",
+    "cases": [
+      {
+        "model": 2,
+        "samples": 60,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0
+      },
+      {
+        "model": 3,
+        "samples": 60,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0
+      },
+      {
+        "model": 4,
+        "samples": 60,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0
+      },
+      {
+        "model": 5,
+        "samples": 60,
+        "channels": 28,
+        "max_abs_decoded_outb_diff": 0.0
+      },
+      {
+        "model": 6,
+        "samples": 60,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0
+      },
+      {
+        "model": 7,
+        "samples": 60,
+        "channels": 33,
+        "max_abs_decoded_outb_diff": 0.0
+      }
+    ]
+  },
+  "upstream_ctest": {
+    "baseline": {
+      "fortran_compiler": "arm64-apple-darwin20.0.0-gfortran",
+      "CMAKE_Fortran_FLAGS": "-march=armv8.3-a -ftree-vectorize -fPIC -fno-stack-protector -O2 -pipe -isystem <toolchain>/include -I<toolchain>/include",
+      "CMAKE_Fortran_FLAGS_RELEASE": "-O3",
+      "binaries_sha256": {
+        "unsteadyaero_driver": "6dedacb6512cf3bb90dd11b2010bef82b069a41cda0fd51f78151f746eef219a",
+        "aerodyn_driver": "86c469117f9c72e2e4883d6dd7951a1eee7517643cea096a13987489f5e027ee",
+        "openfast": "2a68dd4c3bb2b529b412d40bc25c05ad2262bb7499b4325b6e2f100bca22fce9"
+      },
+      "integration": {
+        "passed": [
+          "ad_BAR_SineMotion_UA4_DBEMT3",
+          "ad_Kite_OLAF",
+          "ad_VerticalAxis_OLAF",
+          "ua_redfreq"
+        ],
+        "failed": []
+      },
+      "linearization": {
+        "passed": [
+          "Fake5MW_AeroLin_B1_UA4_DBEMT3",
+          "Fake5MW_AeroLin_B3_UA6"
+        ],
+        "failed": []
+      }
+    },
+    "driver-on": {
+      "fortran_compiler": "arm64-apple-darwin20.0.0-gfortran",
+      "CMAKE_Fortran_FLAGS": "",
+      "CMAKE_Fortran_FLAGS_RELEASE": "-O3",
+      "binaries_sha256": {
+        "unsteadyaero_driver": "a5d8639e5d6da6899429b5209a0f1eab69074fc149cb0945536f5e8811cab5a8",
+        "aerodyn_driver": "545d66f907d9b9bae42fd9c19ddf729318cb79afa6dff7ff7c6a3b4aea381a3a",
+        "openfast": "84ffffba3b36d7c03982cd03387086010c7b2d327ea962853305e8d5244b7424"
+      },
+      "integration": {
+        "passed": [
+          "ad_BAR_SineMotion_UA4_DBEMT3",
+          "ad_Kite_OLAF",
+          "ad_VerticalAxis_OLAF",
+          "ua_redfreq"
+        ],
+        "failed": []
+      },
+      "linearization": {
+        "passed": [
+          "Fake5MW_AeroLin_B1_UA4_DBEMT3",
+          "Fake5MW_AeroLin_B3_UA6"
+        ],
+        "failed": []
+      }
+    }
+  },
+  "normal_driver_numerical_comparison": {
+    "ad_BAR_SineMotion_UA4_DBEMT3": {
+      "samples": 188,
+      "channels": 127,
+      "max_abs_decoded_outb_diff": 0.0
+    },
+    "ad_Kite_OLAF": {
+      "samples": 50,
+      "channels": 433,
+      "max_abs_decoded_outb_diff": 0.0
+    },
+    "ad_VerticalAxis_OLAF": {
+      "samples": 37,
+      "channels": 129,
+      "max_abs_decoded_outb_diff": 0.0
+    }
+  },
+  "full_simulator_linearization": {
+    "Fake5MW_AeroLin_B1_UA4_DBEMT3": {
+      "Fake5MW_AeroLin_B1_UA4_DBEMT3.1.AD.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 1943,
+        "max_abs_diff": 2.7755575615628914e-13,
+        "nonzero_differences": {
+          "A": {
+            "shape": [
+              28,
+              28
+            ],
+            "max_abs_diff": 2.4158453015843406e-13
+          },
+          "B": {
+            "shape": [
+              28,
+              7
+            ],
+            "max_abs_diff": 6.039613253960852e-14
+          },
+          "C": {
+            "shape": [
+              25,
+              28
+            ],
+            "max_abs_diff": 2.7755575615628914e-13
+          },
+          "D": {
+            "shape": [
+              25,
+              7
+            ],
+            "max_abs_diff": 3.1805477305676955e-15
+          }
+        }
+      },
+      "Fake5MW_AeroLin_B1_UA4_DBEMT3.1.ED.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 47,
+        "max_abs_diff": 1.0368239600211382e-10,
+        "nonzero_differences": {
+          "A": {
+            "shape": [
+              2,
+              2
+            ],
+            "max_abs_diff": 5.1719045712772527e-14
+          },
+          "B": {
+            "shape": [
+              2,
+              5
+            ],
+            "max_abs_diff": 3.197442310920451e-13
+          },
+          "C": {
+            "shape": [
+              3,
+              2
+            ],
+            "max_abs_diff": 1.7280399333685637e-11
+          },
+          "D": {
+            "shape": [
+              3,
+              5
+            ],
+            "max_abs_diff": 1.0368239600211382e-10
+          }
+        }
+      },
+      "Fake5MW_AeroLin_B1_UA4_DBEMT3.1.IfW.lin": {
+        "arrays_checked": [
+          "D",
+          "u",
+          "y"
+        ],
+        "total_values": 15,
+        "max_abs_diff": 0.0,
+        "nonzero_differences": {}
+      },
+      "Fake5MW_AeroLin_B1_UA4_DBEMT3.1.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 2851,
+        "max_abs_diff": 6.728441803716123e-09,
+        "nonzero_differences": {
+          "A": {
+            "shape": [
+              30,
+              30
+            ],
+            "max_abs_diff": 5.7276849929621676e-11
+          },
+          "B": {
+            "shape": [
+              30,
+              15
+            ],
+            "max_abs_diff": 1.3535839116229909e-12
+          },
+          "C": {
+            "shape": [
+              31,
+              30
+            ],
+            "max_abs_diff": 6.728441803716123e-09
+          },
+          "D": {
+            "shape": [
+              31,
+              15
+            ],
+            "max_abs_diff": 3.310560714453459e-10
+          }
+        }
+      }
+    },
+    "Fake5MW_AeroLin_B3_UA6": {
+      "Fake5MW_AeroLin_B3_UA6.1.AD.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 6094,
+        "max_abs_diff": 6.803446694902959e-13,
+        "nonzero_differences": {
+          "B": {
+            "shape": [
+              9,
+              255
+            ],
+            "max_abs_diff": 6.803446694902959e-13
+          },
+          "C": {
+            "shape": [
+              13,
+              9
+            ],
+            "max_abs_diff": 5.551115123125783e-13
+          },
+          "D": {
+            "shape": [
+              13,
+              255
+            ],
+            "max_abs_diff": 1.9242420157272733e-13
+          }
+        }
+      },
+      "Fake5MW_AeroLin_B3_UA6.1.ED.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 1231,
+        "max_abs_diff": 4.18367562815547e-10,
+        "nonzero_differences": {
+          "A": {
+            "shape": [
+              6,
+              6
+            ],
+            "max_abs_diff": 4.973799150320701e-14
+          },
+          "B": {
+            "shape": [
+              6,
+              105
+            ],
+            "max_abs_diff": 3.0020430585864233e-13
+          },
+          "C": {
+            "shape": [
+              4,
+              6
+            ],
+            "max_abs_diff": 6.778577699151356e-11
+          },
+          "D": {
+            "shape": [
+              4,
+              105
+            ],
+            "max_abs_diff": 4.18367562815547e-10
+          }
+        }
+      },
+      "Fake5MW_AeroLin_B3_UA6.1.IfW.lin": {
+        "arrays_checked": [
+          "D",
+          "u",
+          "y"
+        ],
+        "total_values": 15,
+        "max_abs_diff": 0.0,
+        "nonzero_differences": {}
+      },
+      "Fake5MW_AeroLin_B3_UA6.1.lin": {
+        "arrays_checked": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "u",
+          "x",
+          "xdot",
+          "y"
+        ],
+        "total_values": 13643,
+        "max_abs_diff": 1.9201024770154618e-08,
+        "nonzero_differences": {
+          "A": {
+            "shape": [
+              15,
+              15
+            ],
+            "max_abs_diff": 8.93507490218326e-11
+          },
+          "B": {
+            "shape": [
+              15,
+              363
+            ],
+            "max_abs_diff": 1.815170236341146e-11
+          },
+          "C": {
+            "shape": [
+              20,
+              15
+            ],
+            "max_abs_diff": 3.5906850825995207e-09
+          },
+          "D": {
+            "shape": [
+              20,
+              363
+            ],
+            "max_abs_diff": 1.9201024770154618e-08
+          }
+        }
+      }
+    }
+  },
+  "pilot_timing": {
+    "scope": "Standalone AeroDyn native driver, including its normal file I/O. One untimed warm-up and five alternating pairs per case on this Mac, one CPU thread. OLAF uses the repository\u2019s existing OLAF ports as well as UA. Baseline is the independent pin tree. The driver-off control compiles the OFF overlay with the same Fortran flags as driver-on (-O3).",
+    "cases": {
+      "baseline": {
+        "ad_BAR_SineMotion_UA4_DBEMT3": {
+          "pin_seconds": [
+            0.336965125054121,
+            0.3432471249252558,
+            0.3371572094038129,
+            0.3561262497678399,
+            0.34599687438458204
+          ],
+          "overlay_seconds": [
+            0.3270826656371355,
+            0.33009583316743374,
+            0.3278972087427974,
+            0.3411364993080497,
+            0.32779191713780165
+          ],
+          "pin_median_seconds": 0.3432471249252558,
+          "overlay_median_seconds": 0.3278972087427974,
+          "overlay_over_pin": 0.9552802774799616
+        },
+        "ad_Kite_OLAF": {
+          "pin_seconds": [
+            1.0323414169251919,
+            1.0388609170913696,
+            1.0333584994077682,
+            1.0374685004353523,
+            1.034741791896522
+          ],
+          "overlay_seconds": [
+            0.654332916252315,
+            0.6677468745037913,
+            0.6551623325794935,
+            0.658662292174995,
+            0.656428124755621
+          ],
+          "pin_median_seconds": 1.034741791896522,
+          "overlay_median_seconds": 0.656428124755621,
+          "overlay_over_pin": 0.6343883371642789
+        }
+      },
+      "driver-off": {
+        "ad_BAR_SineMotion_UA4_DBEMT3": {
+          "pin_seconds": [
+            0.3218737915158272,
+            0.3173234574496746,
+            0.32306633330881596,
+            0.31738574989140034,
+            0.31660945899784565
+          ],
+          "overlay_seconds": [
+            0.32144249975681305,
+            0.32618174981325865,
+            0.3234537495300174,
+            0.32189975026994944,
+            0.32565733324736357
+          ],
+          "pin_median_seconds": 0.31738574989140034,
+          "overlay_median_seconds": 0.3234537495300174,
+          "overlay_over_pin": 1.0191186896093896
+        },
+        "ad_Kite_OLAF": {
+          "pin_seconds": [
+            1.0237400000914931,
+            1.023840124718845,
+            1.0216970415785909,
+            1.0237748753279448,
+            1.0253342082723975
+          ],
+          "overlay_seconds": [
+            0.6549203330650926,
+            0.6552179995924234,
+            0.6588537497445941,
+            0.658711458556354,
+            0.6538277491927147
+          ],
+          "pin_median_seconds": 1.0237748753279448,
+          "overlay_median_seconds": 0.6552179995924234,
+          "overlay_over_pin": 0.640002031093543
+        }
+      }
+    }
+  }
+}

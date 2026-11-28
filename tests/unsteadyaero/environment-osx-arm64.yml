@@ -1,0 +1,12 @@
+# CPU baseline toolchain used for the first UA validation on Apple Silicon.
+# Keep the environment prefix free of spaces. This does not install Kokkos.
+name: ofk-ua-baseline
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - cmake=3.31.8
+  - ninja
+  - gfortran_osx-arm64=16.2.0
+  - openblas
+  - numpy=2.4.6

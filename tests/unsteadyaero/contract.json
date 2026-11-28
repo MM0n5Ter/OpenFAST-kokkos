@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "unit": "unsteadyaero",
+  "phase": "double-precision-production-model-kernels",
+  "production_port_implemented": true,
+  "production_scope": "Per-station double precision model kernels for UAMod 2 through 7. Public API, registry, time integration control, AFI, I/O and the steady bypass remain in Fortran. Single precision uses the pin implementation.",
+  "project_base_commit": "46ebb5d355afeef91d62b859bb83d76883e8720f",
+  "upstream_commit": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+  "rtest_commit": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+  "source": "modules/aerodyn/src/UnsteadyAero.f90",
+  "module": "UnsteadyAero",
+  "shared_dependencies": [
+    "UnsteadyAero_Types",
+    "AirfoilInfo",
+    "NWTC_Library",
+    "NWTC_LAPACK"
+  ],
+  "precision": {
+    "real_kind": "ReKi: resolve from the actual baseline build",
+    "time_kind": "DbKi: resolve from the actual baseline build",
+    "state_kind": "some continuous states use R8Ki regardless of ReKi",
+    "integer_kind": "IntKi or default INTEGER as declared; record actual build metadata",
+    "initial_target": "DOUBLE_PRECISION=ON",
+    "cross_compiler_abi_promised": false
+  },
+  "indexing": {
+    "i": "1-based node index within a blade",
+    "j": "1-based blade index",
+    "state_array_order": "follow the original Fortran declarations, node dimension first"
+  },
+  "input_fields": {
+    "U": {"unit": "m/s", "meaning": "relative air velocity magnitude"},
+    "alpha": {"unit": "rad", "meaning": "angle of attack"},
+    "Re": {"unit": "1", "meaning": "Reynolds number"},
+    "UserProp": {"unit": "table-defined", "meaning": "airfoil interpolation property"},
+    "v_ac": {"unit": "m/s", "shape": [2], "meaning": "relative velocity in the section frame"},
+    "omega": {"unit": "rad/s", "meaning": "section pitching/twisting rate"}
+  },
+  "output_fields": {
+    "Cl": {"unit": "1", "meaning": "lift coefficient"},
+    "Cd": {"unit": "1", "meaning": "drag coefficient"},
+    "Cm": {"unit": "1", "meaning": "quarter-chord pitching-moment coefficient; nose-up positive"},
+    "Cn": {"unit": "1", "meaning": "chord-normal force coefficient"},
+    "Cc": {"unit": "1", "meaning": "chord-tangential force coefficient"}
+  },
+  "history_objects": ["x", "xd", "OtherState", "m"],
+  "required_separation_between_oracle_sides": [
+    "independently initialized or deeply copied x, xd, OtherState, m and y",
+    "separate output file roots and units",
+    "identical physical inputs, initialization parameters and input sample times"
+  ],
+  "entries": [
+    {
+      "name": "UA_Init",
+      "kind": "subroutine",
+      "line": 1103,
+      "arguments": ["InitInp", "u", "p", "x", "xd", "OtherState", "y", "m", "Interval", "AFInfo", "AFIndx", "InitOut", "ErrStat", "ErrMsg"],
+      "behavior": "initialize parameters, states, workspace and output storage; y is not yet a calculated physical output"
+    },
+    {
+      "name": "UA_UpdateStates",
+      "kind": "subroutine",
+      "line": 2332,
+      "arguments": ["i", "j", "t", "n", "u", "uTimes", "p", "x", "xd", "OtherState", "AFInfo", "m", "ErrStat", "ErrMsg"],
+      "mutates": ["x", "xd", "OtherState", "m"],
+      "behavior": "advance state from t to t+Interval using sampled inputs and corresponding times"
+    },
+    {
+      "name": "UA_CalcOutput",
+      "kind": "subroutine",
+      "line": 3439,
+      "arguments": ["i", "j", "t", "u_in", "p", "x", "xd", "OtherState", "AFInfo", "y", "misc", "ErrStat", "ErrMsg"],
+      "mutates": ["y", "misc"],
+      "behavior": "calculate physical outputs at t; output evaluation is not workspace-pure"
+    },
+    {
+      "name": "UA_CalcContStateDeriv",
+      "kind": "subroutine",
+      "line": 2658,
+      "arguments": ["i", "j", "t", "u_in", "p", "x", "OtherState", "AFInfo", "m", "dxdt", "ErrStat", "ErrMsg"],
+      "behavior": "continuous state derivative; not covered solely by UAMod 2/3 cases"
+    },
+    {
+      "name": "UA_ReInit",
+      "kind": "subroutine",
+      "line": 984,
+      "arguments": ["p", "x", "xd", "OtherState", "m", "ErrStat", "ErrMsg"],
+      "behavior": "reinitialize state/workspace using existing parameters"
+    },
+    {
+      "name": "UA_InitStates_AllNodes",
+      "kind": "subroutine",
+      "line": 2519,
+      "arguments": ["u", "p", "x", "OtherState", "AFInfo", "AFIndx"],
+      "behavior": "initialize continuous states for all nodes; used by BEMT linearization setup"
+    },
+    {
+      "name": "UA_WriteOutputToFile",
+      "kind": "subroutine",
+      "line": 4090,
+      "arguments": ["t", "p", "y"],
+      "behavior": "write requested output channels with the existing file schema"
+    },
+    {
+      "name": "UA_End",
+      "kind": "subroutine",
+      "line": 4145,
+      "arguments": ["p"],
+      "behavior": "close the UA output file; generated Destroy routines are still needed for allocated data"
+    }
+  ],
+  "additional_public_constant": {"name": "UA_u_min", "value_expression": "0.01_ReKi", "line": 63},
+  "coupling_contexts": [
+    {"caller": "BEMT", "shed_effect": true, "evidence": "BEMT.f90:146"},
+    {"caller": "FVW/OLAF", "shed_effect": false, "evidence": "src/modules/aerodyn/src/FVW.f90:1700 (current overlay)"}
+  ],
+  "oracle": {
+    "initial_comparison": "frozen Fortran vs separately compiled renamed frozen Fortran",
+    "module_rename": "UnsteadyAero -> UnsteadyAero_ref",
+    "shared_types_renamed": false,
+    "sequence": ["CalcOutput(t)", "record outputs at t", "UpdateStates(t -> t+dt)"],
+    "initial_model_targets": [2, 3],
+    "active_dynamic_models": [2, 3, 4, 5, 6, 7],
+    "steady_mode": 0,
+    "rejected_by_pin": ["UAMod 8", "FLookup=false"],
+    "numeric_results": "See unit.md and results/ for backend-specific outcomes and gate scope",
+    "comparison": "exact initialized observables for ref/ref; do not compare undefined storage or accept empty dumps"
+  }
+}

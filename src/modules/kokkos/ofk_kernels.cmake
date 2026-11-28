@@ -24,6 +24,10 @@ include(${_ofk_dir}/../../cmake/ofk_options.cmake)
 separate_arguments(_ofk_fast_host_flags UNIX_COMMAND "${OFK_FAST_HOST_FLAGS}")
 add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/common/ofk_runtime.cpp
+  ${_ofk_dir}/src/unsteadyaero/continuous_rhs.cpp
+  ${_ofk_dir}/src/unsteadyaero/attached_flow.cpp
+  ${_ofk_dir}/src/unsteadyaero/boeing_vertol.cpp
+  ${_ofk_dir}/src/unsteadyaero/continuous_loads.cpp
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct.cpp
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_strict.cpp
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_fast.cpp
@@ -54,6 +58,9 @@ target_compile_options(ofk_kernels PRIVATE
 # (--fmad=true), so a TU in neither list would silently get FMA in device code. The pack TU of
 # induced-velocities is class B in both modes, hence "strict".
 set(OFK_STRICT_SOURCES ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_strict.cpp ${_ofk_dir}/src/induced-velocities/induced_velocities_pack.cpp ${_ofk_dir}/src/treecode/treecode_strict.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/continuous_rhs.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/attached_flow.cpp ${_ofk_dir}/src/unsteadyaero/boeing_vertol.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/continuous_loads.cpp)
 set(OFK_FAST_SOURCES ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_fast.cpp ${_ofk_dir}/src/treecode/treecode_fast.cpp)
 set(_ofk_strict_opts -ffp-contract=off)
 if(OFK_FAST_FMA)

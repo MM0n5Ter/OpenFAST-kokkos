@@ -1,0 +1,150 @@
+{
+  "date": "2026-11-28",
+  "cluster": "Discovery HPC",
+  "partition": "interactive",
+  "gpu_hardware": "NVIDIA H100 80GB HBM3, 9.0, 570.124.06",
+  "job_id": "7807418",
+  "openfast": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+  "rtest": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+  "project_base": "46ebb5d355afeef91d62b859bb83d76883e8720f",
+  "kokkos": {
+    "version": "5.3.0",
+    "commit": "dc826b0fad122b57fee60223e86154aecb8e60f4",
+    "cuda_toolkit": "12.8.1",
+    "host_compiler": "GNU 13.1.0",
+    "architecture": "HOPPER90"
+  },
+  "baseline_regression": {
+    "job": "7807380",
+    "test": "ua_redfreq",
+    "status": "PASS"
+  },
+  "public_and_device_ctests": {
+    "status": "PASS",
+    "tests": [
+      "l0_ua_ref_repeat",
+      "l0_ua_current",
+      "l0_ua_multi_instance",
+      "l0_ua_mutation",
+      "l0_ua_shed_off",
+      "l0_ua_other_models",
+      "l0_ua_derivative_methods",
+      "l0_ua_disabled",
+      "l0_ua_invalid",
+      "l0_ua_low_speed",
+      "l0_ua_multi_node",
+      "l0_ua_attached_batch",
+      "l0_ua_model_batch"
+    ],
+    "cuda_batch_comparisons": [
+      "PASS UA batch attached backend=Cuda seed=1 stations=257 fields=37 max_scaled_error=1.451e-15",
+      "PASS UA batch separation backend=Cuda seed=1 stations=257 fields=8 max_scaled_error=1.112e-16",
+      "PASS UA batch vortex backend=Cuda seed=1 stations=257 fields=5 max_scaled_error=4.031e-17",
+      "PASS UA batch discrete backend=Cuda seed=1 stations=257 fields=7 max_scaled_error=0",
+      "PASS UA batch loads backend=Cuda seed=1 stations=257 fields=8 max_scaled_error=5.338e-17",
+      "PASS UA batch attached backend=Cuda seed=7 stations=257 fields=37 max_scaled_error=8.415e-16",
+      "PASS UA batch separation backend=Cuda seed=7 stations=257 fields=8 max_scaled_error=1.111e-16",
+      "PASS UA batch vortex backend=Cuda seed=7 stations=257 fields=5 max_scaled_error=1.437e-16",
+      "PASS UA batch discrete backend=Cuda seed=7 stations=257 fields=7 max_scaled_error=0",
+      "PASS UA batch loads backend=Cuda seed=7 stations=257 fields=8 max_scaled_error=1.443e-16",
+      "PASS UA model batches backend=Cuda stations_per_family=192"
+    ]
+  },
+  "warm_abi_call_timings": [
+    "UA attached ABI timing backend=Cuda stations=1 samples=7 host_median_us=0.213 batch_median_us=49.996 host_over_batch=0.0043 checksum=-1.6123",
+    "UA attached ABI timing backend=Cuda stations=64 samples=7 host_median_us=7.060 batch_median_us=61.003 host_over_batch=0.1157 checksum=6.6282",
+    "UA attached ABI timing backend=Cuda stations=4096 samples=7 host_median_us=454.938 batch_median_us=584.513 host_over_batch=0.7783 checksum=-0.418625",
+    "UA attached ABI timing backend=Cuda stations=32768 samples=7 host_median_us=3606.660 batch_median_us=1963.771 host_over_batch=1.8366 checksum=2.9644"
+  ],
+  "slurm_runs": [
+    {
+      "job_id": "7807321",
+      "state": "COMPLETED",
+      "elapsed_seconds": 159,
+      "node": "gpu101",
+      "resources": "billing=6,cpu=6,mem=10G,node=1"
+    },
+    {
+      "job_id": "7807326",
+      "state": "FAILED",
+      "elapsed_seconds": 97,
+      "node": "gpu101",
+      "resources": "billing=8,cpu=8,mem=14G,node=1"
+    },
+    {
+      "job_id": "7807350",
+      "state": "COMPLETED",
+      "elapsed_seconds": 102,
+      "node": "gpu317",
+      "resources": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=20G,node=1"
+    },
+    {
+      "job_id": "7807375",
+      "state": "FAILED",
+      "elapsed_seconds": 3,
+      "node": "gpu101",
+      "resources": "billing=1,cpu=1,mem=2G,node=1"
+    },
+    {
+      "job_id": "7807380",
+      "state": "COMPLETED",
+      "elapsed_seconds": 4,
+      "node": "gpu101",
+      "resources": "billing=1,cpu=1,mem=3G,node=1"
+    },
+    {
+      "job_id": "7807381",
+      "state": "FAILED",
+      "elapsed_seconds": 49,
+      "node": "gpu317",
+      "resources": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=20G,node=1"
+    },
+    {
+      "job_id": "7807405",
+      "state": "COMPLETED",
+      "elapsed_seconds": 133,
+      "node": "gpu101",
+      "resources": "billing=8,cpu=8,mem=12G,node=1"
+    },
+    {
+      "job_id": "7807415",
+      "state": "FAILED",
+      "elapsed_seconds": 51,
+      "node": "gpu317",
+      "resources": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=20G,node=1"
+    },
+    {
+      "job_id": "7807416",
+      "state": "COMPLETED",
+      "elapsed_seconds": 159,
+      "node": "gpu101",
+      "resources": "billing=8,cpu=8,mem=12G,node=1"
+    },
+    {
+      "job_id": "7807418",
+      "state": "COMPLETED",
+      "elapsed_seconds": 102,
+      "node": "gpu317",
+      "resources": "billing=8,cpu=8,gres/gpu:h100=1,gres/gpu=1,mem=20G,node=1"
+    }
+  ],
+  "sha256": {
+    "src/modules/kokkos/ofk_kernels.cmake": "792f47a1eaf098d1944f2110afad449e19650ababffd5a9cf49afacf30dd1cf9",
+    "src/modules/aerodyn/src/UnsteadyAero.f90": "e4763b72aa03da932de45693842a85244d8bc59de5d13518c8aad36a31a5a437",
+    "src/modules/kokkos/src/unsteadyaero/attached_flow.cpp": "fc7d3b4fe81e888705d0e0872cc9262725782c030e706eed21add73d540c11af",
+    "src/modules/kokkos/src/unsteadyaero/attached_flow.hpp": "10b114db22917c14c8fe6260ab3d1a759d976178a8c6dddf1b46cc131d9bf8f8",
+    "src/modules/kokkos/src/unsteadyaero/boeing_vertol.cpp": "594be70c37ceca4953237a069547f3082b2aeeb75795ebc797f8744841bfc1ff",
+    "src/modules/kokkos/src/unsteadyaero/boeing_vertol.hpp": "2c3404a3d0e43b4b70e9cd28509290b819e454786d35700cd26ccceb5c5351a4",
+    "src/modules/kokkos/src/unsteadyaero/continuous_loads.cpp": "0caf3d741bb1979d29da49d662260ec2264c13b646f40057504d8164f60ca21b",
+    "src/modules/kokkos/src/unsteadyaero/continuous_loads.hpp": "6fe4fe0f1cece382f0435089b8e7a02e9d7e754f8f393d604b9b90abaae70c35",
+    "src/modules/kokkos/src/unsteadyaero/continuous_rhs.cpp": "c4e63585b3d68b0cc9044cc65d64f04acc0ae2f1a25d3dc2fc00e270403317e4",
+    "src/modules/kokkos/src/unsteadyaero/continuous_rhs.hpp": "386fa93fb8550cca52f911cb0d8516301027318281789f58e162922bb00d3681",
+    "src/modules/kokkos/src/unsteadyaero/kelvin_loads.hpp": "4e8ca9f01315d857d362726d92e878e870b8d5e53ffbd9413638c8a2660c29a2",
+    "src/modules/kokkos/src/unsteadyaero/node_batch.hpp": "d73d5b3dad45801fdd8eeff8b9d0eb350091c59795e7e978237b2889c9fd6534",
+    "tests/unsteadyaero/l0_attached_batch.cpp": "49cc91b9d827bb576b518432f754eb759bc2aabe0c1529a33b9e7b702511ff37",
+    "tests/unsteadyaero/l0_model_batch.cpp": "1ffd3f374d81daa71ee41c71abe58f07dc8a4ddf3540acdc60e4636730a6fb5c",
+    "tests/unsteadyaero/l0_ua.f90": "174c33688924cdf10bdfd6409d616a8b8f6a414df0f11db0fc5dd1c7d4847476",
+    "tests/unsteadyaero/separation_witness.f90": "70c232b952c333e951be726052998a81edddd783864aee58c0ed47e07cc8c89b",
+    "tests/unsteadyaero/CMakeLists.txt": "3367eb1509487697898aca9eeaf5825a4b5fbe5ce9d19c4d5c898db04053d215"
+  }
+}
