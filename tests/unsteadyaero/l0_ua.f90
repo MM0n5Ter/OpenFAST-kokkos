@@ -41,15 +41,17 @@ contains
     endif
   end subroutine
 
-  subroutine load_airfoil(filename,model,af)
+  subroutine load_airfoil(filename,model,af,table_mode)
     character(*), intent(in) :: filename
     integer, intent(in) :: model
     type(AFI_ParameterType), intent(out) :: af(1)
+    integer, optional, intent(in) :: table_mode
     type(AFI_InitInputType) :: init
     integer(IntKi) :: status
     character(ErrMsgLen) :: message
     init%InCol_Alfa=1; init%InCol_Cl=2; init%InCol_Cd=3; init%InCol_Cm=4
     init%InCol_Cpmin=0; init%AFTabMod=AFITable_1; init%UAMod=model
+    if(present(table_mode)) init%AFTabMod=table_mode
     init%FileName=filename
     call AFI_Init(init,af(1),status,message,0)
     call checked(status,message,'AFI_Init')
@@ -133,13 +135,30 @@ contains
     enddo
   end subroutine
 
-  subroutine advance(c,n,af,phase,amplitude,fixed_speed,station)
+  subroutine observe_output(c,i,j,t,af)
+    type(context), intent(inout) :: c
+    integer, intent(in) :: i,j
+    real(DbKi), intent(in) :: t
+    type(AFI_ParameterType), intent(in) :: af(1)
+    integer(IntKi) :: status
+    character(ErrMsgLen) :: message
+    if(c%reference) then
+      call ref_output(i,j,t,c%u(2),c%p,c%x,c%xd,c%other,af(1),c%y,c%m,status,message)
+    else
+      call cur_output(i,j,t,c%u(2),c%p,c%x,c%xd,c%other,af(1),c%y,c%m,status,message)
+    endif
+    c%errors%status(output_call)=status
+    c%errors%message(output_call)=message
+  end subroutine
+
+  subroutine advance(c,n,af,phase,amplitude,fixed_speed,station,table_coordinates)
     type(context), intent(inout) :: c
     integer, intent(in) :: n
     type(AFI_ParameterType), intent(in) :: af(1)
     real(ReKi), intent(in) :: phase,amplitude
     real(ReKi), optional, intent(in) :: fixed_speed
     integer, optional, intent(in) :: station(2)
+    real(ReKi), optional, intent(in) :: table_coordinates(3)
     integer :: k,i,j
     real(DbKi) :: t,times(3)
     integer(IntKi) :: status
@@ -157,16 +176,17 @@ contains
         c%u(k)%v_ac=[sin(c%u(k)%alpha),cos(c%u(k)%alpha)]*fixed_speed
       enddo
     endif
+    if(present(table_coordinates)) then
+      if(af(1)%AFTabMod==AFITable_2Re) then
+        c%u%Re=table_coordinates
+      else
+        c%u%UserProp=table_coordinates
+      endif
+    endif
     t=real(n-1,DbKi)*dt
     times=[t+dt,t,t-dt]
-    if(c%reference) then
-      call ref_output(i,j,t,c%u(2),c%p,c%x,c%xd,c%other,af(1),c%y,c%m,status,message)
-    else
-      call cur_output(i,j,t,c%u(2),c%p,c%x,c%xd,c%other,af(1),c%y,c%m,status,message)
-    endif
-    c%errors%status(output_call)=status
-    c%errors%message(output_call)=message
-    call checked(status,message,'UA_CalcOutput')
+    call observe_output(c,i,j,t,af)
+    call checked(c%errors%status(output_call),c%errors%message(output_call),'UA_CalcOutput')
     if(c%p%UAMod>=4.and.c%p%UAMod<=6.and.n>1) then
       if(c%reference) then
         call ref_derivative(i,j,t,c%u(2),c%p,c%x%element(i,j),c%other,af(1),c%m,c%derivative,status,message)
@@ -336,6 +356,128 @@ contains
     write(*,'(A,I0,A,F5.1,A,I0,A,L1,A,L1,A,I0)') 'PASS history model=',model,' amplitude=',amplitude, &
       ' method=',a%p%integrationMethod,' shed=',a%p%ShedEffect,' second_ref=',second_ref,' steps=',steps
     call destroy(a); call destroy(b); call destroy(saved_a); call destroy(saved_b)
+  end subroutine
+
+  subroutine input_history(af,model)
+    type(AFI_ParameterType), intent(in) :: af(1)
+    integer, intent(in) :: model
+    real(DbKi), parameter :: times(4)=[3*dt,2*dt,dt,0.0_DbKi]
+    integer :: k
+    do k=1,3
+      call probe(k,times(:k),'')
+    enddo
+    call probe(2,times(:1),'size(t) must equal size(u)')
+    call probe(0,times(:0),'size(u) must be less than 4')
+    call probe(4,times,'size(u) must be less than 4')
+    call probe(2,[dt,dt],'t(1) must not equal t(2)')
+    call probe(3,[dt,dt,0.0_DbKi],'t(1) must not equal t(2)')
+    call probe(3,[dt,0.0_DbKi,0.0_DbKi],'t(2) must not equal t(3)')
+    call probe(3,[dt,0.0_DbKi,dt],'t(1) must not equal t(3)')
+  contains
+    subroutine probe(count,stamps,reason)
+      integer, intent(in) :: count
+      real(DbKi), intent(in) :: stamps(:)
+      character(*), intent(in) :: reason
+      type(context) :: a,b
+      type(UA_InputType) :: inputs(4)
+      real(DbKi), allocatable :: before(:)
+      call init_context(a,.true.,model,af,method=UA_Method_RK4)
+      call init_context(b,.false.,model,af,method=UA_Method_RK4)
+      call advance(a,1,af,0.0_ReKi,2.0_ReKi)
+      call advance(b,1,af,0.0_ReKi,2.0_ReKi)
+      before=snapshot(a)
+      call set_inputs(a,3,0.0_ReKi,2.0_ReKi)
+      inputs(:3)=a%u
+      inputs(4)=a%u(3)
+      call ref_update(1,1,dt,2,inputs(:count),stamps,a%p,a%x,a%xd,a%other,af(1),a%m, &
+                      a%errors%status(update_call),a%errors%message(update_call))
+      call cur_update(1,1,dt,2,inputs(:count),stamps,b%p,b%x,b%xd,b%other,af(1),b%m, &
+                      b%errors%status(update_call),b%errors%message(update_call))
+      call compare_errors(a%errors,b%errors,'input history',count)
+      if(len(reason)==0) then
+        if(a%errors%status(update_call)/=ErrID_None) error stop 'valid input history rejected'
+      else
+        if(a%errors%status(update_call)/=ErrID_Fatal.or.index(a%errors%message(update_call),reason)==0) &
+          error stop 'unexpected input history rejection'
+        call compare(before,snapshot(a),'state after rejected input history',count)
+      endif
+      call compare(snapshot(a),snapshot(b),'input history state',count)
+      call destroy(a); call destroy(b)
+    end subroutine
+  end subroutine
+
+  subroutine airfoil_tables(af,model)
+    type(AFI_ParameterType), intent(inout) :: af(1)
+    integer, intent(in) :: model
+    type(context) :: a,b
+    real(ReKi) :: axis(af(1)%NumTabs),probes(2*af(1)%NumTabs+1),coordinates(3)
+    integer :: n,k
+    if(size(axis)<2) error stop 'expected a multi-table airfoil'
+    if(af(1)%AFTabMod==AFITable_2Re) then
+      axis=af(1)%Table%Re
+    else
+      axis=af(1)%Table%UserProp
+    endif
+    ! Visit both clamps, every table, and the interior of every interpolation interval.
+    probes(1)=axis(1)-(axis(2)-axis(1))/2
+    probes(2:size(probes)-1:2)=axis
+    probes(3:size(probes)-2:2)=(axis(2:)+axis(:size(axis)-1))/2
+    probes(size(probes))=axis(size(axis))+(axis(2)-axis(1))
+    call init_context(a,.true.,model,af)
+    call init_context(b,.false.,model,af)
+    call compare_errors(a%errors,b%errors,'table init',0)
+    do n=1,2*size(probes)
+      do k=1,3
+        coordinates(k)=probes(1+modulo(n-k+1,size(probes)))
+      enddo
+      call advance(a,n,af,0.0_ReKi,2.0_ReKi,table_coordinates=coordinates)
+      call advance(b,n,af,0.0_ReKi,2.0_ReKi,table_coordinates=coordinates)
+      call compare(snapshot(a),snapshot(b),'table interpolation',n)
+      call compare_errors(a%errors,b%errors,'table interpolation',n)
+    enddo
+    if(af(1)%AFTabMod==AFITable_2User.and.model==2) then
+      ! First high-Mach warning, repeated warning suppression, then a fatal Mach error.
+      a%u(2)%U=0.4_ReKi*a%p%a_s
+      b%u(2)%U=a%u(2)%U
+      do n=1,3
+        if(n==3) then
+          a%u(2)%U=a%p%a_s
+          b%u(2)%U=a%u(2)%U
+        endif
+        call observe_output(a,1,1,dt,af)
+        call observe_output(b,1,1,dt,af)
+        call compare_errors(a%errors,b%errors,'Mach diagnostic',n)
+        select case(n)
+        case(1)
+          if(a%errors%status(output_call)/=ErrID_Warn) error stop 'expected Mach warning'
+        case(2)
+          if(a%errors%status(output_call)/=ErrID_None) error stop 'expected warning suppression'
+        case(3)
+          if(a%errors%status(output_call)/=ErrID_Fatal) error stop 'expected fatal Mach error'
+        end select
+      enddo
+      ! Inject nearly coincident interpolation coordinates after normal initialization.
+      ! Check exact AFI error text through both the steady polar and UA parameter calls.
+      af(1)%secondVals(1:2)=[0.0_ReKi,4*epsilon(1.0_ReKi)]
+      call set_inputs(a,1,0.0_ReKi,2.0_ReKi)
+      call set_inputs(b,1,0.0_ReKi,2.0_ReKi)
+      a%u%UserProp=af(1)%secondVals(2)/2
+      b%u%UserProp=a%u%UserProp
+      a%other%FirstPass=.true.; b%other%FirstPass=.true.
+      call observe_output(a,1,1,0.0_DbKi,af)
+      call observe_output(b,1,1,0.0_DbKi,af)
+      call compare_errors(a%errors,b%errors,'AFI polar error',0)
+      if(a%errors%status(output_call)/=ErrID_Fatal.or. &
+         index(a%errors%message(output_call),'AFI_Output_ExtrapInterp1')==0) error stop 'expected AFI polar failure'
+      call ref_update(1,1,0.0_DbKi,1,a%u,[dt,0.0_DbKi,-dt],a%p,a%x,a%xd,a%other,af(1),a%m, &
+                      a%errors%status(update_call),a%errors%message(update_call))
+      call cur_update(1,1,0.0_DbKi,1,b%u,[dt,0.0_DbKi,-dt],b%p,b%x,b%xd,b%other,af(1),b%m, &
+                      b%errors%status(update_call),b%errors%message(update_call))
+      call compare_errors(a%errors,b%errors,'AFI parameter error',0)
+      if(a%errors%status(update_call)/=ErrID_Fatal.or. &
+         index(a%errors%message(update_call),'AFI_UA_BL_Type_ExtrapInterp1')==0) error stop 'expected AFI parameter failure'
+    endif
+    call destroy(a); call destroy(b)
   end subroutine
 
   subroutine multi_node(af,model)
@@ -801,16 +943,27 @@ program l0_ua
   endif
   if(trim(mode)=='low_speed'.or.trim(mode)=='multi_node') then
     first_model=2; last_model=7
+  else if(trim(mode)=='multi_user') then
+    first_model=2; last_model=6
   else if(trim(mode)=='derivative_methods') then
     first_model=4; last_model=6
+  else if(trim(mode)=='input_history') then
+    first_model=4; last_model=4
   else if(trim(mode)=='disabled') then
     first_model=0; last_model=0
   else if(trim(mode)=='invalid') then
     first_model=2; last_model=2
   endif
   do model=first_model,last_model
-    if(model==7) call get_command_argument(3,airfoil)
-    call load_airfoil(trim(airfoil),model,af)
+    if(model==7.or.trim(mode)=='multi_re') call get_command_argument(3,airfoil)
+    if(trim(mode)=='multi_re') then
+      call load_airfoil(trim(airfoil),model,af,AFITable_2Re)
+    else if(trim(mode)=='multi_user') then
+      call get_command_argument(4,airfoil)
+      call load_airfoil(trim(airfoil),model,af,AFITable_2User)
+    else
+      call load_airfoil(trim(airfoil),model,af)
+    endif
     select case(trim(mode))
     case('ref_repeat')
       call history(af,model,.true.,2.0_ReKi)
@@ -827,6 +980,10 @@ program l0_ua
       call history(af,model,.false.,12.0_ReKi)
     case('multi_node')
       call multi_node(af,model)
+    case('multi_re','multi_user')
+      call airfoil_tables(af,model)
+    case('input_history')
+      call input_history(af,model)
     case('low_speed')
       call low_speed(af,model)
     case('invalid')

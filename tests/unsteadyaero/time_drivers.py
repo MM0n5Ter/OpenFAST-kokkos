@@ -81,6 +81,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--amplitude", type=float, default=2.0, help="Pitch oscillation amplitude in degrees")
     parser.add_argument("--models", nargs="+", type=int, default=[2, 3, 4, 5, 6, 7])
+    parser.add_argument("--gate", choices=("P2", "P4"), help="Check the project wall-time limit for every requested model")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     if min(args.repeats, args.cycles, args.threads) < 1:
@@ -105,10 +106,16 @@ def main():
         summary["cases"].append(case)
         print(f"UA {model}  port/pin = {case['median_port_over_pin']:.3f}  "
               f"max decoded channel diff = {case['max_abs_decoded_outb_diff']:.3g}", flush=True)
+    if args.gate:
+        limit = 1 / 0.95 if args.gate == "P2" else 1.10
+        failed = [c["model"] for c in summary["cases"] if c["median_port_over_pin"] > limit]
+        summary["performance_gate"] = {"name": args.gate, "max_port_over_pin": limit, "failed_models": failed}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2) + "\n")
     if args.require_identical and any(case["max_abs_decoded_outb_diff"] != 0 for case in summary["cases"]):
         raise SystemExit("The two drivers produced different decoded channels; see the JSON report")
+    if args.gate and failed:
+        raise SystemExit(f"{args.gate} exceeded the wall-time limit for UA models {failed}")
 
 
 if __name__ == "__main__":

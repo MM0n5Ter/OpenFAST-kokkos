@@ -39,6 +39,39 @@ and Hopper Kokkos under `$UA_ROOT`, use:
 sbatch --export=ALL,UA_ROOT="$UA_ROOT" tests/unsteadyaero/discovery-h100.sh
 ```
 
+To repeat the CPU acceptance sweep on Discovery, use two Release builds of the
+same frozen source with GNU 13.1, double precision, OpenMP and the same BLAS.
+Build the reference directly from the submodule. Enable the production overlay
+and the Kokkos OpenMP installation in the second build.
+
+```sh
+module load gcc/13.1.0 cmake/4.4.3 openblas/dynamic/0.3.18
+export CMAKE_POLICY_VERSION_MINIMUM=3.5
+common=(-DCMAKE_BUILD_TYPE=Release -DDOUBLE_PRECISION=ON -DOPENMP=ON
+        -DBUILD_TESTING=OFF -DBUILD_UNIT_TESTING=OFF -DBLA_VENDOR=OpenBLAS)
+cmake -S deps/openfast -B "$UA_ROOT/omp-pin" "${common[@]}"
+cmake -S deps/openfast -B "$UA_ROOT/ua-port" "${common[@]}" \
+  -DOPENFAST_KOKKOS=ON -DKokkos_ROOT="$UA_ROOT/kokkos-omp" \
+  -DCMAKE_PROJECT_INCLUDE="$PWD/src/cmake/ofk_overlay.cmake"
+for build in omp-pin ua-port; do
+  cmake --build "$UA_ROOT/$build" --target unsteadyaero_driver --parallel 8
+done
+sbatch tests/unsteadyaero/discovery-cpu.sh \
+  "$UA_ROOT/omp-pin/modules/aerodyn/unsteadyaero_driver" \
+  "$UA_ROOT/ua-port/modules/aerodyn/unsteadyaero_driver" "$UA_ROOT/ua-cpu-results"
+```
+
+The job runs all six dynamic models in the original 60-, 12,000- and 60,000-step
+cases. One warm-up pair precedes each set of five or seven recorded pairs.
+The executables alternate order. Each JSON file records both sets of timings,
+executable hashes, maximum differences across decoded channels, the threshold
+and any models that exceeded it. A failed case gives the Slurm job a nonzero exit.
+For the longer confirmation on the same allocation, call `time_drivers.py`
+with `--repeats 21`, the same drivers, models and amplitude. Use
+`--cycles 1 --threads 1 --gate P4` on node-local storage and
+`--cycles 200 --threads N --gate P2` on shared scratch for N = 1, 4 and 8.
+Pass `--require-identical` and a separate `--output` for each run.
+
 For an optional timing sweep on the allocated GPU node, run
 `l0_ua_attached_batch --timings` from the built harness directory. For each
 of 1, 64, 4096 and 32768 stations it times seven complete calls after warmup
@@ -92,6 +125,9 @@ Both UA Fortran modules compile with `-ffp-contract=off` and
 | `l0_ua_other_models` | Models 4 through 7, both pitch amplitudes, full state and diagnostic outputs |
 | `l0_ua_derivative_methods` | Models 4–6 with shed off, all four integration methods and direct public derivative calls |
 | `l0_ua_multi_node` | Models 2–7 on two blades and three unequal stations per blade, including all-node initialization and full-grid state checks after each node |
+| `l0_ua_multi_re` | Models 2 and 3 on the five measured Reynolds-number tables in `Polars.dat`, including every table, interpolation interval and both clamps |
+| `l0_ua_input_history` | Public model 4 RK4 updates with one, two and three input samples. Invalid history lengths and coincident times must produce identical full diagnostics and preserve state |
+| `l0_ua_multi_user` | Models 2–6 on both control-setting tables in `NACA64_A17_2Prop.dat`. Model 2 also checks one-time Mach warnings, fatal errors and complete diagnostic text for failed polar and UA parameter interpolation |
 | `l0_ua_low_speed` | Models 2–7 at zero and one floating-point step below, exactly at and above the public speed guard |
 | `l0_ua_disabled` | Steady-only mode 0 |
 | `l0_ua_invalid` | Frozen and candidate reject model 8 and disabled lookup with the same error status and text |

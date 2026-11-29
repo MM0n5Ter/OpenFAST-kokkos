@@ -14,7 +14,7 @@
 #     src/modules/kokkos is not an overlay (it has no upstream counterpart): it is ofk_kernels.
 #  2. OPENFAST_KOKKOS=ON: find_package(Kokkos 5.3...<6), include(src/modules/kokkos/ofk_kernels.cmake)
 #     (the ofk_kernels target, in OpenFAST's top-level directory); every target that received an overlay file gets
-#     OPENFAST_KOKKOS (PRIVATE) and links ofk_kernels (plain signature, as OpenFAST links them).
+#     OPENFAST_KOKKOS (PRIVATE). UA-only CPU callers embed their station math objects; all others link ofk_kernels.
 #     ofk_kernels installs itself into OpenFAST's export set (OpenFASTLibraries), because the
 #     exported aerodynlib links it.
 #
@@ -73,6 +73,7 @@ function(_ofk_overlay_apply)
   # ---- 2. replace them in every target of the build that compiles them
   _ofk_collect_targets("${CMAKE_SOURCE_DIR}" _targets)
   set(_patched_targets)
+  set(_ua_only_targets)
   set(_used)
   foreach(_tgt IN LISTS _targets)
     get_target_property(_type ${_tgt} TYPE)
@@ -86,6 +87,7 @@ function(_ofk_overlay_apply)
     get_target_property(_tdir ${_tgt} SOURCE_DIR)
     set(_new)
     set(_changed FALSE)
+    set(_patched_files)
     foreach(_s IN LISTS _srcs)
       set(_entry "${_s}")
       if(NOT _s MATCHES "^\\$<")
@@ -101,6 +103,7 @@ function(_ofk_overlay_apply)
               message(STATUS "ofk overlay:   ${_tgt}: ${_p} \"${_v}\" carried over to src/${_rel}")
             endif()
           endforeach()
+          list(APPEND _patched_files "${_rel}")
           set(_changed TRUE)
           list(APPEND _used "${_rel}")
           message(STATUS "ofk overlay: ${_tgt}: ${_rel} <- src/${_rel}")
@@ -111,6 +114,9 @@ function(_ofk_overlay_apply)
     if(_changed)
       set_property(TARGET ${_tgt} PROPERTY SOURCES "${_new}")
       list(APPEND _patched_targets ${_tgt})
+      if(_patched_files STREQUAL "modules/aerodyn/src/UnsteadyAero.f90")
+        list(APPEND _ua_only_targets ${_tgt})
+      endif()
     endif()
   endforeach()
   foreach(_rel IN LISTS _files)
@@ -128,12 +134,28 @@ function(_ofk_overlay_apply)
     # add_subdirectory(), so the target is include()d into OpenFAST's top-level directory; it then
     # sees exactly the directory settings a subdirectory added here would inherit.
     include("${OFK_SRC}/modules/kokkos/ofk_kernels.cmake")
+    # Device-enabled builds retain all compiler/runtime link requirements of their backend.
+    set(_device_backends ${Kokkos_DEVICES})
+    list(REMOVE_ITEM _device_backends SERIAL OPENMP)
     foreach(_tgt IN LISTS _patched_targets)
-      # ofk_kernels is a static C++ library: CMake then links every executable or shared library
-      # that uses ${_tgt} with the C++ linker and adds the Fortran runtime itself.
       target_compile_definitions(${_tgt} PRIVATE OPENFAST_KOKKOS)
-      target_link_libraries(${_tgt} ofk_kernels)
-      message(STATUS "ofk overlay: ${_tgt}: OPENFAST_KOKKOS, links ofk_kernels")
+      if(_tgt IN_LIST _ua_only_targets AND NOT _device_backends)
+        # Only the scalar C ABI is referenced here. Embedding its objects keeps the
+        # installed basic-aero archive self-contained and omits the batch runtime.
+        target_sources(${_tgt} PRIVATE $<TARGET_OBJECTS:ofk_ua_station>)
+        # CMake propagates the objects' C++ language to the standalone Fortran
+        # executable, even though their only external dependencies are scalar libm calls.
+        if(TARGET unsteadyaero_driver)
+          set_target_properties(unsteadyaero_driver PROPERTIES LINKER_LANGUAGE Fortran)
+          if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+            target_link_options(unsteadyaero_driver PRIVATE "LINKER:--as-needed")
+          endif()
+        endif()
+        message(STATUS "ofk overlay: ${_tgt}: OPENFAST_KOKKOS, embeds UA station kernels")
+      else()
+        target_link_libraries(${_tgt} ofk_kernels)
+        message(STATUS "ofk overlay: ${_tgt}: OPENFAST_KOKKOS, links ofk_kernels")
+      endif()
     endforeach()
   else()
     message(STATUS "ofk overlay: OPENFAST_KOKKOS=OFF (overlay sources compile their #else = upstream bodies)")

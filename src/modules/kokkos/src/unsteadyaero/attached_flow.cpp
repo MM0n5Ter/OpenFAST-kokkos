@@ -2,7 +2,6 @@
 #include "kelvin_loads.hpp"
 #include "node_batch.hpp"
 
-#include <Kokkos_Core.hpp>
 #include <Kokkos_MathematicalFunctions.hpp>
 
 namespace {
@@ -105,10 +104,8 @@ struct AttachedFlow {
 };
 }  // namespace
 
-extern "C" int ofk_ua_attached_flow(int n, const UaAttachedInput* input, UaAttachedOutput* output,
-                                    int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA attached flow", AttachedFlow{});
-}
+OFK_UA_ENTRY(ofk_ua_attached_flow, UaAttachedInput, UaAttachedOutput,
+             "UA attached flow", AttachedFlow)
 
 namespace {
 
@@ -259,24 +256,21 @@ struct DynamicLoads {
 };
 }  // namespace
 
-extern "C" int ofk_ua_separation(int n, const UaSeparationInput* input,
-                                 UaSeparationOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA separation lags", SeparationLag{});
-}
+OFK_UA_ENTRY(ofk_ua_separation, UaSeparationInput, UaSeparationOutput,
+             "UA separation lags", SeparationLag)
 
-extern "C" int ofk_ua_vortex(int n, const UaVortexInput* input, UaVortexOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA vortex load", VortexLoad{});
-}
+OFK_UA_ENTRY(ofk_ua_vortex, UaVortexInput, UaVortexOutput,
+             "UA vortex load", VortexLoad)
 
-extern "C" int ofk_ua_discrete(int n, const UaDiscreteInput* input, UaDiscreteOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA discrete transition", DiscreteTransition{});
-}
+OFK_UA_ENTRY(ofk_ua_discrete, UaDiscreteInput, UaDiscreteOutput,
+             "UA discrete transition", DiscreteTransition)
 
-extern "C" int ofk_ua_loads(int n, const UaLoadInput* input, UaLoadOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA force coefficients", DynamicLoads{});
-}
+OFK_UA_ENTRY(ofk_ua_loads, UaLoadInput, UaLoadOutput,
+             "UA force coefficients", DynamicLoads)
 
 // Batch clients can report the compiled execution space without including device headers.
+#ifndef OFK_UA_STATION_OBJECT
 extern "C" const char* ofk_ua_batch_backend() {
   return Kokkos::DefaultExecutionSpace::name();
 }
+#endif

@@ -2,6 +2,20 @@
 // avoids a launch per node. Independent nodes can also be supplied in one host-to-device batch.
 #pragma once
 
+#ifdef OFK_UA_STATION_OBJECT
+#include <Kokkos_Macros.hpp>
+#include <Kokkos_MathematicalFunctions.hpp>
+#include <Kokkos_MinMax.hpp>
+
+// The Fortran driver always passes one host station. Compile this entry into a
+// separate object so its callers need only the math headers at build time.
+#define OFK_UA_ENTRY(name, Input, Output, label, Body)                              \
+  extern "C" int name##_station(int n, const Input* in, Output* out, int device) {  \
+    if (n != 1 || device != 0 || !in || !out) return 1;                             \
+    Body{}(*in, *out);                                                               \
+    return 0;                                                                        \
+  }
+#else
 #include "common/ofk_runtime.hpp"
 #include <Kokkos_Core.hpp>
 
@@ -37,3 +51,9 @@ int evaluate_nodes(int n, const Input* input, Output* output, int device,
   }
 }
 }  // namespace ofk::ua
+
+#define OFK_UA_ENTRY(name, Input, Output, label, Body)                        \
+  extern "C" int name(int n, const Input* in, Output* out, int device) {      \
+    return ofk::ua::evaluate_nodes(n, in, out, device, label, Body{});        \
+  }
+#endif

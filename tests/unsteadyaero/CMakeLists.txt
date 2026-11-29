@@ -98,8 +98,10 @@ set(UA_BV_AIRFOIL "${OPENFAST_SOURCE}/reg_tests/r-test/modules/aerodyn/ad_Vertic
 if(NOT EXISTS "${UA_BV_AIRFOIL}")
   message(FATAL_ERROR "Missing Boeing-Vertol test fixture: ${UA_BV_AIRFOIL}")
 endif()
-foreach(_mode ref_repeat current multi_instance mutation shed_off other_models derivative_methods disabled invalid low_speed multi_node)
-  add_test(NAME l0_ua_${_mode} COMMAND l0_ua "${UA_AIRFOIL}" "${_mode}" "${UA_BV_AIRFOIL}")
+set(UA_USER_AIRFOIL "${OPENFAST_SOURCE}/reg_tests/r-test/glue-codes/openfast/Fake5MW_AeroLin_B3_UA6/NACA64_A17_2Prop.dat"
+    CACHE FILEPATH "Pinned two-control-setting airfoil fixture")
+foreach(_mode ref_repeat current multi_instance mutation shed_off other_models derivative_methods disabled invalid low_speed multi_node multi_re multi_user input_history)
+  add_test(NAME l0_ua_${_mode} COMMAND l0_ua "${UA_AIRFOIL}" "${_mode}" "${UA_BV_AIRFOIL}" "${UA_USER_AIRFOIL}")
   set_tests_properties(l0_ua_${_mode} PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1;OPENBLAS_NUM_THREADS=1" TIMEOUT 120)
 endforeach()
 if(UA_TEST_KOKKOS)

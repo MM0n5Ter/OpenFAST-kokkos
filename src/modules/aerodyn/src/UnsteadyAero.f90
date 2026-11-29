@@ -44,7 +44,7 @@ module UnsteadyAero
    ! This module uses equations defined in the document "The Unsteady Aerodynamics Module for FAST 8" by Rick Damiani and Greg Hayman, 28-Feb-2017
 
 #ifdef OFK_UA_MODEL_KERNELS
-   use iso_c_binding, only: ua_c_int => c_int, ua_c_double => c_double
+   use iso_c_binding, only: ua_c_int => c_int, ua_c_double => c_double, ua_c_int64 => c_int64_t
 #endif
    use NWTC_Library
    use UnsteadyAero_Types
@@ -56,6 +56,14 @@ module UnsteadyAero
 private
 
 #ifdef OFK_UA_MODEL_KERNELS
+   ! The owner is one ComputeKelvinChain call, so the airfoil, Re and UserProp
+   ! are constant for the lifetime of this record.
+   type :: UA_PolarSample
+      type(AFI_OutputType) :: coefficients
+      real(ReKi) :: angle
+      logical :: valid
+   end type
+
    ! Interoperable layout mirrored by unsteadyaero/attached_flow.hpp. The history
    ! stays in OpenFAST's registry objects; each call passes only one node's values.
    type, bind(C) :: UA_ContinuousLoadsInput
@@ -68,7 +76,7 @@ private
       real(ua_c_double) :: cl, cd, cm, cn, cc, attached
    end type
    interface
-      function ofk_ua_continuous_loads(n, input, output, device) bind(C) result(status)
+      function ofk_ua_continuous_loads(n, input, output, device) bind(C, name="ofk_ua_continuous_loads_station") result(status)
          import :: ua_c_int, UA_ContinuousLoadsInput, UA_ContinuousLoadsOutput
          integer(ua_c_int), value :: n, device
          type(UA_ContinuousLoadsInput), intent(in) :: input
@@ -93,14 +101,14 @@ private
       real(ua_c_double) :: cl, cd, cm, cn, cc
    end type
    interface
-      function ofk_ua_bv_rate(n, input, output, device) bind(C) result(status)
+      function ofk_ua_bv_rate(n, input, output, device) bind(C, name="ofk_ua_bv_rate_station") result(status)
          import :: ua_c_int, UA_BvRateInput, UA_BvRateOutput
          integer(ua_c_int), value :: n, device
          type(UA_BvRateInput), intent(in) :: input
          type(UA_BvRateOutput), intent(out) :: output
          integer(ua_c_int) :: status
       end function
-      function ofk_ua_bv_loads(n, input, output, device) bind(C) result(status)
+      function ofk_ua_bv_loads(n, input, output, device) bind(C, name="ofk_ua_bv_loads_station") result(status)
          import :: ua_c_int, UA_BvLoadsInput, UA_BvLoadsOutput
          integer(ua_c_int), value :: n, device
          type(UA_BvLoadsInput), intent(in) :: input
@@ -118,7 +126,7 @@ private
       integer(ua_c_int) :: next_lift, next_drag
    end type
    interface
-      function ofk_ua_boeing_vertol(n, input, output, device) bind(C) result(status)
+      function ofk_ua_boeing_vertol(n, input, output, device) bind(C, name="ofk_ua_boeing_vertol_station") result(status)
          import :: ua_c_int, UA_BvInput, UA_BvOutput
          integer(ua_c_int), value :: n, device
          type(UA_BvInput), intent(in) :: input
@@ -138,7 +146,7 @@ private
       real(ua_c_double) :: derivative(5)
    end type
    interface
-      function ofk_ua_continuous_rhs(n, input, output, device) bind(C) result(status)
+      function ofk_ua_continuous_rhs(n, input, output, device) bind(C, name="ofk_ua_continuous_rhs_station") result(status)
          import :: ua_c_int, UA_ContinuousInput, UA_ContinuousOutput
          integer(ua_c_int), value :: n, device
          type(UA_ContinuousInput), intent(in) :: input
@@ -183,28 +191,28 @@ private
       real(ua_c_double) :: cl, cd, cm, cn, cc, cm_alpha_nc, cm_v, alpha_f
    end type
    interface
-      function ofk_ua_separation(n, input, output, device) bind(C) result(status)
+      function ofk_ua_separation(n, input, output, device) bind(C, name="ofk_ua_separation_station") result(status)
          import :: ua_c_int, UaSeparationInput, UaSeparationOutput
          integer(ua_c_int), value :: n, device
          type(UaSeparationInput), intent(in) :: input
          type(UaSeparationOutput), intent(out) :: output
          integer(ua_c_int) :: status
       end function
-      function ofk_ua_vortex(n, input, output, device) bind(C) result(status)
+      function ofk_ua_vortex(n, input, output, device) bind(C, name="ofk_ua_vortex_station") result(status)
          import :: ua_c_int, UaVortexInput, UaVortexOutput
          integer(ua_c_int), value :: n, device
          type(UaVortexInput), intent(in) :: input
          type(UaVortexOutput), intent(out) :: output
          integer(ua_c_int) :: status
       end function
-      function ofk_ua_discrete(n, input, output, device) bind(C) result(status)
+      function ofk_ua_discrete(n, input, output, device) bind(C, name="ofk_ua_discrete_station") result(status)
          import :: ua_c_int, UaDiscreteInput, UaDiscreteOutput
          integer(ua_c_int), value :: n, device
          type(UaDiscreteInput), intent(in) :: input
          type(UaDiscreteOutput), intent(out) :: output
          integer(ua_c_int) :: status
       end function
-      function ofk_ua_loads(n, input, output, device) bind(C) result(status)
+      function ofk_ua_loads(n, input, output, device) bind(C, name="ofk_ua_loads_station") result(status)
          import :: ua_c_int, UaLoadInput, UaLoadOutput
          integer(ua_c_int), value :: n, device
          type(UaLoadInput), intent(in) :: input
@@ -232,7 +240,7 @@ private
       real(ua_c_double) :: k3prime_q, cm_q_circ, cn_pot, kprimeprime_q, cm_q_nc, cc_pot, dp, cn_prime, alpha_f
    end type
    interface
-      function ofk_ua_attached_flow(n, input, output, device) bind(C) result(status)
+      function ofk_ua_attached_flow(n, input, output, device) bind(C, name="ofk_ua_attached_flow_station") result(status)
          import :: ua_c_int, UA_AttachedInput, UA_AttachedOutput
          integer(ua_c_int), value :: n, device
          type(UA_AttachedInput), intent(in) :: input
@@ -260,6 +268,94 @@ private
 
    contains
    
+#ifdef OFK_UA_MODEL_KERNELS
+!> Return read-only airfoil data. On success internal callers either already
+!! cleared their public message or test the status before reading scratch space.
+subroutine UA_ReadPolar(angle, Re, UserProp, AFInfo, coeff, ErrStat, ErrMsg, sample)
+   real(ReKi), intent(in) :: angle, Re, UserProp
+   type(AFI_ParameterType), intent(in) :: AFInfo
+   type(AFI_OutputType), intent(out) :: coeff
+   integer(IntKi), intent(out) :: ErrStat
+   character(*), intent(inout) :: ErrMsg
+   type(UA_PolarSample), optional, intent(inout) :: sample
+   character(1) :: short_message
+
+   if (present(sample)) then
+      if (sample%valid) then
+         if (transfer(angle, 0_ua_c_int64) == transfer(sample%angle, 0_ua_c_int64)) then
+            coeff = sample%coefficients
+            ErrStat = ErrID_None
+            return
+         end if
+      end if
+   end if
+
+   if (AFInfo%AFTabMod == AFITable_1) then
+      ! The one-dimensional interpolation currently always succeeds. Repeat
+      ! this read-only lookup with the full buffer if it ever emits a diagnostic.
+      call AFI_ComputeAirfoilCoefs(angle, Re, UserProp, AFInfo, coeff, ErrStat, short_message)
+      if (ErrStat /= ErrID_None) call AFI_ComputeAirfoilCoefs(angle, Re, UserProp, AFInfo, coeff, ErrStat, ErrMsg)
+   else
+      call AFI_ComputeAirfoilCoefs(angle, Re, UserProp, AFInfo, coeff, ErrStat, ErrMsg)
+   end if
+
+   if (present(sample)) then
+      sample%valid = ErrStat == ErrID_None
+      if (sample%valid) then
+         sample%angle = angle
+         sample%coefficients = coeff
+      end if
+   end if
+end subroutine UA_ReadPolar
+
+subroutine UA_ReadParameters(AFInfo, Re, UserProp, coeff, ErrMsg, ErrStat)
+   type(AFI_ParameterType), intent(in) :: AFInfo
+   real(ReKi), intent(in) :: Re, UserProp
+   type(AFI_UA_BL_Type), intent(out) :: coeff
+   character(*), intent(inout) :: ErrMsg
+   integer(IntKi), intent(out) :: ErrStat
+
+   if (AFInfo%AFTabMod == AFITable_1) then
+      ! AFI_ComputeUACoefs copies this scalar-only record and immediately returns.
+      coeff = AFInfo%Table(1)%UA_BL
+      ErrStat = ErrID_None
+   else
+      call AFI_ComputeUACoefs(AFInfo, Re, UserProp, coeff, ErrMsg, ErrStat)
+   end if
+end subroutine UA_ReadParameters
+subroutine UA_InterpolateInput(u, times, interpolated, t, ErrStat, ErrMsg)
+   type(UA_InputType), intent(in) :: u(:)
+   real(DbKi), intent(in) :: times(:), t
+   type(UA_InputType), intent(inout) :: interpolated
+   integer(IntKi), intent(out) :: ErrStat
+   ! Private scratch. Each caller consumes this message via SetErrStat, which
+   ! reads it only on an error. The registry dispatcher supplies the full
+   ! diagnostic on that path. A successful interpolation skips the full buffer.
+   character(*), intent(inout) :: ErrMsg
+   character(1) :: short_message
+
+   ! Use the same generated interpolation as the registry dispatcher. Both
+   ! specializations reject coincident times before writing any output fields.
+   if (size(times) == size(u)) then
+      select case (size(u))
+      case (2)
+         call UA_Input_ExtrapInterp1(u(1), u(2), times, interpolated, t, ErrStat, short_message)
+         if (ErrStat == ErrID_None) return
+      case (3)
+         call UA_Input_ExtrapInterp2(u(1), u(2), u(3), times, interpolated, t, ErrStat, short_message)
+         if (ErrStat == ErrID_None) return
+      end select
+   end if
+
+   ! Preserve the registry's full error context and its constant/invalid history cases.
+   call UA_Input_ExtrapInterp(u, times, interpolated, t, ErrStat, ErrMsg)
+end subroutine UA_InterpolateInput
+#else
+#define UA_InterpolateInput UA_Input_ExtrapInterp
+#define UA_ReadPolar AFI_ComputeAirfoilCoefs
+#define UA_ReadParameters AFI_ComputeUACoefs
+#endif
+
 ! **************************************************
 FUNCTION SAT( X, VAL, SLOPE )
  !  AOA saturation function 02/15/98
@@ -319,7 +415,12 @@ end function Get_ExpEqn
 !==============================================================================
 
 !==============================================================================
+#ifdef OFK_UA_MODEL_KERNELS
+subroutine Get_f_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0, C_nalpha_circ, AFInfo, ErrStat, ErrMsg, f, cn_fs, sample)
+   type(UA_PolarSample), optional, intent(inout) :: sample
+#else
 subroutine Get_f_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0, C_nalpha_circ, AFInfo, ErrStat, ErrMsg, f, cn_fs)
+#endif
 ! Compute either fprime or fprimeprime using an analytical equation (and eventually a table lookup)
 ! Called by : ComputeKelvinChain
 ! Calls  to : NONE
@@ -362,7 +463,11 @@ subroutine Get_f_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0, C_nalpha_ci
    call AddOrSub2Pi( alpha0, alpha )
    alpha_minus_alpha0 = alpha - alpha0
 
-   call AFI_ComputeAirfoilCoefs( alpha, Re, UserProp, AFInfo, AFI_interp, ErrStat, ErrMsg )
+#ifdef OFK_UA_MODEL_KERNELS
+   call UA_ReadPolar(alpha, Re, UserProp, AFInfo, AFI_interp, ErrStat, ErrMsg, sample)
+#else
+   call UA_ReadPolar( alpha, Re, UserProp, AFInfo, AFI_interp, ErrStat, ErrMsg )
+#endif
       if (ErrStat >= AbortErrLev ) return
    
    Cn =  AFI_interp%Cl*cos(alpha) + (AFI_interp%Cd-AFI_interp%Cd0)*sin(alpha)
@@ -419,7 +524,12 @@ end subroutine Get_f_from_Lookup
 !==============================================================================
 
 !==============================================================================
+#ifdef OFK_UA_MODEL_KERNELS
+real(ReKi) function Get_f_c_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0_in, c_nalpha_circ, eta_e, AFInfo, ErrStat, ErrMsg, sample)
+   type(UA_PolarSample), optional, intent(inout) :: sample
+#else
 real(ReKi) function Get_f_c_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0_in, c_nalpha_circ, eta_e, AFInfo, ErrStat, ErrMsg)
+#endif
 ! Compute either fprime or fprimeprime using an analytical equation (and eventually a table lookup)
 ! Called by : ComputeKelvinChain
 ! Calls  to : NONE
@@ -469,7 +579,11 @@ real(ReKi) function Get_f_c_from_Lookup( UAMod, Re, UserProp, alpha_in, alpha0_i
 
    else
          
-      call AFI_ComputeAirfoilCoefs( alpha, Re, UserProp,  AFInfo, AFI_interp, ErrStat, ErrMsg)
+#ifdef OFK_UA_MODEL_KERNELS
+      call UA_ReadPolar(alpha, Re, UserProp, AFInfo, AFI_interp, ErrStat, ErrMsg, sample)
+#else
+      call UA_ReadPolar( alpha, Re, UserProp,  AFInfo, AFI_interp, ErrStat, ErrMsg)
+#endif
          if (ErrStat >= AbortErrLev) return
    
       Cc =  AFI_interp%Cl*sin(alpha) - (AFI_interp%Cd-AFI_interp%Cd0)*cos(alpha)
@@ -574,6 +688,10 @@ subroutine ComputeKelvinChain( i, j, u, p, xd, OtherState, misc, AFInfo, KC, BL_
    character(ErrMsgLen)      :: ErrMsg2
    character(*), parameter   :: RoutineName = 'ComputeKelvinChain'
    
+#ifdef OFK_UA_MODEL_KERNELS
+   type(UA_PolarSample) :: polar
+   polar%valid = .false.
+#endif
    ErrStat = ErrID_None
    ErrMsg = ""
    
@@ -590,7 +708,7 @@ subroutine ComputeKelvinChain( i, j, u, p, xd, OtherState, misc, AFInfo, KC, BL_
 #endif
    
    ! Lookup values using Airfoil Info module
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) return
    
@@ -789,7 +907,12 @@ ENDIF
 #endif
    
    if (p%flookup) then
+#ifdef OFK_UA_MODEL_KERNELS
+      call Get_f_from_Lookup(p%UAMod, u%Re, u%UserProp, KC%alpha_f, BL_p%alpha0, KC%C_nalpha_circ, &
+                             AFInfo, ErrStat2, ErrMsg2, f=KC%fprime, sample=polar)
+#else
       call Get_f_from_Lookup( p%UAMod, u%Re, u%UserProp, KC%alpha_f, BL_p%alpha0, KC%C_nalpha_circ, AFInfo, ErrStat2, ErrMsg2, f=KC%fprime)     ! Solve Eqn 1.32a for f (=KC%fprime) when alpha is replaced with alpha_f (see issue when KC%C_nalpha_circ is 0) 
+#endif
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) return
    else   
@@ -810,12 +933,12 @@ ENDIF
          gonzalez=merge(1,0,p%UAMod==UA_Gonzalez), normal_only=0)
       if (p%Flookup) then
          KC%fprime_c = Get_f_c_from_Lookup(p%UAMod, u%Re, u%UserProp, KC%alpha_f, BL_p%alpha0, KC%C_nalpha_circ, &
-                                            BL_p%eta_e, AFInfo, ErrStat2, ErrMsg2)
+                                            BL_p%eta_e, AFInfo, ErrStat2, ErrMsg2, polar)
          call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          if (ErrStat < AbortErrLev) then
             data%fprime_c = KC%fprime_c
             if (p%UAMod == UA_Gonzalez) then
-               call AFI_ComputeAirfoilCoefs(KC%alpha_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
+               call UA_ReadPolar(KC%alpha_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2, polar)
                call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
                if (ErrStat < AbortErrLev) then
                   ! Keep the polar and its trigonometric projection on the same host libm.
@@ -861,7 +984,7 @@ ENDIF
          if (ErrStat >= AbortErrLev) return
 
       if ( p%UAMod == UA_Gonzalez ) then   !Added this part of the code to obtain fm
-         call AFI_ComputeAirfoilCoefs( KC%alpha_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
+         call UA_ReadPolar( KC%alpha_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
            call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
            if (ErrStat >= AbortErrLev) return
 
@@ -2242,7 +2365,7 @@ subroutine UA_UpdateDiscOtherState_BV( i, j, u, p, xd, OtherState, AFInfo, m, Er
    xd%alpha_dot              = alpha_dot
 
    ! --- Compute Unsteady aero params for this airfoil (alpha0, alpha1, alpha2)
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2); if(Failed()) return
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2); if(Failed()) return
 
 #ifdef OFK_UA_MODEL_KERNELS
    adotnorm = xd%alpha_dot(i,j) * Get_Tu(u%u, p%c(i,j))
@@ -2840,14 +2963,18 @@ subroutine UA_UpdateStates( i, j, t, n, u, uTimes, p, x, xd, OtherState, AFInfo,
       
    if (p%UA_off_forGood(i,j)) return   ! we don't have any states to update here
    
-   CALL UA_Input_ExtrapInterp( u, utimes, u_interp_raw, t, ErrStat2, ErrMsg2 )
+   CALL UA_InterpolateInput( u, utimes, u_interp_raw, t, ErrStat2, ErrMsg2 )
       CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       IF ( ErrStat >= AbortErrLev ) RETURN
 
       ! make sure that u%u is not zero (this previously turned off UA for the entire simulation. 
       ! Now, we keep it on, but we don't want the math to blow up when we divide by u%u)
+#ifdef OFK_UA_MODEL_KERNELS
+   call UA_fixInputs(u_interp_raw, u_interp)
+#else
    call UA_fixInputs(u_interp_raw, u_interp, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+#endif
          
          
    if (p%UAMod == UA_HGM .or. p%UAMod == UA_HGMV .or. p%UAMod == UA_OYE .or. p%UAMod == UA_HGMV360) then
@@ -2871,14 +2998,18 @@ subroutine UA_UpdateStates( i, j, t, n, u, uTimes, p, x, xd, OtherState, AFInfo,
             call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       CASE (UA_Method_BDF2)
          ! get inputs at t+dt
-         CALL UA_Input_ExtrapInterp( u, utimes, u_interp_raw, t+p%dt, ErrStat2, ErrMsg2 )
+         CALL UA_InterpolateInput( u, utimes, u_interp_raw, t+p%dt, ErrStat2, ErrMsg2 )
             CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
             IF ( ErrStat >= AbortErrLev ) RETURN
 
             ! make sure that u%u is not zero (this previously turned off UA for the entire simulation. 
             ! Now, we keep it on, but we don't want the math to blow up when we divide by u%u)
+#ifdef OFK_UA_MODEL_KERNELS
+         call UA_fixInputs(u_interp_raw, u_interp)
+#else
          call UA_fixInputs(u_interp_raw, u_interp, ErrStat2, ErrMsg2)
             call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+#endif
       
          call UA_BDF2( i, j, t, n, u_interp, p, x, OtherState, AFInfo, m, ErrStat2, ErrMsg2 ) ! u_interp at t+dt
             call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
@@ -2908,7 +3039,7 @@ subroutine UA_UpdateStates( i, j, t, n, u, uTimes, p, x, xd, OtherState, AFInfo,
       if (p%UAMod == UA_HGMV) then
 
          ! Lookup values using Airfoil Info module
-         call AFI_ComputeUACoefs( AFInfo, u_interp%Re, u_interp%UserProp, BL_p, ErrMsg2, ErrStat2 )
+         call UA_ReadParameters( AFInfo, u_interp%Re, u_interp%UserProp, BL_p, ErrMsg2, ErrStat2 )
             call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
             if (ErrStat >= AbortErrLev) return
             
@@ -3058,7 +3189,7 @@ SUBROUTINE HGM_Steady( i, j, u, p, x, AFInfo, ErrStat, ErrMsg )
    x%x=0.0_R8Ki      ! initialize all states (in case they aren't used)
 
    ! Lookup values using Airfoil Info module
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) return
    
@@ -3083,7 +3214,7 @@ SUBROUTINE HGM_Steady( i, j, u, p, x, AFInfo, ErrStat, ErrMsg )
     
    alphaE   = alpha_34                                                    ! Eq. 12 (after substitute of x1 and x2 initializations)
    alphaF   = alphaE
-   call AFI_ComputeAirfoilCoefs( alphaF, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
+   call UA_ReadPolar( alphaF, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
 
    if (p%UAMod==UA_OYE) then
@@ -3177,12 +3308,16 @@ subroutine UA_CalcContStateDeriv( i, j, t, u_in, p, x, OtherState, AFInfo, m, dx
    
       ! make sure that u%u is not zero (this previously turned off UA for the entire simulation. 
       ! Now, we keep it on, but we don't want the math to blow up when we divide by u%u)
+#ifdef OFK_UA_MODEL_KERNELS
+   call UA_fixInputs(u_in, u)
+#else
    call UA_fixInputs(u_in, u, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
+#endif
    
    
    ! Lookup values using Airfoil Info module
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) return
    
@@ -3200,7 +3335,7 @@ subroutine UA_CalcContStateDeriv( i, j, t, u_in, p, x, OtherState, AFInfo, m, dx
     ! find alphaF where FullyAttached(alphaF) = x(3)
    alphaF = Get_alphaF(p, u, x, BL_p, alpha_34, alphaE)
    
-   call AFI_ComputeAirfoilCoefs( alphaF, u%Re, u%UserProp, AFInfo, AFI_AlphaF, ErrStat2, ErrMsg2)
+   call UA_ReadPolar( alphaF, u%Re, u%UserProp, AFInfo, AFI_AlphaF, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) return
    
@@ -3239,7 +3374,7 @@ subroutine UA_CalcContStateDeriv( i, j, t, u_in, p, x, OtherState, AFInfo, m, dx
    if (p%UAMod == UA_HGM) then
       call AddOrSub2Pi(BL_p%alpha0, alphaE)
    elseif (p%UAMod == UA_HGMV .or. p%UAMod == UA_HGMV360) then
-      call AFI_ComputeAirfoilCoefs(alphaE, u%Re, u%UserProp, AFInfo, AFI_AlphaE, ErrStat2, ErrMsg2)
+      call UA_ReadPolar(alphaE, u%Re, u%UserProp, AFInfo, AFI_AlphaE, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       if (ErrStat >= AbortErrLev) then
          rhs%model = -1
@@ -3302,7 +3437,7 @@ subroutine UA_CalcContStateDeriv( i, j, t, u_in, p, x, OtherState, AFInfo, m, dx
 
    elseif (p%UAMod == UA_HGMV .OR. p%UAMod == UA_HGMV360) then
 
-      call AFI_ComputeAirfoilCoefs( alphaE, u%Re, u%UserProp, AFInfo, AFI_AlphaE, ErrStat2, ErrMsg2)
+      call UA_ReadPolar( alphaE, u%Re, u%UserProp, AFInfo, AFI_AlphaE, ErrStat2, ErrMsg2)
          call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          if (ErrStat >= AbortErrLev) return
 
@@ -3533,7 +3668,7 @@ SUBROUTINE UA_RK4( i, j, t, n, u, utimes, p, x, OtherState, AFInfo, m, ErrStat, 
       ErrMsg  = "" 
 
       ! interpolate u to find u_interp = u(t)
-      CALL UA_Input_ExtrapInterp( u, utimes, u_interp, t, ErrStat2, ErrMsg2 ) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
+      CALL UA_InterpolateInput( u, utimes, u_interp, t, ErrStat2, ErrMsg2 ) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
          CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          IF ( ErrStat >= AbortErrLev ) RETURN
 
@@ -3550,7 +3685,7 @@ SUBROUTINE UA_RK4( i, j, t, n, u, utimes, p, x, OtherState, AFInfo, m, ErrStat, 
 
       ! interpolate u to find u_interp = u(t + dt/2)
       TPlusHalfDt = t + 0.5_DbKi*p%dt
-      CALL UA_Input_ExtrapInterp(u, utimes, u_interp, TPlusHalfDt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
+      CALL UA_InterpolateInput(u, utimes, u_interp, TPlusHalfDt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
          CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          IF ( ErrStat >= AbortErrLev ) RETURN
 
@@ -3570,7 +3705,7 @@ SUBROUTINE UA_RK4( i, j, t, n, u, utimes, p, x, OtherState, AFInfo, m, ErrStat, 
 
       ! interpolate u to find u_interp = u(t + dt)
       TPlusDt = t + p%dt
-      CALL UA_Input_ExtrapInterp(u, utimes, u_interp, TPlusDt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
+      CALL UA_InterpolateInput(u, utimes, u_interp, TPlusDt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
          CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          IF ( ErrStat >= AbortErrLev ) RETURN
 
@@ -3646,7 +3781,7 @@ SUBROUTINE UA_AB4( i, j, t, n, u, utimes, p, x, OtherState, AFInfo, m, ErrStat, 
       
 
       ! need xdot at t, get inputs at t
-      CALL UA_Input_ExtrapInterp(u, utimes, u_interp, t, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
+      CALL UA_InterpolateInput(u, utimes, u_interp, t, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
          CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          IF ( ErrStat >= AbortErrLev ) RETURN
          
@@ -3736,7 +3871,7 @@ SUBROUTINE UA_ABM4( i, j, t, n, u, utimes, p, x, OtherState, AFInfo, m, ErrStat,
          
             ! correct:
          
-         CALL UA_Input_ExtrapInterp(u, utimes, u_interp, t + p%dt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
+         CALL UA_InterpolateInput(u, utimes, u_interp, t + p%dt, ErrStat2, ErrMsg2) ! don't need to fix inputs after this call because UA_CalcContStateDeriv() calls that routine
             CALL SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
             IF ( ErrStat >= AbortErrLev ) RETURN
 
@@ -4055,8 +4190,12 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
    
       ! make sure that u%u is not zero (this previously turned off UA for the entire simulation. 
       ! Now, we keep it on, but we don't want the math to blow up when we divide by u%u)
+#ifdef OFK_UA_MODEL_KERNELS
+   call UA_fixInputs(u_in, u)
+#else
    call UA_fixInputs(u_in, u, ErrStat2, ErrMsg2)
       call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
+#endif
    k = abs(u%omega * p%c(i, j) / (2.0_ReKi* u%u))
    
    CosAlpha = cos(u%alpha)
@@ -4068,7 +4207,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
       ! Compute steady aero using alpha 34 to be consistent with most UA models
       Tu = Get_Tu(u%u, p%c(i,j))
       alpha_34 = Get_Alpha34(u%v_ac, u%omega, p%d_34_to_ac*p%c(i,j))
-      call AFI_ComputeAirfoilCoefs( alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
+      call UA_ReadPolar( alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       y%Cl = AFI_interp%Cl
       y%Cd = AFI_interp%Cd
       y%Cm = AFI_interp%Cm
@@ -4080,7 +4219,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
         
       misc%weight(i,j) = 0.0
       
-      call AFI_ComputeAirfoilCoefs( u%alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2 )
+      call UA_ReadPolar( u%alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2 )
          call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
       y%Cl = AFI_interp%Cl
       y%Cd = AFI_interp%Cd
@@ -4137,7 +4276,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
          call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
       end if
       
-      call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
+      call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2 )
          call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)
          if (ErrStat >= AbortErrLev) return
       
@@ -4145,7 +4284,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
       TuOmega = Tu * u%omega
       TuOmega = MIN( MAX(TuOmega, -MaxTuOmega), MaxTuOmega)
       
-      call AFI_ComputeAirfoilCoefs( alphaE,   u%Re, u%UserProp, AFInfo, AFI_interpE, ErrStat2, ErrMsg2 )
+      call UA_ReadPolar( alphaE,   u%Re, u%UserProp, AFInfo, AFI_interpE, ErrStat2, ErrMsg2 )
          call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
 
        ! Constraining x4 between 0 and 1 increases numerical stability (should be done elsewhere, but we'll double check here in case there were perturbations on the state value)
@@ -4234,7 +4373,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
          y%Cl = y%Cn * CosAlpha + y%Cc * SinAlpha;
 
          alphaF = Get_alphaF(p, u, x_in, BL_p, alpha_34, alphaE)
-         call AFI_ComputeAirfoilCoefs( alphaF,   u%Re, u%UserProp, AFInfo, AFI_interpF, ErrStat2, ErrMsg2 )
+         call UA_ReadPolar( alphaF,   u%Re, u%UserProp, AFInfo, AFI_interpF, ErrStat2, ErrMsg2 )
             call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
          
          y%Cd =  AFI_interpF%Cd ! static Cd value at alphaF
@@ -4332,7 +4471,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
             cm_static = 0.0_ReKi
             if (AFInfo%ColCm /= 0 .and. p%UAMod == UA_MinnemaPierce) then
                alpha_prime_f = KC%alpha_f - KC%Dalphaf
-               call AFI_ComputeAirfoilCoefs(alpha_prime_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
+               call UA_ReadPolar(alpha_prime_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
                call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
                cm_static = AFI_interp%Cm
             end if
@@ -4471,7 +4610,7 @@ subroutine UA_CalcOutput( i, j, t, u_in, p, x, xd, OtherState, AFInfo, y, misc, 
                ! Look up Cm using alpha_prime_f
             alpha_prime_f = KC%alpha_f - KC%Dalphaf                                                                                                ! Eqn 1.43a
 
-            call AFI_ComputeAirfoilCoefs( alpha_prime_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
+            call UA_ReadPolar( alpha_prime_f, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2)
                call SetErrStat(ErrStat2,ErrMsg2,ErrStat,ErrMsg,RoutineName)            
             Cm_FS = AFI_interp%Cm + Cm_common                                                                                                      ! Eqn 1.44
          else ! UAMod == UA_Gonzalez
@@ -4636,14 +4775,14 @@ contains
       end if
 
       ! --- Quasi steady airfoil coefficients at alpha
-      call AFI_ComputeAirfoilCoefs( u%alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
+      call UA_ReadPolar( u%alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cl
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cd
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cm
 
       ! --- Quasi steady airfoil coefficients at alpha_34
       alpha_34 = Get_Alpha34(u%v_ac, u%omega, p%d_34_to_ac*p%c(i,j))
-      call AFI_ComputeAirfoilCoefs( alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)   
+      call UA_ReadPolar( alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cl
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cd
       iOffAcc=iOffAcc+1; y%WriteOutput(iOffAcc) = AFI_interp%Cm
@@ -4664,7 +4803,7 @@ contains
 #endif
 
       ! --- Compute Unsteady aero params (BL_p) for this airfoil (alpha0, alpha1, alpha2)
-      call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+      call UA_ReadParameters( AFInfo, u%Re, u%UserProp, BL_p, ErrMsg2, ErrStat2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       if (ErrStat >= AbortErrLev) return
 
 #ifdef OFK_UA_MODEL_KERNELS
@@ -4703,7 +4842,7 @@ contains
       ! --- Cl, _,  at effective angle of attack alphaE
       if (OtherState%activeL(i,j)) then
          ! Dynamic Cl (scaled)
-         call AFI_ComputeAirfoilCoefs(alphaE_L, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+         call UA_ReadPolar(alphaE_L, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
 #ifdef OFK_UA_MODEL_KERNELS
          y%Cl = AFI_interp%Cl
 #else
@@ -4711,12 +4850,12 @@ contains
 #endif
       else
          ! Static Cl
-         call AFI_ComputeAirfoilCoefs(alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+         call UA_ReadPolar(alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
          y%Cl = AFI_interp%Cl
       endif
 
       ! --- Cd at effective angle of attack alphaE (alphaE might be alpha34 if no drag model)
-      call AFI_ComputeAirfoilCoefs(alphaE_D, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+      call UA_ReadPolar(alphaE_D, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       y%Cd = AFI_interp%Cd
 
       ! --- Cm using pitch rate effects by analogy to pitching flat plate potential flow theory (SAND report)
@@ -4726,15 +4865,15 @@ contains
          Cm25_stat = 0.0_ReKi
       else
          ! Static coeffs at 1/4 chord (u%Alpha)
-         call AFI_ComputeAirfoilCoefs(u%Alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+         call UA_ReadPolar(u%Alpha, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
          Cm25_stat = AFI_interp%Cm
       endif
       ! Static coeffs at 1/2 chord (alpha_50)
       alpha_50 = Get_Alpha24(u%v_ac, u%omega, (p%d_34_to_ac-0.25)*p%c(i,j)) ! NOTE: d_24_to_ac = (d_34_to_ac - 1/4)
-      call AFI_ComputeAirfoilCoefs(alpha_50, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+      call UA_ReadPolar(alpha_50, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       Cl50_stat = AFI_interp%Cl
       ! Static coeffs at 3/4 chord (alpha_34)
-      call AFI_ComputeAirfoilCoefs(alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+      call UA_ReadPolar(alpha_34, u%Re, u%UserProp, AFInfo, AFI_interp, ErrStat2, ErrMsg2); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       Cl75_stat = AFI_interp%Cl
 #ifdef OFK_UA_MODEL_KERNELS
       section = UA_BvLoadsInput(y%Cl, y%Cd, Cm25_stat, Cl50_stat, Cl75_stat, BL_p%alpha0, alphaE_L, &
@@ -4863,7 +5002,7 @@ subroutine UA_BlendSteady(u, p, AFInfo, y, FirstWarn_UA_off, weight, ErrStat, Er
    weight = 1.0_ReKi ! default in case of error
    
       ! Determine what the cutout angle of attack is
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, UA_BL, ErrMsg, ErrStat )
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, UA_BL, ErrMsg, ErrStat )
    if (ErrStat >= AbortErrLev) return ! would only have error if there is a memory problem
       
       ! put alpha in [-pi,pi] before checking its value
@@ -4880,7 +5019,7 @@ subroutine UA_BlendSteady(u, p, AFInfo, y, FirstWarn_UA_off, weight, ErrStat, Er
       end if
 
       ! calculate the steady coefficients
-      call AFI_ComputeAirfoilCoefs( u%alpha, u%Re, u%UserProp, AFInfo, AFI_steady, ErrStat2, ErrMsg2 )
+      call UA_ReadPolar( u%alpha, u%Re, u%UserProp, AFInfo, AFI_steady, ErrStat2, ErrMsg2 )
          call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
       
       AFI_steady_Cn = AFI_steady%Cl*cos(u%alpha) + (AFI_steady%Cd-AFI_steady%Cd0)*sin(u%alpha)
@@ -4925,7 +5064,7 @@ subroutine UA_BlendSteadyStates(i, j, u, p, AFInfo, x, FirstWarn_UA_off, weight,
    weight = 1.0_ReKi ! default in case of error
    
       ! Determine what the cutout angle of attack is
-   call AFI_ComputeUACoefs( AFInfo, u%Re, u%UserProp, UA_BL, ErrMsg, ErrStat )
+   call UA_ReadParameters( AFInfo, u%Re, u%UserProp, UA_BL, ErrMsg, ErrStat )
    if (ErrStat >= AbortErrLev) return ! would only have error if there is a memory problem
       
       ! put alpha in [-pi,pi] before checking its value
@@ -4983,16 +5122,27 @@ subroutine UA_CheckMachNumber(M, FirstWarn_M, ErrStat, ErrMsg )
 end subroutine UA_CheckMachNumber
 
 
+#ifdef OFK_UA_MODEL_KERNELS
+subroutine UA_fixInputs(u_in, u)
+#else
 subroutine UA_fixInputs(u_in, u, errStat, errMsg)
+#endif
    type(UA_InputType),           intent(in   )  :: u_in        ! Inputs at Time
    type(UA_InputType),           intent(inout)  :: u           ! Inputs at Time
 
+#ifndef OFK_UA_MODEL_KERNELS
    integer(IntKi)                               :: errStat        ! Error status of the operation (secondary error)
    character(ErrMsgLen)                         :: errMsg         ! Error message if ErrStat2 /= ErrID_None
+#endif
    
       ! make sure that u%u is not zero (this previously turned off UA for the entire simulation. 
       ! Now, we keep it on, but we don't want the math to blow up when we divide by u%u)
+#ifdef OFK_UA_MODEL_KERNELS
+   ! The pinned UA input has only numeric value fields (including a fixed-size vector).
+   u = u_in
+#else
    call UA_CopyInput(u_in, u, MESH_UPDATECOPY, errStat, errMsg)
+#endif
    
    call mPi2Pi(u%alpha) ! make sure alpha is in a good range
    

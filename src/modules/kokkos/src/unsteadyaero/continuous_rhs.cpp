@@ -48,7 +48,5 @@ struct ContinuousRhs {
 };
 } // namespace
 
-extern "C" int ofk_ua_continuous_rhs(int count, const UaContinuousInput* inputs,
-                                    UaContinuousOutput* outputs, int device) {
-  return ofk::ua::evaluate_nodes(count, inputs, outputs, device, "UA:continuous state derivatives", ContinuousRhs{});
-}
+OFK_UA_ENTRY(ofk_ua_continuous_rhs, UaContinuousInput, UaContinuousOutput,
+             "UA:continuous state derivatives", ContinuousRhs)

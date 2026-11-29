@@ -45,7 +45,5 @@ struct ContinuousLoads {
 };
 }  // namespace
 
-extern "C" int ofk_ua_continuous_loads(int n, const UaContinuousLoadsInput* input,
-                                        UaContinuousLoadsOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA continuous loads", ContinuousLoads{});
-}
+OFK_UA_ENTRY(ofk_ua_continuous_loads, UaContinuousLoadsInput, UaContinuousLoadsOutput,
+             "UA continuous loads", ContinuousLoads)

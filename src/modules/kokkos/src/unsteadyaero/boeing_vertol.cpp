@@ -56,9 +56,8 @@ struct BoeingVertol {
 };
 }  // namespace
 
-extern "C" int ofk_ua_boeing_vertol(int n, const UaBvInput* input, UaBvOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA Boeing-Vertol", BoeingVertol{});
-}
+OFK_UA_ENTRY(ofk_ua_boeing_vertol, UaBvInput, UaBvOutput,
+             "UA Boeing-Vertol", BoeingVertol)
 
 namespace {
 struct BvRate {
@@ -92,9 +91,7 @@ struct BvLoads {
 };
 }  // namespace
 
-extern "C" int ofk_ua_bv_rate(int n, const UaBvRateInput* input, UaBvRateOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA Boeing-Vertol rate", BvRate{});
-}
-extern "C" int ofk_ua_bv_loads(int n, const UaBvLoadsInput* input, UaBvLoadsOutput* output, int device) {
-  return ofk::ua::evaluate_nodes(n, input, output, device, "UA Boeing-Vertol loads", BvLoads{});
-}
+OFK_UA_ENTRY(ofk_ua_bv_rate, UaBvRateInput, UaBvRateOutput,
+             "UA Boeing-Vertol rate", BvRate)
+OFK_UA_ENTRY(ofk_ua_bv_loads, UaBvLoadsInput, UaBvLoadsOutput,
+             "UA Boeing-Vertol loads", BvLoads)
