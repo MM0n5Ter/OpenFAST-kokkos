@@ -1,0 +1,546 @@
+# BEMT lift and drag projection
+
+- Boundary: `BEMTUncoupled.f90:250` at pin `12fa3fc`. Keep the public signature, drag flags and tangential sign convention. Fortran evaluates sine and cosine in the original precision. Host C++ projects lift and drag without FMA.
+- Callers: BEMT output (`BEMT.f90:1405`) and induction residual (`BEMTUncoupled.f90:415`). This is a small host operation on the existing dependency path. Root solving and other BEMT paths still use upstream Fortran.
+- L0: serial R4 and R8 pass against a renamed Fortran reference. The fixed matrix has 144 cases across all four drag-flag combinations, signed zero, positive and negative angles, and zero and nonzero coefficients. Both outputs must match bitwise.
+- API: the preprocessed OFF source matches the pin with blank lines ignored. System regressions and performance are pending.
+
+```sh
+cmake -S tests/bemt -B build/bemt-l0 -DOPENFAST_PIN_BUILD=/path/to/serial-pin
+cmake --build build/bemt-l0
+ctest --test-dir build/bemt-l0 --output-on-failure
+```
+
+## Relative velocity for unsteady aerodynamics
+
+`GetRelativeVelocity` at `BEMTUncoupled.f90:115` now computes the axial and
+tangential components in host C++. Fortran retains the cant-angle cosine and
+`TwoNorm`. `SetInputs_for_UA` uses the routine for both BEM variants
+(`BEMT.f90:2383,2386`).
+
+L0 adds 2,700 input combinations spanning reverse and zero flow, both signs
+of cant, velocity correction, and induction factors at the 1 and -1
+boundaries. Both components and their norm match the pinned Fortran bitwise
+in serial R4 and R8.
+
+## AeroDyn driver regression
+
+On Windows with GNU 16.2.0, OpenBLAS and Kokkos 5.3.0 Serial, both the
+pinned serial R8 driver and the overlay driver completed the following
+cases from pinned r-test `dfb039d`.
+
+| Case | DBEMT mode | Output channels | Samples |
+| --- | ---: | ---: | ---: |
+| ad_BAR_SineMotion | 1 | 126 | 70 |
+| ad_5MW_GSPotent | 2 | 370 | 2,400 |
+| ad_BAR_SineMotion_UA4_DBEMT3 | 3 | 126 | 188 |
+
+The binary output headers, channel names, units, time information, scaling and
+packed sample data match byte for byte after excluding the description string.
+These are AeroDyn driver comparisons against the local pin, with full OpenFAST
+regressions and performance still pending.
+
+## Hub and tip loss
+
+`getHubTipLossCorrection` (`BEMTUncoupled.f90:1200` on the pin) now
+computes the Prandtl factors and their product in host C++. The original
+Fortran geometry, near-zero test and 3D positive-inflow gate supply the
+inputs. The strict host path keeps the original per-factor clamp and
+disabled-factor defaults.
+
+The serial R4 and R8 L0 comparison includes 4,608 loss cases per build and
+matches bitwise. Cases cover both BEM variants, all flag combinations, zero
+and signed angles, and both sides of the clamp. The three pinned AeroDyn
+driver decks above were rerun, along with a local copy of
+`ad_BAR_SineMotion` set to `BEM_Mod = 2` (126 channels, 70 samples).
+The four R8 binary outputs match the local pin except for the description.
+
+## Tangential induction ratio
+
+Both BEM variants call `getTangentialInduction` (pin
+`BEMTUncoupled.f90:666`). The host C++ kernel computes the nonsingular
+`kp` expression, including the momentum yaw correction. Fortran still
+owns the singularity tests, reverse-flow sign and final `ap` conversion.
+The kernel forms `4*F` in ReKi before the remaining R8Ki operations.
+
+The test-only reference exposes the private routine without changing
+its body. L0 compares both `kp` and `ap` bitwise in 648 combinations
+per precision, including reverse flow, zero cosine, momentum off/on,
+axial induction of one and the `kp=1` guard. Both R4 and R8 passed.
+The four serial R8 AeroDyn driver outputs again matched their pinned
+counterparts byte for byte except for the description string.
+
+## Induction residual
+
+The final residual expressions in `inductionFactors0` and `inductionFactors2`
+run in host C++. Fortran still owns the induction state, solution validity,
+near-singular predicates and Brent iteration. The 2D path computes Vy/Vx in
+the original ReKi precision before promotion.
+
+The R4 and R8 L0 drivers each exercised 240 calls across the two routines,
+comparing the residual, four induction outputs and validity flag against
+the pin. All matched bitwise. The serial R8 AeroDyn driver rebuilt and the
+four regression cases again matched the pin except for the output
+description. Preprocessing the OFF build still matches the pin with
+blank lines ignored.
+
+## 2D axial induction
+
+The 2D axial induction factor in `inductionFactors0` now uses host C++
+for the momentum, Buhl and propeller-brake formulas. Fortran still
+determines the flow region, evaluates the singularity predicates and
+sets the validity flag. The Buhl correction keeps its ReKi intermediates.
+
+The expanded induction L0 matrix covers 400 calls per precision across
+the two BEM variants. Both R4 and R8 match the pin, and all four serial
+R8 AeroDyn driver outputs again match the pin except for the description.
+The preprocessed OFF source matches the pin with blank lines ignored.
+
+## 3D axial induction
+
+In `inductionFactors2`, the host C++ path computes local solidity, corrected
+axial velocity, the corrected loading parameter and the low-load axial
+induction formula. It also fills the Glauert quartic coefficients. Both
+cant cosines are computed by Fortran in their original kinds, and the
+R4 path keeps the original rounding of the blade-chord product and
+corrected axial velocity. The empirical thrust branch and the quartic
+root solve and selection remain in Fortran.
+
+Both precision builds passed the 400-call induction L0 matrix, including
+the 3D cases with momentum correction enabled and disabled. All four R8
+AeroDyn driver cases again match the pin except for the description string.
+The preprocessed OFF source matches the pin with blank lines ignored.
+
+## High-thrust continuation coefficients
+
+The host C++ path in `getEmpiricalCoefficients` computes thrust and slope
+at the critical induction, applies the skewed thrust floor at unit
+induction and solves for the three quadratic coefficients. Fortran
+retains the critical-induction lookup and the yaw power expression so
+the pin's default-real exponent precision is preserved. High-thrust
+root solving and selection still run in Fortran.
+
+The 40 direct coefficient cases per precision match the pin bitwise
+in R4 and R8, including the two momentum conventions, yaw values near
+90 degrees and four loss factors. All four R8 AeroDyn driver outputs
+again match the pin except for the description string. The preprocessed
+OFF source matches the pin with blank lines ignored.
+
+## High-thrust axial induction
+
+The quadratic branch in `axialInductionFromEmpiricalThrust` evaluates its
+selected root in host C++. Fortran retains the denominator tolerance,
+flow-angle sign test and the tangential phase-out factor. In the quartic
+branch, C++ assembles the five coefficients and Fortran solves and selects
+the roots as before.
+
+Both R4 and R8 passed the 90-case direct high-thrust matrix, which compares
+the selected axial induction and phase-out factor bitwise for the quadratic
+and quartic paths. The four R8 AeroDyn driver outputs match the pin except
+for the description. The OFF preprocessed source matches the pin with blank
+lines ignored.
+
+The quadratic and quartic tangential induction phase-out expressions now
+also run in host C++. Fortran still selects the phase-out branch and handles
+the unit-induction and negative-load guards. The existing 90-case high-thrust
+matrix passed in R4 and R8, and the four R8 AeroDyn outputs again matched the
+pin except for the description. OFF preprocessing matched after omitting
+blank lines.
+
+## Coupled OpenFAST regression
+
+Built the `openfast` executable from the original pin and from the overlay
+in Release R8 with GNU 16.2.0 and OpenBLAS on Windows. The overlay uses
+Kokkos 5.3.0 Serial. Ran three unmodified input decks from r-test `dfb039d`
+with `Wake_Mod = 1`. The local pin and overlay both terminated normally.
+
+| Case | DBEMT mode | Output channels | Samples |
+| --- | ---: | ---: | ---: |
+| AWT_YFix_WSt | 1 | 30 | 501 |
+| MHK_RM1_Fixed | 2 | 40 | 1,501 |
+| Fake5MW_AeroLin_B1_UA4_DBEMT3 | 3 | 34 | 111 |
+
+All three `.outb` files matched byte for byte after ignoring their description
+strings. This includes time metadata, channel definitions, scaling and encoded
+sample data. The four linearization files from the mode-3 case also matched
+after removing the generation timestamp and build-description line.
+These are comparisons with the local pin for the three cases, with the
+broader regression suite and performance gates still pending.
+
+## Initial serial CPU timings
+
+Timed the coupled Windows Release R8 executables on the same machine with
+OpenFAST OpenMP disabled, Kokkos Serial on the overlay, and
+`OPENBLAS_NUM_THREADS=1`. Measured process wall time including startup,
+simulation and output. Ran six sequential pairs per case, alternating
+which executable ran first. Excluded the first pair as warm-up.
+
+| Case | Pin median (s) | Overlay median (s) | Median paired overlay / pin | Paired range |
+| --- | ---: | ---: | ---: | ---: |
+| AWT_YFix_WSt | 7.501 | 7.333 | 1.003 | 0.891–1.057 |
+| Fake5MW_AeroLin_B1_UA4_DBEMT3 | 0.155 | 0.161 | 1.038 | 1.000–1.105 |
+
+The paired timings do not establish a speedup. The short linearization
+case includes process startup and output, and the observed spread is
+larger than its median difference. The coupled output comparison still
+passes after timing. OpenMP P2 and scaling measurements remain pending.
+
+## Serial induction routine microbenchmark
+
+Measured `inductionFactors0` and `inductionFactors2` directly in the
+same Windows Release R8 process, alternating the overlay and renamed
+Fortran pin. Each timed run made 8 million calls (40,000 repetitions of a
+200-input matrix with varying flow angle, load, velocity and yaw). Wake
+rotation was enabled and 3D momentum correction was enabled for four
+out of every five inputs. The timer also covers input preparation and
+checksum accumulation. Seven pairs were recorded per model, with the
+first discarded as warm-up. Both variants produced identical checksums.
+
+| Model | Pin median (ns/call) | Overlay median (ns/call) | Median paired overlay / pin | Paired range |
+| --- | ---: | ---: | ---: | ---: |
+| 2D | 19.72 | 22.03 | 1.102 | 1.006–1.190 |
+| 3D | 173.32 | 181.57 | 1.050 | 1.018–1.134 |
+
+Both overlay routines took longer in each measured pair on these
+synthetic inputs. The measurement includes the current fine-grained
+Fortran-to-C calls but does not isolate their cost. It excludes the
+caller-side polar interpolation and Brent iteration and is not a
+per-step profile or an OpenMP gate.
+
+## Single-call 2D induction
+
+The 2D axial and tangential induction and residual now share a single C ABI
+call. Fortran calculates the input trigonometry, solidity, loading parameter
+and flow region, and receives the same outputs as before. The C++ path
+uses the pin's R8 near-equality rule and keeps the ReKi arithmetic in the
+velocity ratio and Buhl correction. R4 and R8 passed the existing L0 suite.
+The OFF source matches the pin with blank lines ignored.
+
+The 8-million-call serial probe was repeated back to back with the previous
+and consolidated executables. Six measured pairs per executable excluded
+the warm-up pair.
+
+| 2D version | Pin median (ns/call) | Overlay median (ns/call) | Paired overlay / pin median | Range |
+| --- | ---: | ---: | ---: | ---: |
+| Separate calls | 19.94 | 20.94 | 1.047 | 0.931–1.177 |
+| Single call | 18.58 | 16.58 | 0.888 | 0.852–1.004 |
+
+This is evidence about the local 2D routine on the synthetic probe. The 3D
+path was untouched and its paired medians varied from 0.990 to 0.978 across
+the two runs. No new whole-executable timing was taken.
+
+After rebuilding the coupled executable, all three time-series files still
+matched the pin except for description strings. The module-specific
+linearization files also matched. The coupled mode-3 linearization file
+did not match exactly: 76 numeric entries changed, with maximum absolute
+difference 1.319e-11. The source of this difference and the formal
+linearization tolerance gate remain to be checked.
+
+### Linearization follow-up
+
+Re-running the pinned executable changed its saved coupled linearization
+matrix without rebuilding or changing the input deck. Re-running the overlay
+reproduced its previous matrix. The two fresh outputs then matched exactly
+after removing generation metadata. Ten additional alternating runs per
+executable all produced the same normalized coupled matrix hash. All four
+linearization files and all three time-series files also matched in the
+final comparison under the same normalization used above.
+
+The earlier difference was not reproducible with freshly paired outputs.
+The source of the one-off baseline difference is unconfirmed. The upstream
+test runner registers this case through its linear regression comparator;
+the results above are direct local pin-versus-overlay comparisons.
+
+### Upstream regression comparators
+
+The upstream OpenFAST regression scripts at `12fa3fc` passed for both the
+pin and overlay using the time-series outputs of `AWT_YFix_WSt`,
+`MHK_RM1_Fixed` and `Fake5MW_AeroLin_B1_UA4_DBEMT3`, against the stored
+r-test baselines at `dfb039d`. The scripts used `-n` to compare outputs
+from the completed runs and the CTest tolerance arguments `2 1.9`.
+The upstream linearization comparator also passed for both builds on
+`Fake5MW_AeroLin_B1_UA4_DBEMT3` with its registered `-highpass 0.05`
+option. This covers these three cases, with the broader suite pending.
+
+### Expanded AeroDyn driver regression
+
+The upstream `executeAerodynRegressionCase.py` passed all ten selected
+AeroDyn BEM cases on both the pin and the overlay (serial R8, tolerance
+arguments 2 and 1.9). The set was ad_5MW_GSPotent, ad_AWT_GSShadow,
+ad_BAR_SineMotion, ad_BAR_SineMotion_UA4_DBEMT3, ad_BAR_RNAMotion,
+ad_BAR_CombinedCases, ad_MHK_RM1_Fixed, ad_MHK_RM1_Floating,
+ad_MultipleHAWT and ad_timeseries_shutdown.
+
+The upstream binary reader also decoded and compared all fourteen output
+arrays between builds, including the extra outputs of the combined-case
+and multiple-turbine decks. All fourteen arrays matched exactly.
+
+### OpenMP AeroDyn driver timing
+
+Built baseline and overlay Release R8 with OpenFAST `OPENMP=ON`, GNU
+16.2.0 and single-threaded OpenBLAS. The overlay used Kokkos 5.3.0
+with its OpenMP backend. Timed the unchanged `ad_5MW_GSPotent` deck
+(DBEMT mode 2) on the same Windows machine with 1 and 4 OpenMP threads.
+Each group alternated run order and excluded its first of five pairs.
+Wall time includes startup and output.
+
+| Threads | Pin median (s) | Overlay median (s) | Median paired overlay / pin | Paired range |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.9321 | 1.9366 | 1.0044 | 0.9673–1.0121 |
+| 4 | 1.9201 | 1.8817 | 0.9845 | 0.9758–1.0074 |
+
+Both builds passed the upstream regression at 1 and 4 threads. The final
+four-thread decoded output arrays matched exactly (2,400 samples and
+370 data channels plus time). This one deck shows comparable runtime.
+The ported BEMT/DBEMT paths use host scalar code; this experiment
+does not imply four-thread scaling or establish the full P2 size sweep.
+
+### Blade-node scaling with OpenMP
+
+Used the same Release R8 OpenMP executables and `ad_5MW_GSPotent`
+reference deck (DBEMT mode 2). In temporary copies, subdivided each of
+the 18 spanwise intervals by factors 1, 2, 4 and 8. Continuous blade
+properties were interpolated linearly and each new point took the
+nearest original airfoil ID (ties take the right endpoint). Set TMax
+to 10 s and disabled all-node output for each size. Kept three blades,
+the original timestep and the same 28 selected data channels. Both
+builds used four OpenMP threads and one OpenBLAS thread. Five pairs
+were run at each size, alternating order and discarding the first
+pair as warm-up. Timings are driver wall times.
+
+| Nodes per blade | Pin median (s) | Overlay median (s) | Median paired overlay / pin | Range |
+| ---: | ---: | ---: | ---: | ---: |
+| 19 | 0.7300 | 0.7293 | 1.0094 | 0.9558–1.0478 |
+| 37 | 1.1376 | 1.1932 | 1.0415 | 0.9863–1.0940 |
+| 73 | 2.0680 | 2.0780 | 1.0048 | 0.9719–1.0205 |
+| 145 | 3.8006 | 3.7606 | 0.9892 | 0.9776–1.0162 |
+
+At each size the pin and overlay result arrays matched exactly
+(800 samples, 28 channels plus time). The paired medians were within
+the P2 0.95x baseline-speed threshold for this deck, with individual
+37-node pairs slower than that threshold. The measured range does
+not cover coupled OpenFAST, GPU, or other BEM/DBEMT configurations.
+
+### API and final AeroDyn rerun
+
+The serial R8 AeroDyn archives expose the same 43 GNU Fortran global
+definitions belonging to BEMTUnCoupled and DBEMT. With Kokkos disabled,
+both overlay files preprocess like the pin after ignoring blank lines,
+and compiling them yields byte-identical GNU Fortran module files.
+In the enabled build, the outer `bemt.mod` and `dbemt_types.mod` hashes
+match. The `bemtuncoupled.mod` and `dbemt.mod` files differ in compiler
+procedure attributes (`ARRAY_OUTER_DEPENDENCY` and `IMPLICIT_PURE`).
+Their decoded metadata matches after normalizing those attributes
+and whitespace.
+
+On the current source, BEMT and DBEMT L0 passed in R4 and R8. The
+ten upstream AeroDyn BEM regressions also passed again, with all
+fourteen decoded output arrays matching the pinned driver.
+
+## 3D quartic root selection
+
+The empirical-thrust root selection and the nonnegative inflow-angle
+branch of Glauert root selection now evaluate in host C++. Both consume
+the first two real parts after the existing Fortran quartic solve and
+sort. The negative-angle Glauert branch still uses the original Fortran
+minimum. R4 and R8 L0 passed. Four R8 AeroDyn driver cases, including
+the 3D BAR variant, produced identical binary output after excluding
+description strings. OFF preprocessing matched the pin ignoring blank
+lines. No timing or coupled regression was run for this change.
+
+### Coupled rerun after 3D root selection
+
+The latest overlay passed the upstream time-series comparator for all three
+original coupled decks and the mode-3 linear comparator. The first direct
+comparison against saved pin outputs differed on MHK and the coupled mode-3
+linearization. Fresh runs of those two pin decks matched the overlay exactly
+under the existing metadata exclusions. The MHK pin rerun itself differed
+from its saved output, including a 351.32 difference in RtFldMxh. The cause
+of the run-to-run baseline difference is unconfirmed.
+
+Two local copies of the mode-3 deck used polar BEM (BEM_Mod = 2) with
+SkewMomCorr off and on. Their decoded time series and all four linearization
+files matched the respective local pin, excluding generation metadata.
+These variants were compared to the local pin.
+
+The negative-inflow-angle Glauert branch also uses the C++ selector.
+Both serial precision L0 tests passed. Both freshly rerun polar-BEM
+coupled variants (skew momentum correction disabled and enabled) matched
+the pin in decoded time series and all four normalized linearization
+files. OFF preprocessing still matches the pin ignoring blank lines.
+
+## Brent trial step
+
+The host C++ Brent helper chooses the interpolation or bisection step
+and updates the two step distances. Fortran retains the bracket, tolerance,
+residual callback, termination and diagnostic output. Disabling the
+overlay reproduces the pin after blank lines are ignored.
+
+The R4 wrapper compiled. The R8 AeroDyn driver passed three upstream
+cases covering DBEMT modes 1–3. Both R8 polar-BEM coupled variants
+matched the pin in time series and all four linearization files after
+generation metadata was removed. Dedicated iteration tracing and timing
+were not performed.
+
+The dedicated Brent trial-step L0 test compares the C ABI helper with the
+pinned Fortran formulas, including the updated step history and diagnostic
+branch. Each precision passed 12,960 states: 9,810 direct bisections,
+747 inverse-quadratic steps, 217 linear steps and 2,186 rejected
+interpolations. Both step distances matched bitwise. This is a single-step
+comparison; the original residual callback and loop remain in Fortran.
+
+The same L0 target also runs the pinned and C++ step functions through
+a shared test loop for five synthetic residuals (linear, cubic, cosine,
+exponential and a flat cubic root). R4 and R8 matched bitwise at every
+residual evaluation point and at the final root, with identical iteration
+counts. The test uses synthetic callbacks; the production BEMT callback
+is exercised by the driver and coupled regressions above.
+
+The Brent helper now also returns the next trial point, applying the
+original signed minimum-step rule in the same C ABI call. Fortran
+still updates the bracket and invokes the residual. Both precision
+L0 suites passed, including the 12,960 state comparisons and the five
+synthetic trajectories. Both serial R8 coupled polar-BEM variants
+matched the local pin after excluding generation metadata. The OFF
+preprocessed source matches the pin ignoring blank lines.
+
+### R8 coupled and driver rerun after Brent next-point update
+
+All ten selected upstream AeroDyn BEM cases passed again and the
+fourteen decoded outputs matched the pinned driver. All three selected
+coupled OpenFAST time-series comparisons and the mode-3 linearization
+comparison also passed the upstream scripts. The direct comparison
+with the local pin matched for all three time series and all four
+linearization files after excluding descriptions and generation metadata.
+The R8 AeroDyn archives have identical sets of 45 GNU Fortran global
+definitions across BEMTUncoupled, DBEMT and mod_root1dim.
+
+### Coupled serial timing after Brent next-point update
+
+Repeated the same coupled Release R8 wall-clock comparison against the
+pin with the latest overlay. Alternated order for five pairs per case,
+discarded the first pair and set OpenMP and OpenBLAS thread limits to one.
+Wall time includes process startup, simulation and output.
+
+| Case | Pin median (s) | Overlay median (s) | Paired overlay / pin median | Range |
+| --- | ---: | ---: | ---: | ---: |
+| AWT_YFix_WSt | 7.2496 | 7.2877 | 1.0052 | 0.9888–1.0407 |
+| Fake5MW_AeroLin_B1_UA4_DBEMT3 | 0.1556 | 0.1514 | 0.9849 | 0.9424–1.0583 |
+
+The timings show no stable speedup on these decks. The three coupled
+time-series arrays still matched the pin after the timing runs.
+
+The latest OpenMP overlay rebuilt the double-precision AeroDyn driver
+successfully. A static check found the same set of 45 Fortran global
+definitions for BEMTUncoupled, DBEMT and mod_root1dim in the pin and overlay
+archives. The attempted timing rerun was interrupted by automatic review
+and yielded no verified new timing results.
+
+### Coupled serial output audit
+
+The local binary comparison passed for the fresh R8 AWT_YFix_WSt output
+(30 channels, 501 samples) and the earlier Fake5MW_AeroLin_B1_UA4_DBEMT3
+output from the same overlay executable (34 channels, 111 samples).
+All four Fake5MW linearization files match after excluding generation
+metadata. The retained MHK_RM1_Fixed output (40 channels, 1,501 samples)
+also matches, but predates the current executable. Its fresh run was
+interrupted and is still pending.
+
+### Serial R4 AeroDyn driver regression
+
+Four standalone AeroDyn driver decks completed with both the pinned
+Fortran R4 build and the Kokkos Serial R4 overlay. The binary payloads
+matched byte for byte after excluding the description string.
+
+| Case | Channels | Samples |
+| --- | ---: | ---: |
+| ad_BAR_SineMotion | 126 | 70 |
+| ad_5MW_GSPotent | 370 | 2,400 |
+| ad_BAR_SineMotion_UA4_DBEMT3 | 126 | 188 |
+| ad_BAR_SineMotion_BEM3D (local polar variant) | 126 | 70 |
+
+For the three stock decks, the pinned r-test channel comparator also
+checked the R4 outputs against the stored references with rtol=2 and
+atol=1.9 (orders of magnitude). Pass counts, including time, were
+96/127 for each BAR case and 356/371 for 5MW GSPotent. The R4 pin and
+overlay produced identical binary payloads, so the same columns failed
+for both builds and the overlay introduced no channel regressions.
+
+The serial R8 pin passed all columns in the same comparison against
+the same stored reference files (127/127, 371/371 and 127/127).
+R4 failures include rotor aerodynamic coefficients and loads in the
+BAR cases and blade nodal pitching moments in the 5MW case. The
+precision comparison does not identify the cause of the R4 differences.
+
+The BAR power-coefficient discrepancy is present at the first sample
+(t=0), with R4/R8 values of -0.346290/-0.088529 for SineMotion and
+-0.364356/-0.111003 for SineMotion UA4 DBEMT3. In 5MW GSPotent all
+15 flagged columns are blade-1 nodal pitching moments at nodes 5--19.
+Their stored reference is exactly zero and the maximum absolute R4
+value across those columns is 0.000122071 N-m/m.
+
+At the first BAR sample, both precisions report 6 rpm and the same
+axial rotor-average flow speed to six significant digits (2.66724 m/s).
+The hub-axis aerodynamic torque already differs: approximately
+-211283 versus -54152 N-m for SineMotion and -222306 versus -67752 N-m
+for SineMotion UA4 DBEMT3 (R4 versus R8). AeroDyn computes rotor power
+as angular speed times that torque, so the discrepancy is present
+upstream of the reported power-coefficient calculation.
+
+The case-local driver and AeroDyn data files have identical hashes
+between the R4 and R8 runs. At t=0 in SineMotion, the largest blade-1
+sectional force and angle-of-attack differences cluster at nodes
+23--29. At node 27 the angle of attack is 2.10337 degrees in R4 versus
+3.07682 degrees in R8. The discrepancy is therefore already visible
+in the sectional aerodynamic outputs before rotor-load aggregation.
+
+A scratch copy of the SineMotion deck added nodal `AxInd`, `TnInd`,
+`Phi` and `BEM_Phi_qs` outputs and ran with both pinned executables.
+At t=0, blade 1 node 27 has quasi-steady BEM phi of -1.141069 rad
+in R4 versus 0.001217109 rad in R8, and axial induction of 1.392299
+versus 0.9391726. At node 22 the quasi-steady phi is 0.300717 versus
+0.3006588 rad. This localizes the node 27 difference to the
+quasi-steady BEM solution or its inputs. The root bracket and solver
+exit status were not captured.
+
+The overlay ran the same diagnostic deck in R4 and R8. In each
+precision, all 246 channels and 70 samples match that precision's
+pinned Fortran binary payload, excluding the description string.
+This includes axial and tangential induction, phi, and quasi-steady
+BEM phi for all 30 nodes on blade 1.
+
+The same four nodal diagnostics were added to a scratch copy of
+`ad_BAR_SineMotion_UA4_DBEMT3`. In both R4 and R8, all 246 channels
+and 188 samples matched the corresponding pinned Fortran binary
+payload after excluding the description string.
+
+A scratch copy of `ad_5MW_GSPotent` added the same diagnostics for
+all 19 nodes on blade 1 and exercised the variable-time-constant
+DBEMT mode 2. In serial R4 and R8, all 446 channels at 2,400 samples
+matched the corresponding pinned Fortran binary payload after
+excluding the description string.
+
+### Fresh serial AeroDyn regression across both precisions
+
+The serial pin and overlay ran the same 10 stock standalone AeroDyn
+decks in each of R4 and R8. All 14 binary output files per precision
+matched the corresponding pin after removing the description string,
+including all four combined-case outputs and both multiple-HAWT
+outputs. The batch includes the standalone fixed and floating MHK
+drivers and the time-series shutdown case. All six R4/R8 BEMT,
+Brent and DBEMT L0 test runs also passed.
+
+To compare saved results, pass the same-precision baseline and overlay
+`modules/aerodyn` output directories. Each case directory can contain
+one or more `ad_driver*.outb` results.
+
+```sh
+python tests/bemt/compare_driver_outputs.py /path/to/pin/modules/aerodyn /path/to/overlay/modules/aerodyn
+```
+
+The comparator returns a nonzero exit code for missing, unexpected,
+malformed, or differing outputs. Reference copies ending in `_ref.outb`
+are skipped.
+
+Add `--stock-suite` to require all 14 named output files for the ten
+stock decks, including when both directories lack the same output.
