@@ -1,0 +1,782 @@
+{
+  "date": "2026-12-11",
+  "platform": "macOS arm64",
+  "fortran": "GNU 16.2.0",
+  "cxx": "AppleClang 21.0.0",
+  "kokkos": "5.3.0 Serial",
+  "configurations": {
+    "final": {
+      "passed": 12,
+      "cases": [
+        "l0_afi_single",
+        "l0_afi_multi_re",
+        "l0_afi_multi_user",
+        "l0_afi_columns",
+        "l0_afi_errors",
+        "l0_afi_ua360",
+        "l0_afi_device_single",
+        "l0_afi_device_multi_re",
+        "l0_afi_device_multi_user",
+        "l0_afi_device_columns",
+        "l0_afi_device_ua360",
+        "l0_afi_guards"
+      ]
+    },
+    "linear": {
+      "passed": 12,
+      "cases": [
+        "l0_afi_single",
+        "l0_afi_multi_re",
+        "l0_afi_multi_user",
+        "l0_afi_columns",
+        "l0_afi_errors",
+        "l0_afi_ua360",
+        "l0_afi_device_single",
+        "l0_afi_device_multi_re",
+        "l0_afi_device_multi_user",
+        "l0_afi_device_columns",
+        "l0_afi_device_ua360",
+        "l0_afi_guards"
+      ]
+    },
+    "checked": {
+      "passed": 12,
+      "cases": [
+        "l0_afi_single",
+        "l0_afi_multi_re",
+        "l0_afi_multi_user",
+        "l0_afi_columns",
+        "l0_afi_errors",
+        "l0_afi_ua360",
+        "l0_afi_device_single",
+        "l0_afi_device_multi_re",
+        "l0_afi_device_multi_user",
+        "l0_afi_device_columns",
+        "l0_afi_device_ua360",
+        "l0_afi_guards"
+      ]
+    },
+    "off2": {
+      "passed": 6,
+      "cases": [
+        "l0_afi_single",
+        "l0_afi_multi_re",
+        "l0_afi_multi_user",
+        "l0_afi_columns",
+        "l0_afi_errors",
+        "l0_afi_ua360"
+      ]
+    },
+    "ual0": {
+      "passed": 16,
+      "cases": [
+        "l0_ua_ref_repeat",
+        "l0_ua_current",
+        "l0_ua_multi_instance",
+        "l0_ua_mutation",
+        "l0_ua_shed_off",
+        "l0_ua_other_models",
+        "l0_ua_derivative_methods",
+        "l0_ua_disabled",
+        "l0_ua_invalid",
+        "l0_ua_low_speed",
+        "l0_ua_multi_node",
+        "l0_ua_multi_re",
+        "l0_ua_multi_user",
+        "l0_ua_input_history",
+        "l0_ua_attached_batch",
+        "l0_ua_model_batch"
+      ]
+    },
+    "driver-on": {
+      "passed": 7,
+      "cases": [
+        "Fake5MW_AeroLin_B1_UA4_DBEMT3",
+        "Fake5MW_AeroLin_B3_UA6",
+        "ad_Kite_OLAF",
+        "ad_QuadRotor_OLAF",
+        "ad_VerticalAxis_OLAF",
+        "ad_BAR_SineMotion_UA4_DBEMT3",
+        "ua_redfreq"
+      ]
+    },
+    "driver-off": {
+      "passed": 7,
+      "cases": [
+        "Fake5MW_AeroLin_B1_UA4_DBEMT3",
+        "Fake5MW_AeroLin_B3_UA6",
+        "ad_Kite_OLAF",
+        "ad_QuadRotor_OLAF",
+        "ad_VerticalAxis_OLAF",
+        "ad_BAR_SineMotion_UA4_DBEMT3",
+        "ua_redfreq"
+      ]
+    }
+  },
+  "cpu_lookup_timings": {
+    "single": {
+      "pin_port_ns_samples": [
+        [
+          202.6318,
+          181.1621
+        ],
+        [
+          201.46,
+          172.9443
+        ],
+        [
+          187.4414,
+          188.7646
+        ],
+        [
+          183.2178,
+          168.8574
+        ],
+        [
+          177.876,
+          211.9531
+        ],
+        [
+          186.377,
+          172.9932
+        ],
+        [
+          197.6123,
+          180.8252
+        ]
+      ],
+      "pin_median_ns": 187.4414,
+      "port_median_ns": 180.8252,
+      "port_over_pin": 0.9647025683760365
+    },
+    "multi_re": {
+      "pin_port_ns_samples": [
+        [
+          654.668,
+          285.3467
+        ],
+        [
+          733.75,
+          291.0791
+        ],
+        [
+          705.0488,
+          305.708
+        ],
+        [
+          749.9072,
+          296.6797
+        ],
+        [
+          739.3262,
+          302.793
+        ],
+        [
+          737.0117,
+          302.0898
+        ],
+        [
+          751.0254,
+          302.3047
+        ]
+      ],
+      "pin_median_ns": 737.0117,
+      "port_median_ns": 302.0898,
+      "port_over_pin": 0.40988467347261925
+    },
+    "multi_user": {
+      "pin_port_ns_samples": [
+        [
+          671.2646,
+          247.2754
+        ],
+        [
+          694.6094,
+          251.7529
+        ],
+        [
+          686.6504,
+          247.9492
+        ],
+        [
+          713.6719,
+          251.1084
+        ],
+        [
+          714.6973,
+          250.3271
+        ],
+        [
+          679.0625,
+          245.1318
+        ],
+        [
+          682.9639,
+          252.3096
+        ]
+      ],
+      "pin_median_ns": 686.6504,
+      "port_median_ns": 250.3271,
+      "port_over_pin": 0.36456266536799514
+    }
+  },
+  "api": {
+    "public_arguments": {
+      "AFI_Init": [
+        "initinput",
+        "p",
+        "errstat",
+        "errmsg",
+        "unecho"
+      ],
+      "AFI_ComputeAirfoilCoefs": [
+        "aoa",
+        "re",
+        "userprop",
+        "p",
+        "afi_interp",
+        "errstat",
+        "errmsg"
+      ],
+      "AFI_ComputeUACoefs": [
+        "p",
+        "re",
+        "userprop",
+        "ua_bl",
+        "errmsg",
+        "errstat"
+      ],
+      "AFI_WrHeader": [
+        "delim",
+        "filename",
+        "unoutfile",
+        "errstat",
+        "errmsg"
+      ],
+      "AFI_WrData": [
+        "k",
+        "unoutfile",
+        "delim",
+        "afinfo"
+      ],
+      "AFI_WrTables": [
+        "afi_params",
+        "uamod",
+        "outrootname"
+      ]
+    },
+    "matching_fallbacks": [
+      "Kokkos off",
+      "single precision",
+      "shared build before opt-in"
+    ],
+    "matched_afi_module_symbols": [
+      "afi_computeairfoilcoefs",
+      "afi_computeairfoilcoefs1d",
+      "afi_computeairfoilcoefs2d",
+      "afi_computeuacoefs",
+      "afi_computeuacoefs2d",
+      "afi_init",
+      "afi_validateinitinput",
+      "afi_ver",
+      "afi_wrdata",
+      "afi_wrheader",
+      "afi_wrtables",
+      "calculate_c_alpha",
+      "calculate_cn",
+      "calculateuacoeffs",
+      "checkvaluesareuniquemonotonicincreasing",
+      "compute_iloweriupper",
+      "computeua360_attachedflow",
+      "computeua360_cnoffset",
+      "computeua360_updatecnseparated",
+      "computeua360_updateseparationf",
+      "computeuaseparationfunction_oncl",
+      "computeuaseparationfunction_zero",
+      "findboundingtables",
+      "readaffile"
+    ],
+    "oracle_uses_port": false,
+    "bindings": [
+      "ofk_afi_axis",
+      "ofk_afi_build_splines",
+      "ofk_afi_check_polar",
+      "ofk_afi_columns",
+      "ofk_afi_gels",
+      "ofk_afi_parameters",
+      "ofk_afi_parse_polar",
+      "ofk_afi_polar",
+      "ofk_afi_read_row",
+      "ofk_afi_select",
+      "ofk_afi_setup",
+      "ofk_afi_smooth"
+    ]
+  },
+  "off_vs_on_decoded_outputs_and_linearization": {
+    "glue-codes/openfast/Fake5MW_AeroLin_B1_UA4_DBEMT3/Fake5MW_AeroLin_B1_UA4_DBEMT3.outb": {
+      "shape": [
+        111,
+        32
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "glue-codes/openfast/Fake5MW_AeroLin_B3_UA6/Fake5MW_AeroLin_B3_UA6.outb": {
+      "shape": [
+        111,
+        21
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_BAR_SineMotion_UA4_DBEMT3/ad_driver.outb": {
+      "shape": [
+        188,
+        127
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_Kite_OLAF/ad_driver.outb": {
+      "shape": [
+        50,
+        433
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_QuadRotor_OLAF/ad_driver.T1.outb": {
+      "shape": [
+        10,
+        213
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_QuadRotor_OLAF/ad_driver.T2.outb": {
+      "shape": [
+        10,
+        213
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_QuadRotor_OLAF/ad_driver.T3.outb": {
+      "shape": [
+        10,
+        213
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_QuadRotor_OLAF/ad_driver.T4.outb": {
+      "shape": [
+        10,
+        213
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_QuadRotor_OLAF/ad_driver.T5.outb": {
+      "shape": [
+        10,
+        213
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/aerodyn/ad_VerticalAxis_OLAF/ad_driver.outb": {
+      "shape": [
+        37,
+        129
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/unsteadyaero/ua_redfreq/UA2.outb": {
+      "shape": [
+        60,
+        52
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "modules/unsteadyaero/ua_redfreq/UA3.outb": {
+      "shape": [
+        60,
+        52
+      ],
+      "max_abs_decoded_difference": 0.0,
+      "channel_names_and_units_match": true
+    },
+    "glue-codes/openfast/Fake5MW_AeroLin_B1_UA4_DBEMT3/Fake5MW_AeroLin_B1_UA4_DBEMT3.1.lin": {
+      "A": 5.7276849929621676e-11,
+      "B": 1.3820056210533949e-12,
+      "C": 6.729351298417896e-09,
+      "D": 3.2014213502407074e-10
+    },
+    "glue-codes/openfast/Fake5MW_AeroLin_B3_UA6/Fake5MW_AeroLin_B3_UA6.1.lin": {
+      "A": 5.6736837450444e-11,
+      "B": 1.9459100997210044e-11,
+      "C": 4.021785571239889e-09,
+      "D": 1.6496414900757372e-08
+    }
+  },
+  "standalone_driver_pin_vs_ua_and_afi": {
+    "host": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "fixture": "ua_redfreq reduced-frequency motion, 1 Hz, 60 steps/cycle",
+    "cycles": 200,
+    "amplitude_deg": 2.0,
+    "repeats": 7,
+    "omp_threads": 1,
+    "measurement": "wall-clock whole standalone process including startup, lookup, computation and file I/O",
+    "executables": {
+      "pin": "6dedacb6512cf3bb90dd11b2010bef82b069a41cda0fd51f78151f746eef219a",
+      "port": "661164dba35b0beb10ff0841f3c9cc7beec1b5428c108f19445ffcb4cc31a66f"
+    },
+    "cases": [
+      {
+        "model": 2,
+        "samples": 12000,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.04436529241502285,
+            0.044602664187550545,
+            0.04462524875998497,
+            0.047647543251514435,
+            0.041529083624482155,
+            0.04352029040455818,
+            0.04576837457716465
+          ],
+          "port": [
+            0.0297086238861084,
+            0.031238708645105362,
+            0.031028835102915764,
+            0.0310673750936985,
+            0.031132251024246216,
+            0.03040633536875248,
+            0.03162754327058792
+          ]
+        },
+        "median_port_over_pin": 0.6965363092003369
+      },
+      {
+        "model": 3,
+        "samples": 12000,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.04938529059290886,
+            0.04907125048339367,
+            0.04971429146826267,
+            0.052562082186341286,
+            0.052056457847356796,
+            0.050093917176127434,
+            0.054586874321103096
+          ],
+          "port": [
+            0.03541775047779083,
+            0.034872082993388176,
+            0.03488674946129322,
+            0.03703708201646805,
+            0.036310626193881035,
+            0.03601708263158798,
+            0.0377903338521719
+          ]
+        },
+        "median_port_over_pin": 0.7189911402806436
+      },
+      {
+        "model": 4,
+        "samples": 12000,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.04350854083895683,
+            0.04518420808017254,
+            0.04417337477207184,
+            0.04351608455181122,
+            0.04425195977091789,
+            0.04550737328827381,
+            0.042090415954589844
+          ],
+          "port": [
+            0.02649904228746891,
+            0.02651079185307026,
+            0.026066040620207787,
+            0.02646075002849102,
+            0.026737291365861893,
+            0.02570929192006588,
+            0.024452751502394676
+          ]
+        },
+        "median_port_over_pin": 0.5990203412128827
+      },
+      {
+        "model": 5,
+        "samples": 12000,
+        "channels": 28,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.04948858171701431,
+            0.05241525173187256,
+            0.051453541964292526,
+            0.04974991828203201,
+            0.05210945941507816,
+            0.047125834971666336,
+            0.05069637484848499
+          ],
+          "port": [
+            0.028378833085298538,
+            0.02865983359515667,
+            0.028510332107543945,
+            0.02841375023126602,
+            0.028321707621216774,
+            0.02854708395898342,
+            0.031004127115011215
+          ]
+        },
+        "median_port_over_pin": 0.5623741774979389
+      },
+      {
+        "model": 6,
+        "samples": 12000,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.04695474915206432,
+            0.04450074955821037,
+            0.04343554005026817,
+            0.04422245733439922,
+            0.04519008286297321,
+            0.042672332376241684,
+            0.043779751285910606
+          ],
+          "port": [
+            0.02705829218029976,
+            0.02646820805966854,
+            0.0267469584941864,
+            0.02763650007545948,
+            0.026703499257564545,
+            0.02648816630244255,
+            0.02522924914956093
+          ]
+        },
+        "median_port_over_pin": 0.6038447627557041
+      },
+      {
+        "model": 7,
+        "samples": 12000,
+        "channels": 33,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.03977474756538868,
+            0.03897658362984657,
+            0.038890084251761436,
+            0.039471207186579704,
+            0.03930162638425827,
+            0.03827495686709881,
+            0.03735070861876011
+          ],
+          "port": [
+            0.026783542707562447,
+            0.026962168514728546,
+            0.025812793523073196,
+            0.026113376021385193,
+            0.02604912407696247,
+            0.026555124670267105,
+            0.02630995772778988
+          ]
+        },
+        "median_port_over_pin": 0.6750195958078495
+      }
+    ]
+  },
+  "standalone_driver_previous_ua_port_vs_ua_and_afi": {
+    "host": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "fixture": "ua_redfreq reduced-frequency motion, 1 Hz, 60 steps/cycle",
+    "cycles": 200,
+    "amplitude_deg": 2.0,
+    "repeats": 7,
+    "omp_threads": 1,
+    "measurement": "wall-clock whole standalone process including startup, lookup, computation and file I/O",
+    "executables": {
+      "pin": "8b048eb917e13a4515a9e22e9eda3aece1bda8ba5945be1256194e6b51034344",
+      "port": "661164dba35b0beb10ff0841f3c9cc7beec1b5428c108f19445ffcb4cc31a66f"
+    },
+    "cases": [
+      {
+        "model": 2,
+        "samples": 12000,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.03136258386075497,
+            0.030187459662556648,
+            0.03074641525745392,
+            0.03526145778596401,
+            0.0290730819106102,
+            0.030861956998705864,
+            0.029638664796948433
+          ],
+          "port": [
+            0.03198116645216942,
+            0.031239455565810204,
+            0.03080454096198082,
+            0.03054625168442726,
+            0.0321792084723711,
+            0.03147708252072334,
+            0.031266335397958755
+          ]
+        },
+        "median_port_over_pin": 1.0169099433592927
+      },
+      {
+        "model": 3,
+        "samples": 12000,
+        "channels": 52,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.03597175143659115,
+            0.03550458326935768,
+            0.03500687703490257,
+            0.036140626296401024,
+            0.034953707829117775,
+            0.03371787630021572,
+            0.0369787085801363
+          ],
+          "port": [
+            0.03603433258831501,
+            0.03439050167798996,
+            0.03662070818245411,
+            0.036078084260225296,
+            0.035981668159365654,
+            0.03695812448859215,
+            0.03583304211497307
+          ]
+        },
+        "median_port_over_pin": 1.014920589686643
+      },
+      {
+        "model": 4,
+        "samples": 12000,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.026293126866221428,
+            0.02881566621363163,
+            0.026943333446979523,
+            0.02721920795738697,
+            0.027378832921385765,
+            0.026677584275603294,
+            0.030556710436940193
+          ],
+          "port": [
+            0.026986416429281235,
+            0.03134341537952423,
+            0.026306958869099617,
+            0.028112750500440598,
+            0.02805841714143753,
+            0.027903540059924126,
+            0.026939207687973976
+          ]
+        },
+        "median_port_over_pin": 1.0251415141692775
+      },
+      {
+        "model": 5,
+        "samples": 12000,
+        "channels": 28,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.029202332720160484,
+            0.029436539858579636,
+            0.02941216714680195,
+            0.02905837632715702,
+            0.02851550094783306,
+            0.027989666908979416,
+            0.028800584375858307
+          ],
+          "port": [
+            0.02915671095252037,
+            0.029493458569049835,
+            0.028088543564081192,
+            0.0285201258957386,
+            0.028012830764055252,
+            0.02836199849843979,
+            0.028379082679748535
+          ]
+        },
+        "median_port_over_pin": 0.9766231382042623
+      },
+      {
+        "model": 6,
+        "samples": 12000,
+        "channels": 27,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.027078749611973763,
+            0.027553418651223183,
+            0.027174999937415123,
+            0.026827748864889145,
+            0.026484081521630287,
+            0.02684483304619789,
+            0.02707141451537609
+          ],
+          "port": [
+            0.027122875675559044,
+            0.027096416801214218,
+            0.027260124683380127,
+            0.027156289666891098,
+            0.025928540155291557,
+            0.02697891741991043,
+            0.026532042771577835
+          ]
+        },
+        "median_port_over_pin": 1.0009235677664323
+      },
+      {
+        "model": 7,
+        "samples": 12000,
+        "channels": 33,
+        "max_abs_decoded_outb_diff": 0.0,
+        "timings_s": {
+          "pin": [
+            0.02853470668196678,
+            0.029610875993967056,
+            0.028599414974451065,
+            0.027828127145767212,
+            0.026536500081419945,
+            0.026508498936891556,
+            0.026367666199803352
+          ],
+          "port": [
+            0.025813043117523193,
+            0.028602292761206627,
+            0.02757450006902218,
+            0.027309831231832504,
+            0.027768541127443314,
+            0.02589179202914238,
+            0.02627941593527794
+          ]
+        },
+        "median_port_over_pin": 0.9813751061571694
+      }
+    ]
+  },
+  "single_precision": "Kokkos ON, double precision OFF compiled the Fortran fallback and linked unsteadyaero_driver."
+}

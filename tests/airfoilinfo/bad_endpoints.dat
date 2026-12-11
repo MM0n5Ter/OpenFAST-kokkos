@@ -1,0 +1,13 @@
+! Two rows are treated as constant by AFI. Unequal endpoints are fatal.
+1           InterpOrd
+0.18        RelThickness
+1           NonDimArea
+0           NumCoords
+"unused"    BL_file
+1           NumTabs
+0.75        Re
+0           Ctrl
+False       InclUAdata
+2           NumAlf
+-180   0.1   0.01   0.0
+ 180   0.2   0.01   0.0
