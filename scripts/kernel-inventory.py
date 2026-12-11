@@ -3,6 +3,7 @@
 
 Usage:
   scripts/kernel-inventory.py [FILES...] [--md] [--json OUT]
+  scripts/kernel-inventory.py FILE --wake-re REGEX   (other module: its large loop bounds)
   (default FILES: the OLAF sources in deps/openfast/modules/aerodyn/src)
 
 For every subroutine/function (including contained ones) it reports:
@@ -154,7 +155,12 @@ def main():
     ap.add_argument('--md', action='store_true', help='markdown table')
     ap.add_argument('--json', help='write JSON here')
     ap.add_argument('--min-lines', type=int, default=8, help='skip routines shorter than this (Failed/CleanUp helpers)')
+    ap.add_argument('--wake-re', help='regex of large-dimension loop-bound names, replaces RE_WAKE '
+                    '(AeroDyn: see notes/aerodyn-step-placement.md section 1)')
     a = ap.parse_args()
+    if a.wake_re:
+        global RE_WAKE
+        RE_WAKE = re.compile(a.wake_re, re.I)
     files = a.files or [os.path.join(DEFAULT_SRC, f) for f in DEFAULT_FILES]
     rows = []
     for f in files:

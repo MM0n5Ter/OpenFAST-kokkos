@@ -2,9 +2,12 @@
 
 Unit 4b of the OpenFAST-kokkos port (`notes/olaf-unit4.md` §2.2, §3.1): remove dead host work at the OLAF wind points in AeroDyn, items H2-H4. Pure Fortran in the overlay, no Kokkos, class **B** (bitwise in every mode: the code is mode-independent host Fortran). Runtime A/B switch: `OFK_WW=fortran` runs the pin's code path in the same binary.
 
-## Status (2026-11-17)
+## Status (2026-12-11)
 
-**Phase 1 done** (port, L0, A1/A2/A5): see "Gate results". **Phase 2** (R6, R7, outputs/VTK bitwise on the r-tests and the glue, P2, the wind re-measurement) is open: see "Resume".
+**Done.** Phase 1 (port, L0, A1/A2/A5, mutations 6/6; 2026-11-17) and phase 2 (L0 re-run, R6, outputs/VTK bitwise, R7, P2, the wind/tower re-measurement; 2026-12-11): see "Gate results" and "Phase 2 results".
+- **Speed, CPU, P2 config (ov5-fomp, 8 threads, med Xeon 8480+, best of 3):** `bar-r8-tree` 16.89 s with `OFK_WW=fortran` → **9.61 s (1.76×)**; `bar-perf-tree` 24.30 → **15.64 s (1.55×)**. Against the pin+OpenMP: 43.66 → 9.61 s (4.54×), 53.38 → 15.64 s (3.41×).
+- **GPU host (A100 MIG, ov5-cuda-a100):** `bar-r8-tree` 15.90–17.46 → 8.69–9.07 s; `bar-perf-tree` 22.62–22.80 → 13.23–13.30 s.
+- **Wind points per step (gprof):** 93 176 → 27 993 (×0.300, r8) and 117 148 → 42 376 (×0.362, perf), against §2.2's ×0.29 and ×0.35.
 
 ## Files
 
@@ -13,6 +16,8 @@ Unit 4b of the OpenFAST-kokkos port (`notes/olaf-unit4.md` §2.2, §3.1): remove
 | `src/modules/aerodyn/src/AeroDyn.f90` | **new overlay** (pin copy + 161 lines under `#ifdef OPENFAST_KOKKOS`): H2 (`AD_CalcWind` optional `ofkSkipWake`), H3 (`SetInputsForFVW` optional `ofkStep`, `ofk_ww_TwrInflSlices`), H4 (`ofk_ww_zero_dead_grids`), `ofk_ww_enabled` (reads `OFK_WW` on every `AD_UpdateStates`, no module state), `ofk_ww_dump` (L0 hook, `OFK_WW_DUMP=<file>`) |
 | `src/modules/aerodyn/src/FVW_Subs.f90` | adds `ofk_ww_slices` (slice bounds of the packed `r_wind`, same counts as `SetRequestedWindPoints`) and `ofk_ww_gridLive` (grid window predicate); unit 2/3/4a code untouched |
 | `tests/wake-wind/l0_ww.sh`, `mkbts.py`, `mutate.py` | L0 case matrix, synthetic Grid3D wind file, mutation checks |
+| `tests/wake-wind/sys.sh`, `cmpdir.py` | phase 2: whole-run A/B bitwise and R7 on every r-test `ad_*OLAF` and glue case; directory compare (every file, run date/time text masked in place) |
+| `tests/wake-wind/cpu.sbatch` (`sys`, `perf`, `gprof`), `gpu_mig.sbatch` | phase 2 jobs: R6 + `sys.sh`; P2 + wsamp buckets; exact call counts (`ov5-fomp-pg`); CUDA build A/B, R7 and host buckets |
 
 `FVW.f90` is not changed by this unit.
 
@@ -62,6 +67,56 @@ Evidence under `opt/build/u5-jobs/`. Builds: `ov5-omp` (OPENFAST_KOKKOS=ON, `aer
 | Mutations | **6/6 caught** | window edge → `gedge gend base`; LL slice short → `base`; panel slice late → `srcpnl`; FW left out of the packing → `fwlive`; wake slices keyed on `tIndx = 2` → `base`; H2 skip on the wrong pass → `grid3d`. `mutations.log`, `mutations2.log`. First round missed two: with 35 NW panels the far wake starts only at 3.5 s > TMax (added `fwlive`), and steady wind is time-independent, so the H2 pass mutation needs `grid3d` |
 | (timing glimpse, not P2) | — | login node, one run each, "Simulation CPU Time": `base` 1.07 → 0.68 s, `quad` 14.6 → 12.8 s |
 
+## Phase 2 results (2026-12-11)
+
+CPU = Xeon 8480+ (`med`; L0 on the login node); GPU = A100 MIG 3g.40gb (`interactive_gpu`, EPYC 7443 host). Trees rebuilt on the current source (HEAD `46ebb5d`) at `-j 6`: `ov5-omp` (all targets), `ov5-fomp`, `ov5-cuda-a100`, `ov5-fomp-pg` (`-pg`, call counts only); `aerodyn_driver` only for the last three. Evidence under `opt/build/`: job logs `u5-jobs/ofk-wake-wind-<what>.<job>.log`, outputs `u5-<what>-<job>/`.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| L0 (re-run, current source) | **PASS** | `ov5-omp` `aerodyn_driver`: 11/11 PASS, 0 differing files in every case (ref/ref and pin path/4b). `u5-jobs/l0-ov5-omp-p2.verdicts`, `u5-jobs/l0-ov5-omp-p2/l0_ww.log` |
+| R6 | **PASS** | job 2713729 on `ov5-omp`, 1 thread, `ctest -j 8 -R 'aerodyn_utest\|OLAF\|5MW_MRSemi_DLL_WSt_WavesIrr\|MHK_RM1_Floating_MR$'` (19 tests: `aerodyn_utest`, `aerodyn_utest_trapping_flags`, the 9 `ad_*OLAF`, `py_ad_B1n2_OLAF`, `5MW_Land_QuadRotor_DLL_WSt_OLAF` (the **`NumCrctn = 1`** case), `HelicalWake_OLAF`, `EllipticalWing_OLAF`, their two `_py` cases, `MHK_RM1_Floating_MR`, `5MW_MRSemi_DLL_WSt_WavesIrr`): 19/19 pass in all four runs (default strict, `OFK_WW=fortran` strict, default fast, `OFK_WW=fortran` fast); the pass/fail sets of default and `OFK_WW=fortran` are the same in both modes. `u5-sys-2713729/ctest.<v>.{log,set}` |
+| Outputs/VTK bitwise (A) | **PASS** | job 2713729, `sys.sh`: every r-test `ad_*OLAF` case (9) and the 5 glue cases above, default vs `OFK_WW=fortran` in one binary, strict and fast, 1 thread; `cmp` of every file (`.outb`, `.out`, every VTK, `.sum`, `.ech`, ...). 28 checks, 0 differing files. 35 files (glue `.outb`, `.sum`, `.ech`) are equal only after masking the run date and time: in the `.outb` the differing bytes (1–5 per file) all lie in the header's description string (last differing offset ≤ 8533 of ≥ 28 kB; the data records are byte-identical). `u5-sys-2713729/sys.verdicts`, `sys/sys.log` |
+| Outputs bitwise, BAR (A) | **PASS** | `bar-r8-tree`, `bar-perf-tree`, fast, 8 threads on `ov5-fomp` (job 2713763) and 4 threads on `ov5-cuda-a100` (job 2713822): default = `OFK_WW=fortran`, 10 files each, 0 differ (the `.out` header time is the only masked text) |
+| R7 | **PASS** | job 2713729: default fast mode, a second process and 8 threads vs the 1-thread run, every file, all 14 cases (28 checks, 0 differing files, same date/time masking as above). BAR: two processes identical on `ov5-fomp` (job 2713763) and on the CUDA build (job 2713822) |
+| P2 | **PASS** | job 2713763 (`ov5-fomp` vs `openfast-pin-fomp`, same node, 8 threads, best of 3, sequential): `bar-r8-tree` pin 43.66 s, `OFK_WW=fortran` 16.89 s, default **9.61 s**; `bar-perf-tree` pin 53.38 s, `OFK_WW=fortran` 24.30 s, default **15.64 s**. The spread of the 3 runs is ≤ 2% |
+| Wind/tower re-measurement | **done** (table below) | jobs 2713763 (wsamp buckets, CPU), 2713822 (wsamp, GPU host), 2713851 (gprof call counts, `ov5-fomp-pg`, 1 thread) |
+
+### Wind and tower: measured vs projected (`notes/olaf-unit4.md` §2.2, §3.2)
+
+Points per step from gprof (`uniformfield_getvel` calls / 300 steps; `getlocaltowerprops` is inlined in the `-pg` build, so the tower points are counted from the slice sizes, not measured). Times are the wsamp buckets `AD_CalcWind` and `SetInputsForFVW` (main-thread wall, one sampled run each).
+
+| | `bar-r8-tree` pin path → 4b | `bar-perf-tree` pin path → 4b | §2.2 projection |
+|---|---|---|---|
+| Wind points per step (measured) | 93 176 → 27 993 (**×0.300**) | 117 148 → 42 376 (**×0.362**) | ×0.29 (r8) to ×0.35 (perf) |
+| Tower points per step (from the slices, outside the grid window) | 3 × 20 643 = 61 929 → 11 043 + 87 + 20 643 = 31 773 (×0.513) | not counted | ×0.51 to ×0.58 |
+| Wind time, CPU 8 threads | 9.74 → **2.82 s** (×0.29) | 12.18 → **4.27 s** (×0.35) | 0.3–0.5 s *with* H1; H1 is out of scope (decision #14), so every point still pays the IEEE wrapper and the time scales with the points |
+| Tower time, CPU 8 threads | 1.36 → **0.79 s** (×0.58) | 2.53 → **1.54 s** (×0.61) | 1.45 → 0.75 s |
+| Wind time, GPU host (MIG, serial Fortran) | 6.89 → **2.21 s** | 8.81 → **3.40 s** | — |
+| Tower time, GPU host (serial `TwrInflArray`, W5) | 5.20 → **2.82 s** (×0.54) | 9.25 → **5.41 s** (×0.58) | 4.8 → 2.5 s (serial) |
+| Whole run, CPU 8 threads | 16.89 → **9.61 s** | 24.30 → **15.64 s** | ≈ 7.3 / 12.4 s after 4a + 4b *with* H1 (§3.2) |
+
+The gap to §3.2 (2.3 s on r8, 3.2 s on perf) is the wind that H1 would remove (2.82 s → ≈ 0.3 s; 4.27 → ≈ 0.45 s). The measured per-run gain of 4b without H1 is 7.3 s (r8) and 8.7 s (perf) on the CPU, 7.2–8.4 s and 9.4–9.5 s on the GPU host (pairwise).
+
+**What remains on the host after 4b** (input for the AeroDyn per-step unit). Outside the grid windows, per step:
+- wind: 3 wake evaluations. Only `u(1)`'s at `:1977` is read on every slice. `u(2)`'s (`:1977`, i = 2) is read only on LL + panels (the `tIndx ≥ 2` slices of H3), and `AD_CalcOutput`'s (`:2365`) only through the grid slice. This is a reading of the H3 slice list, not checked by a mutation;
+- tower: of the 31 773 points (r8), 20 643 (65%) are `AD_CalcOutput`'s `TwrInflArray` over all of `r_wind` (`:2378`), read only on the grid slice (the "(later)" row of the contract);
+- both need the `AD_CalcOutput` wake slice question answered (an FVW query), and the second needs `TwrInflArray` itself to take slices.
+
+### Bitwise and reproducibility claims
+Two different kinds of claim, kept apart.
+
+**A. Equality with the pin's code path** (`OFK_WW=fortran` in the same binary runs the pin's `AD_UpdateStates`; class B):
+
+| Port setting | Compared output | Result |
+|---|---|---|
+| L0, `ov5-omp`, strict, 1 thread (11 cases) | every output file and the `OFK_WW_DUMP` slices at every `AD_UpdateStates` | identical |
+| r-test `ad_*OLAF` (9) and glue (5) cases, `ov5-omp`, strict and fast, 1 thread | every output file | identical (28 directory compares; 0 differing files; run date/time text masked) |
+| `bar-r8-tree`, `bar-perf-tree`, fast, 8 threads (`ov5-fomp`) and 4 threads (`ov5-cuda-a100`) | every output file | identical |
+
+The pin's code path itself is the pin only up to units 1–4a: in fast mode those units move the results within R8 (circulation-solve card, claim A), and the GPU build differs from the CPU (decision #12). 4b adds no difference to any of them.
+
+**B. Reproducibility** (same build, same mode, run again): identical outputs across processes (all 14 r-test and glue cases, default fast mode, `ov5-omp`; BAR on `ov5-fomp` and on the CUDA build) and across 1 and 8 threads (the 14 cases on `ov5-omp`; Fortran `OPENMP=OFF` there, so the threads are the Kokkos units'). This says nothing about equality with the Fortran.
+
 ## Lessons
 
 - The contract's reader list missed `FVW_FinalWrite` (W7): it is an end-of-run reader of `u(1)` that a step-by-step reading of `UpdateStates`/`CalcOutput` does not show. Grep every caller of the reading routine (`WriteVTKOutputs`), not just the obvious one.
@@ -69,16 +124,10 @@ Evidence under `opt/build/u5-jobs/`. Builds: `ov5-omp` (OPENFAST_KOKKOS=ON, `aer
 
 ## Resume
 
-Phase 2 (a new agent) runs R6, R7, outputs/VTK bitwise, P2 and the wind re-measurement. Nothing is queued.
+Unit closed (2026-12-11). Nothing is queued. Open questions for the orchestrator are in the phase 2 hand-back (H5-like dead wind of `u(2)` on NW/FW; the `AD_CalcOutput` wake slice). To re-run phase 2: `sbatch -J ofk-wake-wind-sys tests/wake-wind/cpu.sbatch sys` (about 45 min; needs `ov5-omp` with all targets), `... cpu.sbatch perf` (`ov5-fomp`), `... cpu.sbatch gprof` (`ov5-fomp-pg`), `sbatch -J ofk-wake-wind-mig tests/wake-wind/gpu_mig.sbatch` (`ov5-cuda-a100`). Build log: `opt/build/u5-jobs/build-chain2.{sh,log}`.
 
-**Build trees** (`opt/build/`):
-- `ov5-omp` (omp config, ON): configured; only `aerodyn_driver` and its libraries are built. Safe to reuse: run `tools/openfast-build.sh omp opt/build/ov5-omp` for every target (openfast, `aerodyn_utest`).
-- `ov5-off` (OFF, `aerodynlib` only) and `ov5-sp-omp` (single precision, `aerodynlib` only): A5 evidence, safe to reuse.
-- `u5-mut`, `u5-mut-repo`: mutation trees. **Unsafe**: the last build holds a mutant.
-- Still to build: `ov5-fomp` (P2 config) and `ov5-cuda-a100` (GPU host is where W5's serial tower loop costs most). Chain them with `|| exit 1`, at most `-j 12` in total.
-
-**Commands and expected results:**
-1. L0 again on any new build: `tests/wake-wind/l0_ww.sh <tree>/modules/aerodyn/aerodyn_driver opt/build/u5-jobs/l0-<tree>`. Expect 11 PASS lines (about 1.5 min on the login node).
-2. R6: `ctest` in `ov5-omp` with the default and with `OFK_WW=fortran`, both in strict and fast modes. Include `aerodyn_utest` and the glue OLAF cases `5MW_Land_QuadRotor_DLL_WSt_OLAF`, `HelicalWake_OLAF`, `EllipticalWing_OLAF`, `MHK_RM1_Floating_MR` and `5MW_MRSemi_DLL_WSt_WavesIrr`. One of them has `NumCrctn = 1`: check which and keep it, because it is the corrections case. MHK exercises `PosOffset`: H4 saves nothing there but must stay bitwise. Also run `py_ad_B1n2_OLAF` (Python interface). Expect the same pass/fail set as `OFK_WW=fortran`.
-3. Outputs and VTK bitwise: for every r-test `ad_*OLAF` case and the glue cases above, run the default and `OFK_WW=fortran` in one binary and `cmp` every output file. The `run`/`same` functions in `l0_ww.sh` do this. Expect 0 differing files, in strict and in fast mode.
-4. P2 and the wind re-measurement: `bar-r8` and `bar-perf` in `ov5-fomp` and `ov5-cuda-a100`, default vs `OFK_WW=fortran` (job `ofk-wake-wind-perf`, `med`). Expected per step: wind points go from 5 × (wake + grid) to 3 × wake outside the grid windows; tower points go to about 0.5× (r8) to 0.6× (perf) (`notes/olaf-unit4.md` §2.2). There is no H1, so each point still pays the IEEE wrapper: re-measure; do not use the §3.2 projection.
+**Build trees** (`opt/build/`), all on HEAD `46ebb5d` source:
+- `ov5-omp` (omp, all targets, ctest r-test dirs populated), `ov5-fomp` and `ov5-cuda-a100` (`aerodyn_driver` only): safe to reuse.
+- `ov5-fomp-pg` (`-pg`): call counts only, not for timing or outputs.
+- `ov5-off`, `ov5-sp-omp`: A5 evidence from phase 1 (older source; the overlay files have not changed since).
+- `u5-mut`, `u5-mut-repo`: **unsafe** (mutants).

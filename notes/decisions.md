@@ -74,6 +74,15 @@
 15. **Unit 4a fast mode: no FMA by default** (user, 2026-11-17). The circulation solve's fast mode uses F0 (no contraction; bitwise with strict and the pin, iteration counts included). F1 (contraction) is an explicit opt-in, `OFK_CS_FMA=1`. The FMA experiment's rule picked F1 on a 4–6% kernel gain, but the whole run shows no measurable benefit and F1 exceeds the per-case claim-3 limit in 2 L0 cases. The limit stays unchanged, and the two cases are kept as reproducible L0 cases (`tests/circulation-solve/unit.md`). Revisit F1 if profiling later shows a meaningful end-to-end benefit; no further FMA experiments until then. An exception, for this unit only, to the open item "FMA in fast mode: keep it" below.
 11. **Precision.** Target `DOUBLE_PRECISION=ON` (ReKi = 8 bytes, the default). The single-precision build must keep compiling, since upstream just added single-precision unit tests (#3511, the pinned commit). The C++ side picks its real type from the `OPENFAST_DOUBLE_PRECISION` macro that OpenFAST already defines for all languages.
 
+16. **Unit 5 (AeroDyn per-step, `aerodyn-step`): host placement, order, data access** (user, 2026-12-11: "go ahead" on the orchestrator's recommendations from `notes/aerodyn-step-placement.md` §12).
+    - The AeroDyn step runs in the Kokkos host execution space; a device path only for tower influence on wake-scale point sets. Measured: no routine passes L1 on blade or tower nodes.
+    - Order: S1 `ad-wind` (Fortran, class B, removes dead wind work) first, then S2 `tower-influence` (first Kokkos sub-unit); S3–S6 follow as host kernels.
+    - Data access: flat pack per call, plus a content-checked per-instance cache for large parameter tables. Not waiting for the registry retarget.
+    - 3×3 `LAPACK_gemm` products in strict mode keep calling BLAS on the host.
+    - S1 keeps the i = 1 wind pass at `AeroDyn.f90:1996` (the public `AD_CalcConstrStateResidual` could read it).
+    - This lane owns the `AeroDyn.f90` overlay and the Kokkos CMake list (§11 of the note).
+    - Unit 4b (wake-wind) closed the same day: `tests/wake-wind/unit.md`.
+
 ## Open items / TODO
 - [x] **Where does the port live? An overlay in this repo, not a fork** (user, 2026-11-14, replacing the same day's fork decision).
   - **Changed files** are full copies at OpenFAST's own relative paths under `src/modules/<mod>/src/`. **New C++** goes in `src/modules/kokkos/`.
