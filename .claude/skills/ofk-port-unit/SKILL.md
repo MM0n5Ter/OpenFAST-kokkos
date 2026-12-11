@@ -114,6 +114,12 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - A replayed cache can be **memory-bound**. Recomputing cheap terms (a cross product) by the same expressions from the same inputs gives the same bits and halves the traffic. Check `-fopt-info-vec`: a 4-iteration `omp simd` loop of doubles got 16-byte vectors, while 8 iterations gave 32-byte ones.
   - The login node can be at load 20+ on 4 cores. Parallel timings there are meaningless: time on `med`.
 
+- **Unit 5/S2 lessons (oracle from a routine inside a huge module, tests/tower-influence/):**
+  - When the module (AeroDyn.f90) cannot be built alone, extract the routines verbatim by pin line range with a script that asserts the first and last lines (`extract_oracle.py`), rename `X` → `X_ref` only outside string literals (RoutineName goes into ErrMsg, which L0 compares), and give them reduced registry types with the pin's field names plus the real ModMesh `MeshType`.
+  - `MeshCommit` wants every node in an element of one dimensionality. To test arbitrary element tables (order, subsets), commit a plain chain, then overwrite `ElemTable(ELEMENT_LINE2)%nelem` and `ElemNodes`.
+  - Read every variable a search loop writes, not only the ones guarded by the minimum test: AeroDyn's `r_TowerBlade` is written by every on-element element, so the clearance uses the last one's (audit #24).
+  - Keep a shim's write-back order with partial outputs on error (fatal tower strike: `TwrClrnc` up to and including the strike node, `DisturbedInflow` up to the node before it).
+
 ## Never
 - Edit `deps/openfast`.
 - Edit a caller to make a port fit (that fails A2).

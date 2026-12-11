@@ -34,7 +34,10 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/circulation-solve/circulation.cpp
   ${_ofk_dir}/src/circulation-solve/circulation_strict.cpp
   ${_ofk_dir}/src/circulation-solve/circulation_fast.cpp
-  ${_ofk_dir}/src/circulation-solve/circulation_fastfma.cpp)
+  ${_ofk_dir}/src/circulation-solve/circulation_fastfma.cpp
+  ${_ofk_dir}/src/tower-influence/tower_influence.cpp
+  ${_ofk_dir}/src/tower-influence/tower_influence_strict.cpp
+  ${_ofk_dir}/src/tower-influence/tower_influence_fast.cpp)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
 set_target_properties(ofk_kernels PROPERTIES
@@ -89,6 +92,12 @@ endif()
 set_source_files_properties(${_ofk_dir}/src/circulation-solve/circulation_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
 set_source_files_properties(${_ofk_dir}/src/circulation-solve/circulation_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
 set_source_files_properties(${_ofk_dir}/src/circulation-solve/circulation_fastfma.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f1_opts}")
+# Unit tower-influence (aerodyn-step S2; host space by default, device path behind OFK_TWR_NMIN): both modes
+# class B on host, so NO contraction in either TU, independent of OFK_FAST_FMA (decision #16):
+#   tower_influence_strict.cpp  baseline ISA, -ffp-contract=off, --fmad=false
+#   tower_influence_fast.cpp    OFK_FAST_HOST_FLAGS, -ffp-contract=off, --fmad=false
+set_source_files_properties(${_ofk_dir}/src/tower-influence/tower_influence_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/tower-influence/tower_influence_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
 message(STATUS "ofk_kernels: Kokkos ${Kokkos_VERSION} (CUDA=${OFK_KOKKOS_CUDA}); "
                "strict TUs: ${_ofk_strict_opts}; fast TUs: ${_ofk_fast_opts}")
 

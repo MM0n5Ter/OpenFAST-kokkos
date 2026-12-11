@@ -1973,14 +1973,54 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    character(*), parameter                       :: RoutineName = 'AD_UpdateStates'
 #ifdef OPENFAST_KOKKOS
    logical                                       :: ofkWW             ! unit 4b (wake-wind) H2-H4 on (OFK_WW /= fortran, OLAF)
+   logical                                       :: ofkADW            ! unit 5 S1 (ad-wind) W1-W3 on (OFK_ADW /= fortran)
+   logical                                       :: ofkUOut           ! W3: m%u_perturb%rotors is lent to uInterp
+   integer(IntKi)                                :: ofkK              ! W3: m%Inflow(ofkK) lends its storage to InflowInterp (0: none)
 #endif
-      
+
    ErrStat = ErrID_None
    ErrMsg  = ""
 
 #ifdef OPENFAST_KOKKOS
    ofkWW = ofk_ww_enabled() .and. p%Wake_Mod == WakeMod_FVW
-#endif
+   ofkADW = ofk_adw_enabled()
+   ofkUOut = .false.
+   ofkK = 0
+   ! Set wind -- NOTE: this is inneficient since the previous input value resides at m%Inflow(2)
+   do i=1,size(u)
+      ! unit 5 S1 W1: m%Inflow(i>=2) is read only by SetInputsForFVW(u(i), i) (FVW); the glue (FAST_Funcs.f90:1084-1096)
+      ! recomputes the slot it reads. Without FVW nothing reads it: skip i >= 2.
+      if (ofkADW .and. i > 1 .and. p%Wake_Mod /= WakeMod_FVW) exit
+      call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2)
+      if (Failed()) return
+   enddo
+
+   if (ofkADW) then
+      ! unit 5 S1 W3: uInterp borrows the per-instance storage of m%u_perturb (AD_Init :628; read only by the Jacobian
+      ! routines, which refresh it first, :7590/:7601) and is refreshed in place: no mesh allocation per step.
+      call move_alloc(m%u_perturb%rotors, uInterp%rotors)
+      ofkUOut = .true.
+      call ofk_adw_refresh_input(u(1), uInterp, errStat2, errMsg2)
+      if (Failed()) return
+      ! InflowInterp borrows the storage of an m%Inflow slot this call never reads: 2 without FVW (W1), size(u)+1 with FVW.
+      ofkK = ofk_adw_spare_inflow(p, m, size(u))
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%RotInflow, InflowInterp%RotInflow)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%InflowWakeVel, InflowInterp%InflowWakeVel)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%GSInflow%InflowVel, InflowInterp%GSInflow%InflowVel)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%GSInflow%InflowAcc, InflowInterp%GSInflow%InflowAcc)
+      if (ofkK > 0) then
+         call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_UPDATECOPY, errStat2, errMsg2)
+      else
+         call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      endif
+      if (Failed()) return
+   else
+      call AD_CopyInput( u(1), uInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      if (Failed()) return
+      call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      if (Failed()) return
+   endif
+#else
    ! Set wind -- NOTE: this is inneficient since the previous input value resides at m%Inflow(2)
    do i=1,size(u)
       call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2)
@@ -1991,6 +2031,7 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    if (Failed()) return
    call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
    if (Failed()) return
+#endif
 
       ! set values of m%BEMT_u(2) from inputs interpolated at t+dt;
       ! set values of m%BEMT_u(1) from inputs (uInterp) interpolated at t 
@@ -2005,17 +2046,25 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
 #ifdef OPENFAST_KOKKOS
       ! unit 4b H2: skip the OLAF wake points. The last pass (i=1) rewrites m%Inflow(1)%InflowWakeVel with the
       ! call made above (same utimes(1), same OtherState%WakeLocationPoints); nothing reads it in between.
-      call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=ofkWW)
+      ! unit 5 S1 W2: the i=2 pass is skipped whole. SetInputs reads InflowInterp, not m%Inflow(1), and the i=1 pass
+      ! rewrites every element the i=2 pass writes (same routine, same uInterp structure, same flags) before any reader.
+      if (.not. (ofkADW .and. i == 2)) then
+         call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=ofkWW)
+         if (Failed()) return
+      endif
 #else
       call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
-#endif
       if (Failed()) return
+#endif
 
       do iR = 1,size(p%rotors)
          call SetInputs(t, p%rotors(iR), p, uInterp%rotors(iR), InflowInterp%RotInflow(iR), InflowInterp%GSInflow, m%rotors(iR), i, errStat2, errMsg2)
          if (Failed()) return
       enddo
    end do
+#ifdef OPENFAST_KOKKOS
+   call ofk_adw_return()  ! unit 5 S1 W3: give the borrowed storage back (uInterp and InflowInterp are not read below)
+#endif
 
 
    if (p%Wake_Mod /= WakeMod_FVW) then
@@ -2068,20 +2117,215 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
       !call UA_UpdateState_Wrapper(p%AFI, n, p%FVW, x%FVW, xd%FVW, OtherState%FVW, m%FVW, ErrStat2, ErrMsg2)
       !   if (Failed()) return
    endif
-           
+#ifdef OPENFAST_KOKKOS
+   call ofk_adw_dump(p, m, size(u))  ! unit 5 S1 L0 only: OFK_ADW_DUMP=<file> appends what callers can read after this call
+#endif
+
    call Cleanup()
-   
+
 contains
    subroutine Cleanup()
+#ifdef OPENFAST_KOKKOS
+      call ofk_adw_return()
+#endif
       call AD_DestroyInput( uInterp, errStat2, errMsg2)
       call AD_DestroyInflowType( InflowInterp, ErrStat2, ErrMsg2)
    end subroutine Cleanup
+#ifdef OPENFAST_KOKKOS
+   !> unit 5 S1 W3: move the borrowed storage back to m (no copy). Called after the BEMT-input loop and from Cleanup.
+   subroutine ofk_adw_return()
+      if (ofkUOut) call move_alloc(uInterp%rotors, m%u_perturb%rotors)
+      ofkUOut = .false.
+      if (ofkK > 0) then
+         call move_alloc(InflowInterp%RotInflow, m%Inflow(ofkK)%RotInflow)
+         call move_alloc(InflowInterp%InflowWakeVel, m%Inflow(ofkK)%InflowWakeVel)
+         call move_alloc(InflowInterp%GSInflow%InflowVel, m%Inflow(ofkK)%GSInflow%InflowVel)
+         call move_alloc(InflowInterp%GSInflow%InflowAcc, m%Inflow(ofkK)%GSInflow%InflowAcc)
+      endif
+      ofkK = 0
+   end subroutine ofk_adw_return
+#endif
    logical function Failed()
       call SetErrStat(errStat2, errMsg2, errStat, errMsg, 'AD_UpdateStates')
       Failed = errStat >= AbortErrLev
       if (Failed) call Cleanup()
    end function Failed
 end subroutine AD_UpdateStates
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+!> OpenFAST-kokkos unit 5 S1 (ad-wind): .false. when the environment variable OFK_ADW is "fortran" (the pin's code path).
+!! Read on every AD_UpdateStates call: no module state (several AeroDyn instances may run in one process).
+logical function ofk_adw_enabled()
+   character(len=16) :: v
+   integer           :: lv, st
+   call get_environment_variable('OFK_ADW', v, lv, st)
+   ofk_adw_enabled = .not. (st == 0 .and. lv == 7 .and. v(1:7) == 'fortran')
+end function ofk_adw_enabled
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 W3: make uDst what AD_CopyInput(uSrc, uDst, MESH_NEWCOPY) makes of a fresh uDst, without allocating when the
+!! structure already matches. MESH_UPDATEREFERENCE copies every field, Position, RefOrientation, RemapFlag and the flags
+!! (ModMesh.f90:1989-2021); the rest of a mesh (connectivity, field mask) is fixed at commit and compared below.
+!! Position is read through the source's pointer and stored by value in uDst's own array (audit #22b).
+subroutine ofk_adw_refresh_input(uSrc, uDst, ErrStat, ErrMsg)
+   type(AD_InputType),  intent(inout)  :: uSrc   ! inout only because AD_CopyInput declares it so (not changed)
+   type(AD_InputType),  intent(inout)  :: uDst
+   integer(IntKi),      intent(  out)  :: ErrStat
+   character(*),        intent(  out)  :: ErrMsg
+   if (ofk_adw_same_input(uSrc, uDst)) then
+      call AD_CopyInput(uSrc, uDst, MESH_UPDATEREFERENCE, ErrStat, ErrMsg)
+   else
+      call AD_DestroyInput(uDst, ErrStat, ErrMsg)
+      call AD_CopyInput(uSrc, uDst, MESH_NEWCOPY, ErrStat, ErrMsg)
+   endif
+end subroutine ofk_adw_refresh_input
+!> unit 5 S1 W3: .true. when a and b have the same rotors, meshes (initialized, nodes, elements, fields) and UserProp shape.
+logical function ofk_adw_same_input(a, b) result(same)
+   type(AD_InputType),  intent(in)  :: a, b
+   integer(IntKi)                   :: iR, k
+   same = .false.
+   if (.not. (allocated(a%rotors) .and. allocated(b%rotors))) return
+   if (any(lbound(a%rotors) /= lbound(b%rotors)) .or. any(ubound(a%rotors) /= ubound(b%rotors))) return
+   do iR = lbound(a%rotors,1), ubound(a%rotors,1)
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%NacelleMotion, b%rotors(iR)%NacelleMotion)) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%TowerMotion,   b%rotors(iR)%TowerMotion  )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%HubMotion,     b%rotors(iR)%HubMotion    )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%TFinMotion,    b%rotors(iR)%TFinMotion   )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%GSMotion,      b%rotors(iR)%GSMotion     )) return
+      if (allocated(a%rotors(iR)%BladeRootMotion) .neqv. allocated(b%rotors(iR)%BladeRootMotion)) return
+      if (allocated(a%rotors(iR)%BladeRootMotion)) then
+         if (any(lbound(a%rotors(iR)%BladeRootMotion) /= lbound(b%rotors(iR)%BladeRootMotion)) .or. &
+             any(ubound(a%rotors(iR)%BladeRootMotion) /= ubound(b%rotors(iR)%BladeRootMotion))) return
+         do k = lbound(a%rotors(iR)%BladeRootMotion,1), ubound(a%rotors(iR)%BladeRootMotion,1)
+            if (.not. ofk_adw_same_mesh(a%rotors(iR)%BladeRootMotion(k), b%rotors(iR)%BladeRootMotion(k))) return
+         enddo
+      endif
+      if (allocated(a%rotors(iR)%BladeMotion) .neqv. allocated(b%rotors(iR)%BladeMotion)) return
+      if (allocated(a%rotors(iR)%BladeMotion)) then
+         if (any(lbound(a%rotors(iR)%BladeMotion) /= lbound(b%rotors(iR)%BladeMotion)) .or. &
+             any(ubound(a%rotors(iR)%BladeMotion) /= ubound(b%rotors(iR)%BladeMotion))) return
+         do k = lbound(a%rotors(iR)%BladeMotion,1), ubound(a%rotors(iR)%BladeMotion,1)
+            if (.not. ofk_adw_same_mesh(a%rotors(iR)%BladeMotion(k), b%rotors(iR)%BladeMotion(k))) return
+         enddo
+      endif
+      if (allocated(a%rotors(iR)%UserProp) .neqv. allocated(b%rotors(iR)%UserProp)) return
+      if (allocated(a%rotors(iR)%UserProp)) then
+         if (any(lbound(a%rotors(iR)%UserProp) /= lbound(b%rotors(iR)%UserProp)) .or. &
+             any(ubound(a%rotors(iR)%UserProp) /= ubound(b%rotors(iR)%UserProp))) return
+      endif
+   enddo
+   same = .true.
+end function ofk_adw_same_input
+logical function ofk_adw_same_mesh(a, b) result(same)
+   type(MeshType),  intent(in)  :: a, b
+   integer                      :: j
+   same = (a%initialized .eqv. b%initialized)
+   if (.not. same .or. .not. a%initialized) return
+   same = .false.
+   if (a%Nnodes /= b%Nnodes .or. (a%committed .neqv. b%committed) .or. a%nScalars /= b%nScalars .or. &
+       a%nelemlist /= b%nelemlist .or. a%ios /= b%ios .or. any(a%fieldmask .neqv. b%fieldmask)) return
+   if (associated(a%ElemTable) .neqv. associated(b%ElemTable)) return
+   if (associated(a%ElemTable)) then
+      if (size(a%ElemTable) /= size(b%ElemTable)) return
+      do j = 1, size(a%ElemTable)
+         if (a%ElemTable(j)%nelem /= b%ElemTable(j)%nelem) return
+      enddo
+   endif
+   same = .true.
+end function ofk_adw_same_mesh
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 W3: the m%Inflow slot whose storage InflowInterp may borrow during one AD_UpdateStates (0: none, use the pin's copy).
+!! Without FVW, slot 2 (W1: never written nor read). With FVW, slot size(u)+1 (SetInputsForFVW reads 1..size(u) only).
+!! Rejected when its rotor/blade counts differ from slot 1's (AD_CopyInflowType does not reallocate those).
+integer(IntKi) function ofk_adw_spare_inflow(p, m, nU) result(K)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer,                 intent(in)  :: nU
+   integer(IntKi)                       :: iR
+   K = 2
+   if (p%Wake_Mod == WakeMod_FVW) K = nU + 1
+   if (K < 2 .or. K > size(m%Inflow)) then
+      K = 0; return
+   endif
+   if (.not. allocated(m%Inflow(K)%RotInflow)) return  ! AD_CopyInflowType allocates it once
+   if (.not. allocated(m%Inflow(1)%RotInflow)) then
+      K = 0; return
+   endif
+   if (any(lbound(m%Inflow(K)%RotInflow) /= lbound(m%Inflow(1)%RotInflow)) .or. &
+       any(ubound(m%Inflow(K)%RotInflow) /= ubound(m%Inflow(1)%RotInflow))) then
+      K = 0; return
+   endif
+   do iR = lbound(m%Inflow(1)%RotInflow,1), ubound(m%Inflow(1)%RotInflow,1)
+      if (allocated(m%Inflow(1)%RotInflow(iR)%Blade) .and. allocated(m%Inflow(K)%RotInflow(iR)%Blade)) then
+         if (any(lbound(m%Inflow(1)%RotInflow(iR)%Blade) /= lbound(m%Inflow(K)%RotInflow(iR)%Blade)) .or. &
+             any(ubound(m%Inflow(1)%RotInflow(iR)%Blade) /= ubound(m%Inflow(K)%RotInflow(iR)%Blade))) then
+            K = 0; return
+         endif
+      endif
+   enddo
+end function ofk_adw_spare_inflow
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 L0 hook: with OFK_ADW_DUMP=<file>, append after every AD_UpdateStates what a caller or the next call can read:
+!! m%Inflow(1) (AD_CalcConstrStateResidual :3230, SetInputsForAA, SetInputsForFVW), m%Inflow(2:size(u)) with FVW, and
+!! per rotor BEMT_u(1:2) and DisturbedInflow (written by SetInputs from uInterp and InflowInterp).
+subroutine ofk_adw_dump(p, m, nU)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer,                 intent(in)  :: nU
+   character(len=1024)                  :: fn
+   integer                              :: lf, st, iu, i, nI, iR, k
+   call get_environment_variable('OFK_ADW_DUMP', fn, lf, st)
+   if (st /= 0 .or. lf == 0) return
+   open(newunit=iu, file=fn(1:lf), access='stream', form='unformatted', position='append', status='unknown')
+   nI = 1
+   if (p%Wake_Mod == WakeMod_FVW) nI = min(nU, size(m%Inflow))
+   do i = 1, nI
+      if (allocated(m%Inflow(i)%InflowWakeVel)) write(iu) m%Inflow(i)%InflowWakeVel
+      call wElem(m%Inflow(i)%GSInflow)
+      if (allocated(m%Inflow(i)%RotInflow)) then
+         do iR = lbound(m%Inflow(i)%RotInflow,1), ubound(m%Inflow(i)%RotInflow,1)
+            associate (r => m%Inflow(i)%RotInflow(iR))
+            if (allocated(r%Blade)) then
+               do k = lbound(r%Blade,1), ubound(r%Blade,1)
+                  call wElem(r%Blade(k))
+               enddo
+            endif
+            call wElem(r%Tower)
+            write(iu) r%InflowOnHub, r%InflowOnNacelle, r%InflowOnTailFin, r%AvgDiskVel
+            end associate
+         enddo
+      endif
+   enddo
+   if (allocated(m%rotors)) then
+      do iR = lbound(m%rotors,1), ubound(m%rotors,1)
+         do k = 1, 2
+            associate (b => m%rotors(iR)%BEMT_u(k))
+            if (allocated(b%theta))     write(iu) b%theta
+            if (allocated(b%psi_s))     write(iu) b%psi_s
+            if (allocated(b%Vx))        write(iu) b%Vx
+            if (allocated(b%Vy))        write(iu) b%Vy
+            if (allocated(b%Vz))        write(iu) b%Vz
+            if (allocated(b%omega_z))   write(iu) b%omega_z
+            if (allocated(b%xVelCorr))  write(iu) b%xVelCorr
+            if (allocated(b%rLocal))    write(iu) b%rLocal
+            if (allocated(b%UserProp))  write(iu) b%UserProp
+            if (allocated(b%CantAngle)) write(iu) b%CantAngle
+            if (allocated(b%drdz))      write(iu) b%drdz
+            if (allocated(b%toeAngle))  write(iu) b%toeAngle
+            write(iu) b%chi0, b%psiSkewOffset, b%omega, b%TSR, b%Un_disk, b%V0, b%x_hat_disk
+            end associate
+         enddo
+         if (allocated(m%rotors(iR)%DisturbedInflow)) write(iu) m%rotors(iR)%DisturbedInflow
+      enddo
+   endif
+   close(iu)
+contains
+   subroutine wElem(e)
+      type(ElemInflowType), intent(in) :: e
+      if (allocated(e%InflowVel)) write(iu) e%InflowVel
+      if (allocated(e%InflowAcc)) write(iu) e%InflowAcc
+   end subroutine wElem
+end subroutine ofk_adw_dump
+#endif
 
 #ifdef OPENFAST_KOKKOS
 subroutine AD_CalcWind(t, u, FLowField, p, m, o, Inflow, ErrStat, ErrMsg, ofkSkipWake)
