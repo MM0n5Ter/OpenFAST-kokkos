@@ -1,6 +1,6 @@
 # tower-influence (aerodyn-step sub-unit S2)
 
-Status: **kernel + L0 phase done (2026-12-11)**. The shim in the `AeroDyn.f90` overlay is the next phase (design below, not written). Owner lane: aerodyn-step. Brief: `notes/agent-briefs/2026-12-11-u5-s2-tower-influence-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §5–§10.
+Status: **kernel + L0 phase done; shim phase (2026-12-11): shim wired, system gates run, one FAIL (P4 on the cuda-a100 host, below) and Resume open.** Shim brief: `notes/agent-briefs/2026-12-11-u5-s2-tower-influence-shim.md`. Owner lane: aerodyn-step. Brief: `notes/agent-briefs/2026-12-11-u5-s2-tower-influence-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §5–§10.
 
 ## What it is
 The tower's potential-flow and shadow disturbance of the inflow at a set of points:
@@ -239,12 +239,94 @@ The L0 port side `tests/tower-influence/twr_shim_l0.f90` holds the exact bodies.
 7. **Gates for the shim phase:** A1 (`_MOD_` list unchanged), A2, A5 (OFF and SP builds), R1–R4/R6 on the ctest set in the draft card (`5MW_Land|MHK_RM1|AWT_YFix|ad_|OLAF`), R7, R8 for OLAF, P2/P4. Also check the shim's pack cost in the TwrInfl numbers above (already included: 6.42 µs at n 57).
    - Interaction with 4b at `SetInputsForFVW:4226-4235`: the call stays a `TwrInflArray` call; only its body changes. A merge needs nothing beyond 4b's own slicing.
 
+## Shim phase (2026-12-11)
+**Overlay change** (`src/modules/aerodyn/src/AeroDyn.f90`, 140 lines added, 0 removed; S1/4b blocks untouched): `use iso_c_binding` and the `#include "tower-influence/ofk_tower_influence.inc"` + `OFK_TWR_INFL` macro in the module specification part; the 6-line switch at the top of `TwrInfl` and `TwrInflArray`; `TwrInfl_ofk`/`TwrInflArray_ofk` after `TwrInflArray`, **verbatim** from `twr_shim_l0.f90` (checked with `diff`). The skew loop (design item 4) is not wired (S4). No CMake change was needed.
+
+New scripts: `sys_twr.sh` (system A/B harness: each case run as `OFK_TWR=fortran`, all pin paths `OFK_TWR=fortran OFK_WW=fortran OFK_ADW=fortran`, default; every output file + the per-step dumps `OFK_ADW_DUMP`/`OFK_WW_DUMP`; then `strike.sh`), `strike.sh` (ad_BAR_CombinedCases reduced to one case, tower diameters ×3.8: strike in `Dvr_TimeStep`, not at t = 0), `cpu_sys.sbatch` (`sys`, `perf`, `p4adw`), `gpu_sys.sbatch` (cuda-a100 host; `OFK_DIAG=1` diagnosis), `mutate_sys.py` + `mut.sbatch`; `mutate.py` gained mutations 31–32.
+
+Build trees (`opt/build/`): `ov8-omp` (all targets, ctest), `ov8-fomp` (`aerodyn_driver openfast`), `ov8-off` (`aerodynlib`), `ov8-sp` (omp, `DOUBLE_PRECISION=OFF`, `aerodyn_driver`), `ov8-cuda-a100` (`aerodyn_driver openfast`): safe. `u8-mutsys`, `u8-mutsys-root`, `u8-twr-mut*`, `u8-mut-root`: **unsafe** (mutants). Logs: `opt/build/u8-jobs/` (`build-ov8.log`, `ofk-tower-influence-*.<job>.log`), outputs `opt/build/u8-<what>-<job>/`.
+
+### Gates (shim phase)
+| Gate | Result | Evidence |
+|---|---|---|
+| Build | **PASS** ov8-omp/fomp/off/sp/cuda-a100 | `u8-jobs/build-ov8.log` |
+| L0 again | **PASS** 5/5 ctest (`l0_twr`, `_seed7`, `_1thread`, `_8threads`, `_r7`) | `u8-twr-omp` (login node) |
+| 4b `l0_ww.sh`, S1 `l0_adw.sh` | **PASS** 11/11 and 19/19 (pre-Q6 dispatch; the change cannot touch their OFK_WW/OFK_ADW comparisons) | job 2717837 |
+| A1 | **PASS**: ' T ' `_MOD_` symbols of `libaerodynlib.a`: ov-pin 639 = ov8-off 639 (same set); ov8-omp 642, none missing, the 3 added are 4b's/unit 2's; `TwrInfl_ofk`/`TwrInflArray_ofk` are private | `u8-jobs/a1.*.txt` |
+| A2 | **PASS**: `AeroDyn.f90` preprocesses to the pin without `OPENFAST_KOKKOS` (553 lines under `#ifdef`, S1/4b included) | `tests/circulation-solve/a2.sh` |
+| A5 | **PASS**: 76 `.mod` identical, flags identical; `AeroDyn.f90.o` differs in 3 lines, all source-line immediates of runtime I/O calls (same class as S1/4b) | `u8-jobs/a5.log` |
+| A6 | **PASS**: `ad_QuadRotor_OLAF` (4 rotors = 4 handles, TMax 2) bitwise default = `OFK_TWR=fortran` = all pin paths, DP and SP, with the per-step dumps | `sys_twr.sh` (SP: `u8-jobs/systwr-sp.verdicts`; DP: job 2717837) |
+| SP build | **PASS**: `ov8-sp`, cases combined, bem, mhkfix, multi, quad, olaf, strike: 0 differing files, default vs fortran and vs all pin paths | `u8-jobs/systwr-sp.verdicts` |
+| Class B / A, system (R6 outputs) | **PASS**: 561 output files per run kept; default vs `OFK_TWR=fortran` strict and fast, vs `OFK_TWR=fortran OFK_ADW=fortran` strict, and at 8 threads: 2 differ in **every** pair, including fortran vs fortran (`5MW_Land_BD_Linear` and `5MW_Land_Linear_Aero_CalcSteady` `.ModeShapeVTK.chkp`, checkpoint files that change between any two runs); every other file bitwise | job 2717837 (`u8-sys-2717837/cmp.*.log`) |
+| Tower strike | **PASS** (DP and SP): both paths rc 1, the warning and "Tower strike." in `Dvr_TimeStep:…:SetDisturbedInflow:TwrInfl`, masked stdout identical (the kernel path adds only the Kokkos/`[ofk]` banner lines, masked), `.outb` byte-identical (same abort step) | `strike.sh` |
+| R6 | **partial**: 63 tests (`aerodyn_utest|ad_|5MW_Land|MHK_RM1|AWT_YFix|UAE|OLAF|Linear`), 61/63 pass in all six runs seen so far (default/fortran × strict/fast, `OFK_TWR=fortran OFK_ADW=fortran` strict, default fast 8 threads), same pass/fail set; the 2 failures are the pin's own (Q7). The 5 other linearization tests pass with pandas, both paths | job 2717837 |
+| R7 | **PASS** (pre-Q6 dispatch): default fast 1 thread vs 8 threads, and fortran 1 vs 8: same 2 volatile `.chkp` files only. Q6 re-run: **pending**, job 2718797 (`smoke`) | jobs 2717837, SMOKE_JOB |
+| Shim mutations (system) | **6 of 8 caught**; the 2 missed are unobservable at system level and caught at L0 (below) | jobs 2718017, 2718282 |
+| P2 (fomp, 8 threads, med) | **PASS**: every default run faster than every `OFK_TWR=fortran` run, all four cases (table below); outputs bitwise, R7 run 1 = run 2 | job 2718016 (`u8-perf-2718016`, re-tabulated by `u8-jobs/ptab.sh`: the job's own summary line globbed only one run) |
+| P4 (r-tests, ctest seconds) | **PASS**: sums default vs fortran 1580.0 vs 1584.1 s (strict), 1516.6 vs 1524.6 (fast), 1406.3 vs 1415.2 (8 threads). Tests above 1.10× appear only in the strict `-j 8` run and include cases without AeroDyn or tower (`Ideal_Beam_*_Linear`, `WP_Stationary_Linear`, `5MW_Land_BD_Linear`): concurrency noise; none in the fast or 8-thread runs | job 2717837 |
+| **P2/P4 cuda-a100 host, before Q6** | **FAIL**: `5MW_Land_DLL_WTurb` default 23.38 s vs fortran 17.82 s (1.31×, best of 3; all 3 default runs slower than all 3 fortran runs); `AWT_YFix_WSt` 7.31 vs 7.00 s (1.045×, within P4's 1.10). `bar-r8-tree` −24%, `bar-perf-tree` −31%. Outputs bitwise (A) and R7 hold on that host | job 2718271 (`u8-mig-2718271`) |
+
+**Diagnosis of the cuda-a100 FAIL** (job 2718350, cancelled after the first repetition, `u8-mig-2718350`; another MIG node, slower overall): `5MW_Land_DLL_WTurb` fortran 29.68 s, kernel with `OFK_TWR_PAR_MIN=2e9` (serial loop) **29.54 s**, kernel with `OMP_NUM_THREADS=1` 29.64 s, kernel default **357.7 s**, kernel default with `OMP_PROC_BIND=spread OMP_PLACES=threads` 259.1 s. So the loss is the host `parallel_for` (Kokkos OpenMP, 4 threads) on the `interactive_gpu` host, not the kernel: the same pathology the kernel phase saw there (about 10 ms per OpenMP region). The 5MW blade-node calls have 57 × 11 = 627 pairs ≥ `OFK_TWR_PAR_MIN` = 384, 3 calls per step, so each step opens 3 OpenMP regions the pin never opened (the pin's `TwrInfl` has no OpenMP, and the CUDA builds compile the Fortran with `OPENMP=OFF`). Not fixed in this phase (a dispatch-default change needs its own P4 measurement): see Q6.
+
+### Q6 implemented (orchestrator decision, 2026-12-11): host dispatch default
+`src/modules/kokkos/src/tower-influence/tower_influence.cpp` (dispatch only; strict/fast arithmetic unchanged):
+- blade-node calls (`clr` present, i.e. `TwrInfl`): always the serial loop, unless `OFK_TWR_PAR_MIN` is set or a test forces the variant (`ofk_twr_set_variant`);
+- `TwrInflArray` calls: `parallel_for` from **640** point × tower-node pairs (was 384). Evidence (job 2715011, 8 threads, med): 192 pairs serial wins (2.49 vs 4.17 µs), 384 is break-even (4.34 vs 4.51 µs, 4%), the first clear gains are at 684 (7.49 → 5.24 µs) and 800 pairs (8.59 → 6.92 µs). Sector-averaging calls are 1 point (≤ nT pairs), so they stay serial; OLAF `r_wind` calls are thousands of points and stay parallel.
+- Checks: L0 5/5 (`u8-twr-omp`), mutations 29–30 caught on the copy; every host variant still bitwise (L0 forces each variant). Serial vs parallel_for give the same bits, so no L0 case can see the dispatch rule; only timing shows it.
+- **Why OpenMP regions were so expensive on the interactive_gpu host** (job 2718615 header): the job gets `Cpus_allowed_list 8-9,56-57`, i.e. 2 physical cores as 4 hyperthreads, `OMP_NUM_THREADS=4`, `OMP_PROC_BIND=false`, on a node at load ≈ 10. Four spinning threads share 2 cores with other users' work. That is the observed setting; that it is the cause is plausible, not proven (no run with 2 threads or `OMP_WAIT_POLICY=passive`).
+
+| Case (best of 3, wall s, fortran → default) | fomp 8 thr, med (job 2718604) | cuda-a100 host, 4 thr (job 2718615) |
+|---|---|---|
+| `5MW_Land_DLL_WTurb` | 18.881 → 18.483 (−2.1%) | 18.223 → 18.364 (+0.8%; runs 18.22/18.39 vs 18.36/18.40, overlapping) |
+| `AWT_YFix_WSt` | 8.370 → 7.044 (−15.8%) | 7.129 → **7.450 (+4.5%)** |
+| `bar-r8-tree` | 9.733 → 9.136 (−6.1%) | 97.71 → **103.24 (+5.7%)** |
+| `bar-perf-tree` | 15.723 → 14.689 (−6.6%) | 104.04 → **105.71 (+1.6%)** |
+
+fomp: every default run faster than every fortran run; outputs bitwise, R7 run 1 = run 2. **cuda-a100 host after Q6: still FAIL against the "not slower than `OFK_TWR=fortran` on any case" requirement** (within P4's 1.10×). The 5MW loss (+31%) is gone. Job 2718615 ran on an overloaded node: the OLAF cases took about 100 s instead of 7–13 s in job 2718271, in both paths. Not all cases got 3 repetitions inside the 2 h limit; the runs listed are all there are. Outputs bitwise and R7 hold. Measured, not explained:
+- `AWT_YFix_WSt` +4.5% on two different nodes (jobs 2718271, 2718615). Its tower calls are serial in both paths now (blade nodes by Q6; sector calls are 1 point). So the difference is the per-call cost of shim + kernel on many tiny calls, set against the serial pin (OPENMP=OFF). On fomp the pin opens an OpenMP region per call and the port wins by 16%. A small-call fast path (no per-call table precompute, cheaper handle check) is the likely fix; not tried.
+- `bar-r8-tree` +5.7% and `bar-perf-tree` +1.6% on the overloaded node, against −24% and −31% on the node of job 2718271. The `r_wind` calls go `parallel_for` on 4 hyperthreads of 2 cores at load ≈ 10. Candidate: `OMP_NUM_THREADS` = physical cores in the GPU job scripts, or serial when the Fortran is OPENMP=OFF (option a). Not measured.
+
+### System mutations (`mutate_sys.py`, copy `u8-mutsys-root`, tree `u8-mutsys`)
+| # | Mutation | Result |
+|---|---|---|
+| 0 | write-back order: `DisturbedInflow` of the strike node written before the strike test | missed: **unobservable at system level** (every caller aborts on the fatal "Tower strike.", so the strike step's partial state never reaches an output); caught at L0 (mutation 27) |
+| 1 | write-back order: points written back reversed | caught (combined, strike) |
+| 2 | strike node: strike test dropped | caught (strike) |
+| 3 | strike node: `TwrClrnc` of the strike node not written | first version (TwrClrnc never written) missed on strike + combined, which output no clearance; redefined to the strike node only and run on `clr` (5MW_OC4Semi_WSt_WavesWN writes `B*N3Clrnc`): **caught** (job 2718282). L0: mutations 31 (never written) and 32 (strike node only) caught |
+| 4 | accumulate vs overwrite: `TwrInflArray_ofk` zeroes `Inflow` first | caught (olaf) |
+| 5 | accumulate vs overwrite: `TwrInfl_ofk` starts from zero | caught (combined) |
+| 6 | slice in `SetInputsForFVW` (4b block): each slice one point short | caught (olaf, via the all-pin-paths comparison and the ww dump) |
+| 7 | slice in `TwrInflArray_ofk`: last point of each section dropped | caught (olaf) |
+
+### Timing (P2), best of 3, wall s, interleaved
+| Case | fomp 8 thr (med): fortran → default | cuda-a100 host, 4 thr (MIG): fortran → default |
+|---|---|---|
+| `5MW_Land_DLL_WTurb` | 18.973 → 18.417 (−2.9%) | 17.822 → **23.376 (+31%)** |
+| `AWT_YFix_WSt` (SectAvg + TwrShadow) | 8.662 → 7.104 (−18.0%) | 6.997 → 7.309 (+4.5%) |
+| `bar-r8-tree` (OLAF) | 9.958 → 9.437 (−5.2%) | 8.903 → 6.782 (−24%) |
+| `bar-perf-tree` (OLAF) | 16.040 → 14.703 (−8.3%) | 13.521 → 9.374 (−31%) |
+
+All runs: fomp `5MW` 18.97/18.97/19.13 vs 18.42/18.77/18.86; `AWT` 8.66/8.69/8.84 vs 7.10/7.14/7.14; `bar-r8-tree` 9.96/10.01/10.27 vs 9.44/9.57/9.59; `bar-perf-tree` 16.04/16.61/16.73 vs 14.70/15.25/15.29. The `interactive_gpu` numbers are indicative only (shared node).
+
+### S1 ad-wind items closed here
+- **S1 P4 (10 interleaved repetitions, ctest wall s, strict, 1 thread, `ov7-omp` = S1's tree; job 2718482): PASS.** `py_ad_MHK_RM1_Fixed` median 2.670 [2.320–3.275] default vs 2.732 [2.383–3.301] `OFK_ADW=fortran` (ratio 0.977); `py_ad_5MW_OC4Semi_WSt_WavesWN` 2.745 [2.337–3.302] vs 2.736 [2.413–3.351] (1.003); `py_ad_B1n2_OLAF` 2.950 [2.585–3.489] vs 2.883 [2.650–3.338] (1.023). All ratios ≤ 1.10; the run-to-run spread (about 40%) is larger than any difference. All rc 0.
+- **Why S1's MHK gain (4.1%) is below the estimate (17–26%).** The call counts are as estimated: `ad_calcwind_rotor` 5 per step in the pin (§2.5), 3 after S1 (W1 drops `u(2)`, W2 drops the `i = 2` pass; decision #16 keeps the `i = 1` pass), and `wavefield_getwavevelacc_ad` 25 → 15 per step; removing 2 of 5 equal-cost calls from a 43.5% share gives the 17% figure. The estimate's percentages are of the profiled run (TMax 600 s = 6000 steps), but S1's P2 timed the r-test as shipped (TMax 60 s = 600 steps), where initialisation (SeaState wave kinematics) dominates. Measured here (job 2718482, `ad_MHK_RM1_Fixed`, best of 3, all 3 + 3 runs separated): TMax 0.1 s (initialisation only) 3.83 vs 3.85 s; TMax 60 s 5.32 → 5.01 s (**−5.8%**); TMax 600 s 18.73 → 15.20 s (**−18.8%**, the estimate's 17% with the `i = 1` pass kept). At 600 steps the stepping is 5.32 − 3.83 ≈ 1.5 s, and S1 saves ≈ 0.31 s of it (≈ 20% of stepping): the same per-step saving, diluted by ≈ 3.8 s of initialisation. Outputs bitwise default = `OFK_ADW=fortran` at every TMax (27 files).
+
 ## Open issues (questions)
 - **Q1 (#24, pin behaviour):** the clearance uses the last on-element element's `r_TowerBlade` with the nearest element's diameter. This looks like an upstream bug: `TwrClrnc` output and the `DisturbInflow` cut-offs can use a vector to a farther element. The port reproduces it (class B). Report it upstream?
 - **Q2:** turn the device path on for `r_wind` (`OFK_TWR_NMIN ≈ 2×10⁴`) before the IfW lane makes `V_wind` resident? The measured MIG device times include the transfers and beat 8 host threads above ~2×10⁴ points (nT 12). The h100 is unmeasured. Recommendation: keep it off until an h100 run of a real OLAF case.
 - **Q3:** `TwrInfl_NearestPoint`'s `NWTC_VerboseLevel == NWTC_Verbose` message (`:6498`) is not printed by the port. It needs a point whose distances all overflow or are NaN. Add a per-call "fallback" count to the API for that print, or accept the omission?
 - **Q4:** the shim stops with a fatal error when the tower mesh has no nodes but points exist. The pin reads `Position(:,1)` of an empty mesh there (undefined behaviour). Acceptable?
-- **Q5:** the fast mode is identical to strict in arithmetic (FMA-free). Should it be dropped from the dispatch for this unit, or kept for uniformity (current)?
+- **Q5:** the fast mode is identical to strict in arithmetic (FMA-free). Should it be dropped from the dispatch for this unit, or kept for uniformity (current)? *Orchestrator (shim brief): kept; to be confirmed by the user.*
+- Accepted by the orchestrator, to be confirmed by the user: Q4 (fatal error on an empty tower mesh), Q3 (verbose print at `:6498` not reproduced), Q5 (fast mode kept), Q1 (the #24 clearance quirk reproduced).
+- **Q6 (cuda-a100 host P4 FAIL): decided and implemented (option b + threshold 640), see "Q6 implemented".** Original question: change the host dispatch default? Options: (a) serial loop whenever the Fortran is built with `OPENMP=OFF` (a compile definition from `ofk_overlay.cmake`: the port then adds no host threads where the pin had none); (b) `TwrInfl` (blade nodes, pin has no OpenMP) always serial, `parallel_for` only for `TwrInflArray`; (c) raise `OFK_TWR_PAR_MIN`. On med the `parallel_for` gain on the blade-node calls is small (5MW: 7.5 → 5.2 µs per call at L0), so (b) costs little there. Each needs a re-run of P2/P4 on both hosts. Workaround today: `OFK_TWR_PAR_MIN=2000000000`.
+- **Q7 (linearization r-tests):** `5MW_Land_BD_Linear` and `MHK_RM1_Floating_MR_Linear` fail in every run (both paths, strict and fast), and **also with the plain pin** (`openfast-pin-fomp`) and S1's `ov7-omp`, with the same `.lin` files: BD `C[18,4]` 2.95e-4 vs baseline −3.28e-4 (a near-zero element, atol 5e-4); MHK `x[1,61]` −18.17 vs +18.17 (a sign). `5MW_Land_BD_Linear` has `CompAero = 0` (AeroDyn not even on). Pre-existing platform/baseline differences, not this unit; the other 5 linearization tests now pass with `pandas`. **Orchestrator decision: recorded as failures of the pin itself on this platform (identical `.lin` with `openfast-pin-fomp`), not a gate failure of this unit; not reported upstream.**
+
+## Resume (shim phase, at the extended budget cap)
+0. **Q6 re-run job 2718797 (`ofk-tower-influence-smoke`, med) was queued or running at hand-back:** `sys_twr.sh` (13 tower cases + strike, default vs fortran vs all pin paths, fast) at 1 and at 8 threads, and `R7 <case> (1 vs 8 threads)` lines, on `ov8-omp` rebuilt with the Q6 dispatch. Read `opt/build/u8-jobs/ofk-tower-influence-smoke.2718797.log` and fill the R7 row. Note: in job 2717837 `sys_twr.sh` (no arguments) printed the 13 case verdicts but **no strike lines**: the default-args branch for `strike` did not fire, cause not found. The strike is verified by explicit `sys_twr.sh … strike` runs (login node DP and SP, mutation jobs). Check the smoke log the same way, and fix the `ARGS` test if it is empty there too. Then decide the cuda-a100 follow-up (small-call path for SectAvg; GPU-job thread count).
+1. (Done: job 2717837 finished; its rows are filled.) Job 2717837 (`ofk-tower-influence-sys`, med) was still running at hand-back (R7 run `pin-fast-t8`, then `sys_twr.sh`, `l0_adw.sh`, `l0_ww.sh`). Read `opt/build/u8-jobs/ofk-tower-influence-sys.2717837.log`: lines `B/A …` (class B: every output file default vs `OFK_TWR=fortran`, strict and fast, both-fortran strict, 8 threads; R7 1 vs 8 threads), `P4 …` (ctest seconds), `SYS …` (13 tower cases + strike, 3 paths, dumps), `l0_adw.sh`, `l0_ww.sh`. Fill the four **pending** rows above. If a `B/A` line shows differing files, look in `u8-sys-2717837/cmp.*.log`.
+2. Q6: decide the dispatch default for hosts where OpenMP regions are expensive (the cuda-a100 FAIL), then re-run `gpu_sys.sbatch` and `cpu_sys.sbatch perf`.
+3. Not run: system mutation "TwrClrnc never written" on `clr` (the edit adding it to `mutate_sys.py` did not apply; L0 mutation 31 covers it, and mutation 3 is caught on `clr`).
 
 ## Cost / status
-Phase: port (kernel + L0). Jobs: 2715011 and 2715273 (med, timing), 2715012 and 2715234 (interactive_gpu, CUDA check). No commits, no ledger row (orchestrator).
+Shim phase jobs: 2717837 (sys), 2718016 (perf), 2718017 + 2718282 (mutations), 2718271 + 2718350 (interactive_gpu), 2718482 (S1 P4). Kernel phase: port (kernel + L0). Jobs: 2715011 and 2715273 (med, timing), 2715012 and 2715234 (interactive_gpu, CUDA check). No commits, no ledger row (orchestrator).

@@ -53,6 +53,10 @@ M = [  # name, file, old, new
   "   nPts = size(Positions,2)"),
  ('handle: content check ignores TwrDiam (A7)', ENTRY, 'same = !std::memcmp(h.D.data(), D, bt) && ', 'same = '),
  ('handle: device tables not re-sent after a refresh (A7, device path)', ENTRY, '  h.devStale = true;\n  h.st.nRefresh++;', '  h.st.nRefresh++;'),
+ ('shim: TwrClrnc never written', SHIM, '            m%TwrClrnc(j,k) = clr(i)\n', ''),
+ ('shim: TwrClrnc of the strike node not written (written after the strike test)', SHIM,
+  '            m%TwrClrnc(j,k) = clr(i)\n            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl\'s fatal error (:6067)\n               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )\n               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )\n               return\n            end if\n            m%DisturbedInflow(:,j,k) = infl(:,i)\n',
+  '            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl\'s fatal error (:6067)\n               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )\n               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )\n               return\n            end if\n            m%DisturbedInflow(:,j,k) = infl(:,i)\n            m%TwrClrnc(j,k) = clr(i)\n'),
 ]
 env0 = dict(os.environ, OMP_NUM_THREADS='4', OMP_PROC_BIND='false', OFK_L0_CASES='150')
 def run():

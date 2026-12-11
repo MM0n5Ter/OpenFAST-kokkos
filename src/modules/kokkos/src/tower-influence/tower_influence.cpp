@@ -27,6 +27,7 @@ struct Config {
   bool enabled = true;
   int mode = -1;  // -1: follow OFK_MODE
   long long parMin = 0, nMin = 0;
+  bool parMinSet = false;  // OFK_TWR_PAR_MIN given: it then applies to the blade-node calls too
   bool profile = false;
   std::size_t maxHandles = 64;
 };
@@ -44,10 +45,16 @@ const Config& config() {
       if (!std::strcmp(s, "strict")) r.mode = static_cast<int>(ofk::Mode::strict);
       else if (!std::strcmp(s, "fast")) r.mode = static_cast<int>(ofk::Mode::fast);
     }
-    // P4: serial loop below this many point x tower-node pairs (nPts * nTwr), parallel_for (host space) from
-    // it on. 8 threads, Xeon 8480+ (job 2715011): serial wins at 192 pairs (nT 12, n 16), parallel_for from
-    // 384 (nT 12, n 32) and at 800 (nT 50, n 16) (tests/tower-influence/unit.md, P4).
-    r.parMin = env_ll("OFK_TWR_PAR_MIN", 384);
+    // P4: TwrInflArray calls (clr absent) use the serial loop below this many point x tower-node pairs
+    // (nPts * nTwr) and parallel_for (host space) from it on. 8 threads, Xeon 8480+ (job 2715011): serial wins
+    // at 192 pairs (2.49 vs 4.17 us), 384 pairs is break-even (4.34 vs 4.51 us), the first clear gain is at
+    // 684 pairs (nT 12, n 57: 7.49 -> 5.24 us) and 800 (nT 50, n 16: 8.59 -> 6.92 us). Default 640, so that no
+    // call opens an OpenMP region without a clear gain: regions cost 0.2-11 ms on the shared interactive_gpu
+    // hosts (jobs 2718271, 2718350; tests/tower-influence/unit.md, shim phase, Q6).
+    // TwrInfl calls (blade nodes, clr present) always use the serial loop, unless OFK_TWR_PAR_MIN is set or a
+    // test forces the variant: the pin's TwrInfl has no OpenMP, and the gain is ~2 us per call (Q6).
+    r.parMinSet = std::getenv("OFK_TWR_PAR_MIN") && *std::getenv("OFK_TWR_PAR_MIN");
+    r.parMin = env_ll("OFK_TWR_PAR_MIN", 640);
     // Device path: off by default (decision #16); <= 0 means off.
     r.nMin = env_ll("OFK_TWR_NMIN", 0);
     if (const char* s = std::getenv("OFK_TWR_PROFILE")) r.profile = std::atoi(s) != 0;
@@ -301,8 +308,11 @@ int infl(const void* key, int nT, int nE, const int* en, const R* pos, const dou
     t.D = h.D.data();
     t.Cd = h.Cd.data();
     t.TI = h.TI.data();
-    // one host thread: always the serial loop (parallel_for costs ~8% there, job 2715273), unless a test forces it
-    const bool par = (g_par_override >= 0 || Kokkos::DefaultHostExecutionSpace().concurrency() > 1) &&
+    // one host thread: always the serial loop (parallel_for costs ~8% there, job 2715273), unless a test forces it;
+    // blade-node calls (clr present, TwrInfl): serial unless OFK_TWR_PAR_MIN is set or a test forces it (Q6)
+    const bool forced = g_par_override >= 0;
+    const bool par = (forced || Kokkos::DefaultHostExecutionSpace().concurrency() > 1) &&
+                     (clr == nullptr || forced || config().parMinSet) &&
                      static_cast<long long>(n) * static_cast<long long>(nT) >= current_par_min();
     if (strictMode) strict::run_host(t, n, pts, inflow, clr, par);
     else fast::run_host(t, n, pts, inflow, clr, par);
