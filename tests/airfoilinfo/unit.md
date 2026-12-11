@@ -15,6 +15,12 @@ The double-precision port passed its isolated CPU and CUDA checks, the existing 
 
 [Discovery evidence and code hashes](results/2026-12-11-discovery.json) · [Local cases, symbols, timings and channel differences](results/2026-12-11-local.json) · [Reproduction instructions](README.md)
 
+## Pre-push verification of `9e05e3f`
+
+Four fresh local builds passed all 42 AFI tests, including the linear Reynolds axis, Fortran runtime checks and the reference-against-reference control. The API audit matched all six public interfaces and 24 GNU Fortran module symbols. The UA suite passed 16/16. The reference and port each passed the seven driver regressions. All 12 newly generated binary outputs had identical channel names, units and decoded values. The largest absolute linearization matrix difference was 1.65 × 10⁻⁸, within the upstream acceptance limits.
+
+Discovery job `8360665` (OpenMP) and job `8360666` (H100) each passed 12/12 tests and exited with code 0. All 18 build and test input files matched this commit by SHA-256. On the H100, each of 5,120 queries returned 53 values. The maximum observed scaled error against the independent Fortran reference was zero, and two kernel launches produced bitwise-identical outputs. The five additional four-thread OpenMP batches also matched the reference.
+
 ## CPU lookup timing
 
 Each sample makes 204,800 pairs of public calls, one polar lookup plus one UA parameter lookup. We used one OpenMP thread on Discovery. Each side warmed up once, then execution order alternated across seven timed pairs. Values below are median nanoseconds per pair. Initialization and file I/O are outside the timer.
