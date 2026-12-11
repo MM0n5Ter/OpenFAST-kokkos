@@ -111,3 +111,26 @@ if(CMAKE_PROJECT_NAME STREQUAL "OpenFAST")
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib)
 endif()
+
+# Unit bemt-inputs (aerodyn-step S4; host space, serial; tests/bemt-inputs/unit.md). Both TUs FMA-free,
+# independent of OFK_FAST_FMA (decision #16): fast differs from strict only in the 3x3 LAPACK_gemm product
+# (inline instead of dgemm_, OFK_BI_GEMM), which uses an explicit std::fma chain where selected.
+#   bemt_inputs_strict.cpp  baseline ISA, -ffp-contract=off, --fmad=false
+#   bemt_inputs_fast.cpp    OFK_FAST_HOST_FLAGS, -ffp-contract=off, --fmad=false
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/bemt-inputs/bemt_inputs.cpp
+  ${_ofk_dir}/src/bemt-inputs/bemt_inputs_strict.cpp
+  ${_ofk_dir}/src/bemt-inputs/bemt_inputs_fast.cpp)
+set_source_files_properties(${_ofk_dir}/src/bemt-inputs/bemt_inputs_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/bemt-inputs/bemt_inputs_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
+
+# Unit gs-influence (aerodyn-step S3; host space, device path behind OFK_GS_NMIN): both modes class B on host,
+# so NO contraction in either TU, independent of OFK_FAST_FMA (decision #16), as tower-influence:
+#   gs_influence_strict.cpp  baseline ISA, -ffp-contract=off, --fmad=false
+#   gs_influence_fast.cpp    OFK_FAST_HOST_FLAGS, -ffp-contract=off, --fmad=false
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/gs-influence/gs_influence.cpp
+  ${_ofk_dir}/src/gs-influence/gs_influence_strict.cpp
+  ${_ofk_dir}/src/gs-influence/gs_influence_fast.cpp)
+set_source_files_properties(${_ofk_dir}/src/gs-influence/gs_influence_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/gs-influence/gs_influence_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")

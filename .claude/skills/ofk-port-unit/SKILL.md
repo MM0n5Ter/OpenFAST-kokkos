@@ -119,6 +119,17 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - `MeshCommit` wants every node in an element of one dimensionality. To test arbitrary element tables (order, subsets), commit a plain chain, then overwrite `ElemTable(ELEMENT_LINE2)%nelem` and `ElemNodes`.
   - Read every variable a search loop writes, not only the ones guarded by the minimum test: AeroDyn's `r_TowerBlade` is written by every on-element element, so the clearance uses the last one's (audit #24).
   - Keep a shim's write-back order with partial outputs on error (fatal tower strike: `TwrClrnc` up to and including the strike node, `DisturbedInflow` up to the node before it).
+- **Unit 5/S4 lessons (BLAS products, batching a callee, tests/bemt-inputs/):**
+  - Strict mode can keep a pin's `LAPACK_gemm` bitwise by calling `dgemm_` from C++ with the same arguments; declare it `__attribute__((weak))` so trees without BLAS still link, and fall back to Fortran if it is null. An inline FMA chain **starting from +0** (k ascending) matched OpenBLAS 0.3.28's small 3×3 kernel bit for bit on Sapphire Rapids; starting from the first product differed only in signed zeros (which `atan2` turns into ±π).
+  - gfortran's inline `matmul`/`dot_product`/`sum` start from +0: `0 + (-0) = +0`. Reproduce the `+0` start; identity and −identity DCMs are the L0 case that shows it.
+  - gfortran `-cpp` is traditional: no `##` pasting in Fortran macros; `#define` one name per entry point. `MHK_None` already comes from NWTC_Library; an extracted oracle that calls `LAPACK_gemm` needs `use NWTC_LAPACK`.
+  - To test a shim that batches calls into another module, give the stand-in that module's non-pointwise corners (IfW `Point_FieldType` indexes by `IStart`) and warnings: otherwise the shim's guards are mutations L0 cannot see.
+  - Mutation runs: copy `src/` + the test dir once, configure once, then mutate/restore one file per mutation (incremental rebuild, ~30 s each). A copy outside the repo needs `-DOPENFAST_PIN_BUILD` explicitly.
+
+- **Unit 5/S3 lessons (tests/gs-influence/):**
+  - A REAL exponent (`x ** (0.5_ReKi*GSBlendExp)` = `x**3.0`) stays a libm `pow` call in gfortran (gcc expands `pow(x,c)` only for c in {-1, 0, 0.5, 1, 2} without -ffast-math): call `pow`, not `x*x*x`. Check with `nm -u` on the oracle object.
+  - When the pin returns early on an error (GS strike), a timing with many points can time the early return: make the timing points error-free and have the perf driver print the pin's status.
+  - A tolerance guard (`EqualRealNos(den,0)`) needs a fixed case per kind with `den` between 0 and the tolerance, and a zero inflow component so a tiny deficit is not absorbed (SP: spacing at 8 is 1e-6).
 
 ## Never
 - Edit `deps/openfast`.
