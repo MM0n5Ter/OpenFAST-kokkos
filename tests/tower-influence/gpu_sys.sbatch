@@ -1,7 +1,7 @@
 #!/bin/bash
 # Unit 5 S2 tower-influence, shim phase, on a CUDA build's host (A100 MIG, interactive_gpu; indicative timing only).
 # CUDA builds compile the Fortran with OPENMP=OFF, so the pin's TwrInflArray loop is serial here; the kernel stays on the
-# host (decision #16). ov8-cuda-a100: default vs OFK_TWR=fortran, interleaved, best of 3, 4 threads, on bar-r8-tree,
+# host (decision #16). ov8-cuda-a100: default vs OFK_TWR=fortran, interleaved, best of 3, threads = physical cores, on bar-r8-tree,
 # bar-perf-tree (aerodyn_driver), 5MW_Land_DLL_WTurb, AWT_YFix_WSt (openfast); A (bitwise) and R7 (run 1 vs 2).
 #   sbatch -J ofk-tower-influence-mig tests/tower-influence/gpu_sys.sbatch
 #SBATCH -p interactive_gpu
@@ -17,7 +17,11 @@ B=/weka/scratch/jhu/zli426/zzhan381/Transformation/opt/build
 R=/weka/scratch/jhu/zli426/zzhan381/Transformation/OpenFAST-kokkos
 OUT=$B/u8-mig-$SLURM_JOB_ID; H=$OUT/h; mkdir -p $H
 cp $R/tests/wake-wind/cmpdir.py $R/tests/induced-velocities/run_case.sh $H/
-export OMP_PROC_BIND=false OMP_NUM_THREADS=4 PATH=/weka/scratch/jhu/zli426/zzhan381/Transformation/opt/venv-rtest/bin:$PATH
+# threads = physical cores of the allocation (-c 4 = 2 cores x 2 hyperthreads): with 4 threads both paths ran 6-9x slower on
+# the OLAF cases (job 2718964, hostperf.sbatch gpu); OFK_GPU_THREADS overrides
+NPHYS=$(for c in $(taskset -cp $$ | sed 's/.*: //' | tr ',' '\n' | awk -F- '{if (NF==2) for (i=$1;i<=$2;i++) print i; else print $1}'); do
+  echo "$(cat /sys/devices/system/cpu/cpu$c/topology/physical_package_id)-$(cat /sys/devices/system/cpu/cpu$c/topology/core_id)"; done | sort -u | wc -l)
+export OMP_PROC_BIND=false OMP_NUM_THREADS=${OFK_GPU_THREADS:-$NPHYS} PATH=/weka/scratch/jhu/zli426/zzhan381/Transformation/opt/venv-rtest/bin:$PATH
 hostname; nvidia-smi -L; lscpu | grep -E "Model name|^CPU\(s\)"; date
 echo "host: nproc $(nproc), $(grep Cpus_allowed_list /proc/self/status), load $(cut -d" " -f1-3 /proc/loadavg), $(env | grep ^OMP_ | tr '\n' ' '), running procs on node $(ps -e --no-headers -o stat | grep -c R)"
 KC=$B/ov8-cuda-a100

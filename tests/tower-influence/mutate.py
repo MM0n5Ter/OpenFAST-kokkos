@@ -56,11 +56,12 @@ M = [  # name, file, old, new
  ('shim: TwrClrnc never written', SHIM, '            m%TwrClrnc(j,k) = clr(i)\n', ''),
  ('shim: TwrClrnc of the strike node not written (written after the strike test)', SHIM,
   '            m%TwrClrnc(j,k) = clr(i)\n            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl\'s fatal error (:6067)\n               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )\n               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )\n               return\n            end if\n            m%DisturbedInflow(:,j,k) = infl(:,i)\n',
-  '            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl\'s fatal error (:6067)\n               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )\n               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )\n               return\n            end if\n            m%DisturbedInflow(:,j,k) = infl(:,i)\n            m%TwrClrnc(j,k) = clr(i)\n'),
+  '            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl\'s fatal error (:6067)\n               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )\n               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )\n               return\n            end if\n            m%DisturbedInflow(:,j,k) = infl(:,i)\n            m%TwrClrnc(j,k) = clr(i)\n'), ('serial no-Kokkos path: O3 table aliases Vr in the scratch (gpuhost)', ENTRY, '*O3 = Vr + t3;', '*O3 = Vr;'),
+ ('serial no-Kokkos path: diameter read from TwrCd (gpuhost)', ENTRY, '    t.D = D;\n', '    t.D = Cd;\n'),
 ]
 env0 = dict(os.environ, OMP_NUM_THREADS='4', OMP_PROC_BIND='false', OFK_L0_CASES='150')
 def run():
-    b = subprocess.run(['cmake', '--build', build, '-j', '6', '--target', 'l0_twr'], capture_output=True, text=True)
+    b = subprocess.run(['cmake', '--build', build, '-j', '4', '--target', 'l0_twr'], capture_output=True, text=True)
     if b.returncode:
         return 'BUILD FAILED: ' + b.stdout[-600:]
     r = subprocess.run([os.path.join(build, 'l0_twr')], capture_output=True, text=True, env=env0)

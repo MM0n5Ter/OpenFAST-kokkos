@@ -8,8 +8,8 @@
 #   tests/tower-influence/sys_twr.sh <build tree> <work dir> [case ...]
 # Glue cases need <build tree>/reg_tests/glue-codes/openfast/5MW_Baseline with the DISCON controllers (or OFK_BASELINE).
 set -u
-ARGS=" $* "
 KO=$1; W=$2; shift 2
+ARGS=" $* "  # case arguments only (captured after the shift; before it, the tree and work dir made it never empty)
 R=$(cd "$(dirname "$0")/../.." && pwd); RT=$R/deps/openfast/reg_tests/r-test; H=$R/tests/wake-wind
 AD=$KO/modules/aerodyn/aerodyn_driver; OF=$KO/glue-codes/openfast/openfast
 LOG=$W/sys_twr.log; mkdir -p $W/r/modules/aerodyn $W/r/glue-codes/openfast; : > $LOG
@@ -68,6 +68,7 @@ for c in $CASES; do
   # records, so that dump is left out of this comparison only
   mv $D/adw.dump $D.adw.dump 2>/dev/null; mv $B/adw.dump $B.adw.dump 2>/dev/null
   read n1 b1 m1 < <(python3 -I $H/cmpdir.py $D $B --log $LOG)
+  mv $D.adw.dump $D/adw.dump 2>/dev/null  # put the default run's dump back (R7 compares the .twr dirs, dump included)
   nb=$(find $A -name '*.outb' -newer $A/.start | wc -l)
   r="$(cat $A/rc)/$(cat $B/rc)/$(cat $D/rc)"
   if [ "$r" = "0/0/0" ] && [ $b1 = 0 ] && [ $b2 = 0 ] && [ $db -gt 0 ]; then v=PASS; else v=FAIL; rc=1; fi

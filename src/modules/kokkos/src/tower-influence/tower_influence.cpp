@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace ofk_twr {
 namespace {
@@ -185,12 +186,27 @@ void announce() {
   std::call_once(once, [] {
     const Config& c = config();
     const long long nmin = current_nmin();
-    std::printf("[ofk_twr] tower-influence: mode=%s%s host threads=%d par_min=%lld device path %s (%s)\n",
+    // host threads are known only once Kokkos is up; serial calls (below) do not start it
+    const std::string thr = Kokkos::is_initialized()
+                                ? std::to_string(Kokkos::DefaultHostExecutionSpace().concurrency())
+                                : std::string("- (Kokkos not started by tower-influence: serial calls)");
+    std::printf("[ofk_twr] tower-influence: mode=%s%s host threads=%s par_min=%lld device path %s (%s)\n",
                 ofk::mode_name(static_cast<ofk::Mode>(current_mode())), c.mode >= 0 ? " (OFK_TWR_MODE)" : "",
-                Kokkos::DefaultHostExecutionSpace().concurrency(), current_par_min(),
+                thr.c_str(), current_par_min(),
                 nmin > 0 ? ("from " + std::to_string(nmin) + " points").c_str() : "off", DevSpace::name());
     std::fflush(stdout);
   });
+}
+
+// Serial calls without Kokkos, the handle or the shadow tables (gpuhost brief, 2026-12-11): the node tables go to a
+// per-thread scratch and the parameter tables are read from the caller's arrays (the handle path reads memcpy copies
+// of the same arrays, so the values and the arithmetic are the same). On a CUDA build the first Kokkos call creates
+// the CUDA context (a fixed cost per process); cases whose tower calls are all serial (blade nodes, SectAvg) then
+// never pay it, as with OFK_TWR=fortran.
+template <class R>
+std::vector<R>& scratch() {
+  thread_local std::vector<R> s;
+  return s;
 }
 
 // The parameter tables: compared by content against the handle's shadow on every call (A7).
@@ -237,13 +253,7 @@ int infl(const void* key, int nT, int nE, const int* en, const R* pos, const dou
          int n, const R* pts, R* inflow, R* clr) {
   if (n <= 0) return 0;
   if (nT < 1) return -2;
-  ofk::ensure_initialized();
-  announce();
-  Handle<R>& h = get<R>(key);
-  sync_params(h, nT, nE, en, D, Cd, TI);
   const bool strictMode = current_mode() == static_cast<int>(ofk::Mode::strict);
-  if (strictMode) strict::prepare(nT, pos, disp, ori3, tinfl, tvel, h.P.data(), h.Vr.data(), h.O3.data());
-  else fast::prepare(nT, pos, disp, ori3, tinfl, tvel, h.P.data(), h.Vr.data(), h.O3.data());
   Tower<R> t;
   t.nT = nT;
   t.nE = nE;
@@ -252,9 +262,43 @@ int infl(const void* key, int nT, int nE, const int* en, const R* pos, const dou
   t.c01 = consts[0];
   t.twoPi = consts[1];
   t.piBy2 = consts[2];
-  h.st.nCalls++;
+  // dispatch (P4, Q6): the device path from OFK_TWR_NMIN points; otherwise parallel_for (host) only for
+  // TwrInflArray calls (clr absent) from par_min point x tower-node pairs, blade-node calls only if OFK_TWR_PAR_MIN
+  // is set; a test may force the threshold (ofk_twr_set_variant). Everything else is the serial loop.
   const long long nmin = current_nmin();
-  if (nmin > 0 && n >= nmin) {  // device path (DefaultExecutionSpace)
+  const bool forced = g_par_override >= 0;
+  const bool device = nmin > 0 && n >= nmin;
+  const bool parSize = (clr == nullptr || forced || config().parMinSet) &&
+                       static_cast<long long>(n) * static_cast<long long>(nT) >= current_par_min();
+  if (!device && !parSize) {  // serial, no Kokkos (see scratch())
+    announce();
+    std::vector<R>& s = scratch<R>();
+    const std::size_t t3 = 3 * std::size_t(nT);
+    if (s.size() < 3 * t3) s.resize(3 * t3);
+    R *P = s.data(), *Vr = P + t3, *O3 = Vr + t3;
+    if (strictMode) strict::prepare(nT, pos, disp, ori3, tinfl, tvel, P, Vr, O3);
+    else fast::prepare(nT, pos, disp, ori3, tinfl, tvel, P, Vr, O3);
+    t.en = en;
+    t.P = P;
+    t.Pos = pos;
+    t.Disp = disp;
+    t.Vr = Vr;
+    t.O3 = O3;
+    t.D = D;
+    t.Cd = Cd;
+    t.TI = TI;
+    if (strictMode) strict::run_host(t, n, pts, inflow, clr, false);
+    else fast::run_host(t, n, pts, inflow, clr, false);
+    return 0;
+  }
+  ofk::ensure_initialized();
+  announce();
+  Handle<R>& h = get<R>(key);
+  sync_params(h, nT, nE, en, D, Cd, TI);
+  if (strictMode) strict::prepare(nT, pos, disp, ori3, tinfl, tvel, h.P.data(), h.Vr.data(), h.O3.data());
+  else fast::prepare(nT, pos, disp, ori3, tinfl, tvel, h.P.data(), h.Vr.data(), h.O3.data());
+  h.st.nCalls++;
+  if (device) {  // device path (DefaultExecutionSpace)
     h.st.nDevice++;
     const std::size_t t3 = 3 * std::size_t(nT), p3 = 3 * std::size_t(n);
     bool stale = h.devStale;
@@ -308,12 +352,8 @@ int infl(const void* key, int nT, int nE, const int* en, const R* pos, const dou
     t.D = h.D.data();
     t.Cd = h.Cd.data();
     t.TI = h.TI.data();
-    // one host thread: always the serial loop (parallel_for costs ~8% there, job 2715273), unless a test forces it;
-    // blade-node calls (clr present, TwrInfl): serial unless OFK_TWR_PAR_MIN is set or a test forces it (Q6)
-    const bool forced = g_par_override >= 0;
-    const bool par = (forced || Kokkos::DefaultHostExecutionSpace().concurrency() > 1) &&
-                     (clr == nullptr || forced || config().parMinSet) &&
-                     static_cast<long long>(n) * static_cast<long long>(nT) >= current_par_min();
+    // one host thread: always the serial loop (parallel_for costs ~8% there, job 2715273), unless a test forces it
+    const bool par = parSize && (forced || Kokkos::DefaultHostExecutionSpace().concurrency() > 1);
     if (strictMode) strict::run_host(t, n, pts, inflow, clr, par);
     else fast::run_host(t, n, pts, inflow, clr, par);
   }
