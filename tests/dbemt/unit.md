@@ -1,5 +1,23 @@
 # DBEMT unit card
 
+## CPU non-performance verdict, 2026-12-11
+
+**PASS for the integrated host path at bb8dd05.** The
+[formal matrix and evidence](../bemt/cpu-acceptance.md) are part of this card and
+supersede earlier pending CPU entries. Scope is Serial R4/R8 and
+OpenMP R8. No production code changed during closeout.
+
+| IDs | Decision |
+| --- | --- |
+| A1, A2, A3, A4, A5, A6 | PASS for CPU. See archive, scope, DLL, I/O, OFF and multi-instance evidence. |
+| A7, A8 | A7 N/A for host state. A8 PASS for CPU only. H100 unverified. |
+| R1, R2, R3, R4 | PASS for CPU, with R2 limited to the migrated guards. l0_dbemt_guards checks three interleaved modes and neighboring state on a 3 by 2 grid. |
+| R5, R6, R7, R8 | R5 PASS for R8 captures, R6 and R7 PASS. R8 N/A to this scalar port. |
+| L1, L2, L3, L4 | L2 PASS. L1, L3 and L4 FAIL for device placement. Keep the host implementation. |
+| F1, F2, F3, F4, F5 | F4 PASS. Others N/A without fusion. |
+| P1–P6 | Excluded from this decision. |
+| E1–E7 | See shared effort table. No human technical intervention in this follow-up. Cost and active-time reporting remain incomplete. |
+
 Status: the host C++ finite-difference update and continuous derivative pass the initial L0 comparison. See [BEMT/DBEMT placement](../../notes/bemt-dbemt-placement.md).
 
 - Baseline: OpenFAST `12fa3fc`, `modules/aerodyn/src/DBEMT.f90` and the existing `DBEMT_Types`. Snapshot the public declarations and exact signatures from the pin before editing.
@@ -284,3 +302,77 @@ and 257 nodes in both precisions to the scalar C ABI. Serial and
 four-thread OpenMP passed bitwise. For a CUDA configuration use the
 matching CUDA-enabled Kokkos install and its `nvcc_wrapper` as the
 C++ compiler. CUDA compilation and device execution are unverified.
+
+## Coupled and OpenMP follow-up at `bb8dd05`
+
+The serial R8 full regression showed zero new failures across 209
+registered tests. Fourteen shared Python failures passed on paired
+retries, leaving ten unresolved per build. The independent four-thread
+mode-2 P2 sweep passed at all four blade sizes. See the
+[shared acceptance record](../../notes/bemt-dbemt-placement.md#phase-3-full-suite-follow-up)
+and [timings](../bemt/unit.md#cpu-follow-up-at-bb8dd05).
+
+## CPU closeout on 2026-12-11
+
+The scalar L0 passed both seeds (1 and 7) on Serial R4, Serial R8,
+four-thread OpenMP R8 and Debug R8 with coverage. Each seed adds 200
+eight-step replays per mode on a 2 by 2 grid. The harness checks the
+state bits, output, time constants, derivatives, history and diagnostics
+against the renamed 12fa3fc reference. Random axial induction above 0.5
+in mode 2 must produce the first severe warning and clear its flag
+(DBEMT.f90:437–445). Both implementations did so. The old unconditional
+success assertion rejected that valid diagnostic.
+
+| Audit item | l0_dbemt case |
+| --- | --- |
+| Initialization guards (DBEMT.f90:52–100) | Seven bad_input cases compare fatal status and text |
+| State lifetime (283–328, 877–923) | Reset, initialize all nodes twice with distinct inputs, compare with a single initialization, then check deallocation |
+| Modes 1–3, radius, cap and warning suppression | run_case, random replays and two limit_case inputs |
+| Continuous history | Large-time extrapolation, repeated index, backward index and history preservation |
+
+Debug R8 gcov on DBEMT_ref reported 95.47% of 265 lines, 100% of 424
+branches executed and 75.47% taken at least once. Allocation failure
+handlers were not forced. The selected eight mutations covered time
+constants, forcing, coupling, decay and integration. The R7 dumps of
+output and time constants matched across processes and thread settings
+for each precision and seed. See the [shared checks and P4 results](../bemt/unit.md#cpu-closeout-on-2026-12-11).
+No batch integration or CUDA execution is claimed.
+
+## CPU boundary checks and replay
+
+R3. The four default-kind DBEMT literals found by literal-kinds.py at
+pin DBEMT.f90:461,463,492 (1.3, 1.1, 0.39, 0.26) are converted by
+the Fortran shim to ReKi. Mode 2 now tests the two neighbors of 0.5
+and 0.1 and equality itself, with explicit first-warning expectations.
+The uncapped time constants 99.99 and 100.01 exercise both sides of
+the 100 s cap. Both seeds passed Serial R4/R8 and OpenMP R8.
+
+L0b uses [the shared capture tool](../bemt/unit.md#l0b-and-p1-reproduction).
+For each DBEMT_UpdateStates call (pin DBEMT.f90:332), replay restores
+the active node at index (1,1), including the initial state, input
+samples and warning flag. Mode 3 also restores the step and four
+derivative vectors. Input slot 10 stores the history index in mode 3
+where disk radius is unused. The compared values are both state
+vectors, tau1, tau2, status code, warning flag and mode-3 history.
+The synthetic L0 separately checks message text. All captured outputs
+matched both the renamed pin and the candidate bitwise.
+
+P1 target is parity. Each pass cycles 20 captures for 200k calls with
+input restoration and output packing included. Timings use the same
+eight measured pairs as BEMT. Each column is a separate median.
+
+| Case and capture | Pin ns | Overlay ns | Paired ratio |
+| --- | ---: | ---: | ---: |
+| Mode 1 BAR initial | 179.85 | 162.78 | 0.9060 |
+| Mode 1 BAR step 6 | 132.33 | 134.15 | 1.0672 |
+| Mode 2 GSPotent initial | 155.76 | 128.15 | 0.8251 |
+| Mode 2 145 nodes step 6 | 172.90 | 146.21 | 0.7822 |
+| Mode 2 145 nodes polar initial | 117.06 | 106.18 | 0.9352 |
+| Mode 3 BAR UA4 initial | 1132.67 | 871.47 | 0.7481 |
+| Mode 3 BAR UA4 step 6 | 683.26 | 455.83 | 0.7755 |
+
+Mode 1 at step 6 missed parity. This measures the scalar update
+boundary, including replay overhead. It cannot establish a speedup
+for the experimental batch implementation. Raw logs are in
+build-cpu-cap/run.log and build-cap-{mode1,scale,polar,history}
+under the case names.

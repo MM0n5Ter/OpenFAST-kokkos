@@ -10,9 +10,9 @@ solver control. `OPENFAST_KOKKOS=OFF` selects the pinned arithmetic.
 
 Use the [BEMT](../tests/bemt/unit.md) and [DBEMT](../tests/dbemt/unit.md)
 test records to reproduce same-precision validation. The standalone
-serial AeroDyn matrix passed in R4 and R8. The full phase-3 r-test,
-remaining OpenMP and coupled cases, and current OpenMP performance
-measurements are pending.
+serial AeroDyn matrix passed in R4 and R8. The OpenMP R8 matrix
+and fresh coupled MHK comparison passed. The two full serial R8
+CTest runs had identical failure sets. See the Phase 3 results below.
 
 The discrete DBEMT Kokkos batch kernel is an optional experiment
 exercised by `l0_dbemt_batch`. It has no call site in the AeroDyn
@@ -98,15 +98,15 @@ record](../tests/bemt/unit.md) and [DBEMT test record](../tests/dbemt/unit.md).
 | A5 OFF fallback | The serial R8 `aerodynlib` archive built with `OPENFAST_KOKKOS=OFF` and matched all 1,284 externally defined Fortran module symbols in the unmodified pin. The three isolated OFF modules also matched all 45 scoped symbols in R4 and R8. |
 | A6 multiple instances | The two-turbine `ad_MultipleHAWT` driver ran in one process. Both turbine outputs matched the same-precision pin in serial R4 and R8, excluding descriptions. The migrated C++ sources contain no mutable static or thread-local state. |
 | Serial AeroDyn driver | Ten stock decks and 14 matching binary outputs per precision, excluding descriptions. |
-| Four-thread OpenMP R8 AeroDyn driver | Seven of ten decks completed in both builds before the interruption. All ten output binaries from those seven decks matched the OpenMP pin, excluding descriptions. Floating MHK, multiple HAWT and time-series shutdown are pending. |
+| Four-thread OpenMP R8 AeroDyn driver | All ten decks and 14 outputs matched the OpenMP pin, excluding descriptions, across the initial run and follow-up. |
 | Blade-node diagnostics | DBEMT modes 1, 2, and 3 matched the corresponding R4 and R8 baselines. |
 | R8 AeroDyn/InflowWind C binding | Serial and four-thread OpenMP mode-2 driver runs matched their baselines, including nodal added mass. |
 | Serial R8 coupled OpenFAST | AWT and continuous DBEMT mode 3 matched. The mode-3 linearization files also matched, excluding generation metadata. |
-| Coupled MHK_RM1_Fixed | Saved output matches the baseline. Its timestamp predates the current executable. The fresh coupled run was interrupted. |
-| Current OpenMP performance | Pending. The existing node-count sweep predates the final DBEMT interpolation change. |
+| Coupled MHK_RM1_Fixed | Fresh serial R8 outputs matched after excluding descriptions. Both full-suite runs passed this case. |
+| Current OpenMP performance | P2 passed for the isolated mode-2 four-size sweep. Stock-deck P4 remains open. |
 | CUDA build and device validation | Pending on a CUDA-capable environment. |
 
-For each of the seven completed OpenMP decks, the saved binary
+For each of the first seven OpenMP decks, the saved binary
 payloads also match their serial R8 counterparts for both the pin
 and the overlay. The comparison excludes file descriptions.
 
@@ -120,7 +120,7 @@ the four-thread OpenMP R8 pin and overlay.
 The serial R8 AeroDyn driver with `OPENFAST_KOKKOS=OFF` also built and
 matched the pinned high-precision text output for all three decks.
 
-### Resuming the pending CPU runs
+### Reproducing the selected CPU runs
 
 On an execution host with the repository's toolchain and r-test data,
 the [build helper](../tools/openfast-build.sh) can configure the four
@@ -150,3 +150,108 @@ to `tests/bemt/compare_driver_outputs.py`. For coupled MHK, pass the two
 `glue-codes/openfast/MHK_RM1_Fixed/MHK_RM1_Fixed.outb` file paths to that
 same script. Use separate, untimed correctness runs and alternate
 the pin and overlay in timing repeats with equal thread counts.
+
+### OpenMP follow-up (2026-12-11)
+
+At `bb8dd05`, reused the Windows GNU Fortran 16.2.0 Release R8
+`openfast-pin-omp` and `openfast-overlay-omp` builds, with four OpenMP
+threads and one OpenBLAS thread. Both variants passed the upstream
+comparators for `ad_MHK_RM1_Floating`, `ad_MultipleHAWT`, and
+`ad_timeseries_shutdown`. All four binary outputs matched after
+excluding their descriptions. The upstream staging step copies a
+preexisting `ad_driver.T2.outb` for `ad_MultipleHAWT`. The first run
+left 19 bytes beyond the declared payload in both builds. Moving the
+staged outputs aside and rerunning both drivers produced valid files
+for the direct comparison.
+
+The saved R4 and R8 BEMT, Brent, and DBEMT L0 executables also passed
+when rerun directly. Their fixed cases and deterministic sweeps do not
+close the seeded-random, coverage, or mutation checks in the L0 audit.
+
+The fresh coupled `MHK_RM1_Fixed` runs from the serial Release R8
+`openfast-pin-r8` and `openfast-overlay-r8` executables both completed
+normally. Their binary headers and payloads matched after excluding
+the descriptions.
+
+The four-thread mode-2 OpenMP timing sweep at 19, 37, 73, and 145
+nodes per blade produced matching binary outputs at each size. Median
+paired overlay/pin wall-time ratios were 1.3934, 1.1681, 0.9459, and
+0.8798, discarding the first of five alternating pairs. The sweep
+overlapped the coupled run and full-suite build. Individual ratios
+spanned 0.6222–2.8788, so these are diagnostic timings and do not
+establish P2 or P4.
+
+### Independent OpenMP retest
+
+With the full-suite process stopped, the four-thread Release R8
+mode-2 sweep passed P2 at every measured size. The [BEMT unit card](../tests/bemt/unit.md#cpu-follow-up-at-bb8dd05)
+records the paired ratios. All four binary comparisons passed.
+
+### Phase 3 full-suite follow-up
+
+The serial Release R8 pin completed all 209 registered tests with
+185 passes and 24 failures. The original log supplies tests 1–84.
+After interruption, `ctest -I 85,209,1` in the same tree supplied
+the other 125 results. Both AeroDyn unit checks passed.
+
+The pin failed four stored-reference comparisons after normal driver
+exits (`5MW_OC4Jckt_DLL_WTurb_WavesIrr_MGrowth`,
+`MHK_RM1_Floating_MR_Linear`, `SD_AnsysComp2_Cable` and
+`SD_AnsysComp3_PinBeamCable`). Sixteen Python tests failed to import
+`pyOpenFAST`. Two others lacked `pytest` or `openfastDrivers`.
+The NWTC and version unit tests failed opening `/dev/null` on Windows.
+The overlay matched all 209 pin outcomes by name, with 185 passes,
+24 shared failures and zero newly failing or missing cases. Both
+builds used Release R8 with OPENMP off, one OpenBLAS thread, GNU
+16.2.0 and the same isolated copy of OpenFAST 12fa3fc with r-test
+dfb039d. The overlay used Kokkos 5.3.0 Serial. The copied tree's
+build banner inherits the enclosing repository's Git description.
+
+For the four shared reference failures, the jacket binary matched
+after excluding the description. The MHK linearization matched from
+`Simulation information` onward, with identical five reported state
+differences against the stored reference. Both SubDyn output pairs
+differed only on the generation timestamp line. The first-pass reports
+are retained under `build-bemt-full-resume` in `test-pin.log`,
+`pin-rest.xml` and `overlay.xml`. The combined `pin.xml` reconstructs
+the first 84 cases from the console log. Targeted Python retries are
+reported separately.
+
+Of the 16 missing-`pyOpenFAST` cases, 14 passed on both sides on
+targeted retry. The isolated interpreter used the pinned Python
+bindings, VTK 9.7.2, npTDMS 1.14.0 and the GNU runtime DLLs. Eight
+OpenFAST, three AeroDyn and one MoorDyn case passed directly. HydroDyn
+needed UTF-8 input decoding and the wave tank needed its own build's
+LabVIEW and MoorDyn DLLs staged together. For these last two, the
+drivers and the upstream comparison-only runs both exited zero.
+
+Counting those retries gives 199 passes and 10 unresolved cases per
+build, with no new overlay failures. The InflowWind and SeaState
+comparators rejected ragged arrays on both sides. Their generated
+`Points.Velocity.dat` and `py_seastate.out` files matched line for
+line after the timestamp header. `openfast_driver_stderr` still failed
+12 assertions on the pin after fixing imports. The other seven unresolved cases
+are the four stored-reference differences, the two Windows unit tests,
+and the missing pytest dependency for `openfast_io_library`.
+
+### CPU closeout
+
+The [BEMT card](../tests/bemt/unit.md#cpu-closeout-on-2026-12-11)
+records the stock timing sweep, the balanced MultipleHAWT retry,
+mutation sensitivity and remaining branch gaps. The
+[DBEMT card](../tests/dbemt/unit.md#cpu-closeout-on-2026-12-11)
+records state lifetime and diagnostic checks. CPU differential
+regression has no new failures. The follow-up
+[BEMT](../tests/bemt/unit.md#cpu-boundary-checks-and-replay) and
+[DBEMT](../tests/dbemt/unit.md#cpu-boundary-checks-and-replay)
+checks include captured R8 calls and scalar timings. All sampled
+outputs matched. The polar induction timing missed parity in both
+windows. Whole-file branch coverage remains incomplete. The repository has no
+tools/gate.sh in this checkout. Evidence comes from CTest, gcov and
+the unit scripts. No production paths or placement decisions changed.
+
+The [formal CPU non-performance matrix](../tests/bemt/cpu-acceptance.md)
+closes the migrated branch and sentinel checks. The CPU host path
+passes the scoped API and regression gates. Device placement remains
+ineligible. The matrix records the separate performance exclusion,
+CUDA gap and incomplete effort data.

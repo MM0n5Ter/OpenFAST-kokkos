@@ -1,5 +1,23 @@
 # BEMT lift and drag projection
 
+## CPU non-performance verdict, 2026-12-11
+
+**PASS for the integrated host path at bb8dd05.** The
+[formal matrix and evidence](cpu-acceptance.md) are part of this card and
+supersede earlier pending CPU entries. Scope is Serial R4/R8 and
+OpenMP R8. No production code changed during closeout.
+
+| IDs | Decision |
+| --- | --- |
+| A1, A2, A3, A4, A5, A6 | PASS for CPU. See archive, scope, DLL, I/O, OFF and multi-instance evidence. |
+| A7, A8 | A7 N/A for host state. A8 PASS for CPU only. H100 unverified. |
+| R1, R2, R3, R4 | PASS for CPU, with R2 limited to the migrated guards. The new solver check compares full Brent traces. l0_bemt_guards checks both ends of the velocity output. |
+| R5, R6, R7, R8 | R5 PASS for R8 captures, R6 and R7 PASS. R8 N/A to this scalar port. |
+| L1, L2, L3, L4 | L2 PASS. L1, L3 and L4 FAIL for device placement. Keep the host implementation. |
+| F1, F2, F3, F4, F5 | F4 PASS. Others N/A without fusion. |
+| P1–P6 | Excluded from this decision. |
+| E1–E7 | See shared effort table. No human technical intervention in this follow-up. Cost and active-time reporting remain incomplete. |
+
 - Boundary: `BEMTUncoupled.f90:250` at pin `12fa3fc`. Keep the public signature, drag flags and tangential sign convention. Fortran evaluates sine and cosine in the original precision. Host C++ projects lift and drag without FMA.
 - Callers: BEMT output (`BEMT.f90:1405`) and induction residual (`BEMTUncoupled.f90:415`). This is a small host operation on the existing dependency path. Root solving and other BEMT paths still use upstream Fortran.
 - L0: serial R4 and R8 pass against a renamed Fortran reference. The fixed matrix has 144 cases across all four drag-flag combinations, signed zero, positive and negative angles, and zero and nonzero coefficients. Both outputs must match bitwise.
@@ -544,3 +562,184 @@ are skipped.
 
 Add `--stock-suite` to require all 14 named output files for the ten
 stock decks, including when both directories lack the same output.
+
+## CPU follow-up at `bb8dd05`
+
+The three previously pending four-thread Release R8 AeroDyn cases
+passed the upstream comparators on both the pin and overlay. A direct
+comparison confirmed all four fresh binary outputs after excluding the
+descriptions. Fresh serial Release R8 `MHK_RM1_Fixed` OpenFAST outputs
+also matched. The [placement record](../../notes/bemt-dbemt-placement.md#openmp-follow-up-2026-12-11)
+documents the clean-output rerun for `ad_MultipleHAWT`.
+
+P2 passed for the independent four-thread Release R8 OpenMP
+`ad_5MW_GSPotent` mode-2 sweep on 2026-12-11. The full-suite build
+and CTest were idle. The sweep reused the 10 s decks described above,
+one OpenBLAS thread and five alternating pairs per size, with pair 0
+discarded. Ratios are overlay wall time divided by pin wall time.
+
+| Nodes per blade | Median paired ratio | Range |
+| ---: | ---: | ---: |
+| 19 | 0.9946 | 0.9072–1.0201 |
+| 37 | 0.9723 | 0.8885–0.9972 |
+| 73 | 0.9765 | 0.9513–1.0196 |
+| 145 | 0.9946 | 0.9745–1.0356 |
+
+All four final binary outputs matched after excluding descriptions.
+The local raw data are in `build-bemt-quiet-timing-20261211-155659/timing.csv`.
+Stock-case P4 measurements follow below.
+
+R6 serial R8 differential check at `bb8dd05` against `12fa3fc`:
+both AeroDyn unit checks passed and all 209 CTest outcomes agreed by
+name (185 passed, 24 failed on each build). Targeted Python retries
+recovered the same 14 cases on each side. See the
+[Phase 3 record](../../notes/bemt-dbemt-placement.md#phase-3-full-suite-follow-up)
+for the ten unresolved cases per build and shared-output comparisons.
+
+## CPU closeout on 2026-12-11
+
+These results supersede the earlier pending CPU entries. The production
+overlay is still bb8dd05. Release L0 passed against 12fa3fc in GNU
+16.2 Serial R4, Serial R8 and OpenMP R8 (four threads). Each build ran
+four BEMT/Brent tests. The default seed is 1 and CTest also runs 7.
+Each seed adds 200 paired 2D/3D induction inputs and 200 bracketed
+Brent steps. The induction oracle is renamed pin code. Brent uses a
+local Fortran transcription. Both checks require exact bits and flags.
+
+| Audit item | L0 evidence |
+| --- | --- |
+| Drag, velocity, loss and tangential flags | Fixed grids in l0_bemt |
+| Momentum, reverse flow, rotation, Buhl | test_induction grid, random sweep, k near ±1 and five points around abs(g3) = 1e-6 (pin BEMTUncoupled.f90:570–615) |
+| Empirical coefficients and roots | Fixed yaw, load, loss and momentum loops |
+| Brent interpolation, fallback, minimum step | l0_brent counters and check_trajectories |
+
+R7 passed for dumped induction and random Brent outputs. Run
+`python tests/bemt/check_replay.py <l0_bemt> <l0_brent> <l0_dbemt>`
+on each build. Each seed produced identical nonempty MD5 dumps in four
+fresh processes (1, 1, 4, 4 OpenMP threads). R8 hashes agreed between
+builds. These scalar routines have no internal parallel reduction.
+
+For R2 use a separate Debug R8 tree with --coverage in Fortran, C++
+and executable linker flags. Run CTest and gcov -b -c on the renamed
+oracle gcno. Whole-file BEMTUnCoupled_ref reached 56.94% of 418 lines,
+56.00% of 200 branches executed and 51.00% taken at least once.
+This first measurement includes unported routines. Singular paths at
+pin lines 581 and 612 were hit. See the follow-up below for the later
+residual and empirical root cases.
+
+Run `python tests/bemt/check_mutations.py <serial-r8-pin-build> <fresh-build-dir>`
+with the same BLAS prefix and Ninja on PATH. The disposable build
+detected 24 selected BEMT/Brent mutations and eight DBEMT mutations
+(build-cpu-l0/mut2.log). The first sweep missed the Buhl guard until
+the boundary cases were added. Inverting the Prandtl clamp alone
+survived because negative factors saturate at min(1, exp(-factor)).
+The final suite changes the clamp constant instead. This does not
+establish sensitivity to floating-point exception flags.
+
+### P4 stock AeroDyn driver timing
+
+Release R8, four OpenMP threads, one BLAS thread, original decks,
+no concurrent builds or regressions. stock_timing.py takes the staged
+pin reg_tests/modules/aerodyn directory, pin and overlay driver paths,
+and a fresh destination. It alternates process order, discards pair
+zero and checks packed output payloads after each pair. The table shows
+median overlay/pin wall time for five measured pairs, including startup.
+
+| Deck | Ratio |
+| --- | ---: |
+| ad_5MW_GSPotent | 1.0583 |
+| ad_AWT_GSShadow | 1.0782 |
+| ad_BAR_CombinedCases | 1.0050 |
+| ad_BAR_RNAMotion | 0.9215 |
+| ad_BAR_SineMotion | 1.0950 |
+| ad_BAR_SineMotion_UA4_DBEMT3 | 0.9398 |
+| ad_MHK_RM1_Fixed | 0.9880 |
+| ad_MHK_RM1_Floating | 1.0156 |
+| ad_MultipleHAWT | 1.2366 |
+| ad_timeseries_shutdown | 1.0347 |
+
+Nine decks met 1.10 on the first run. The sole miss passed at 0.9940
+with `--case ad_MultipleHAWT --pairs 30`, balanced launch order and
+fresh outputs each invocation. Keep both observations because short
+runs were noisy. Local CSVs are build-bemt-p4-2/timing.csv and
+build-bemt-p4-2-repeat/timing.csv. P4 here covers the ten driver
+decks only.
+
+## CPU boundary checks and replay
+
+R2 follow-up on 12fa3fc. The new BEMT cases exercise rounded unit
+induction, near-perpendicular flow and yaw, the zero denominator at
+F=1 and k=c2/4, and low and extreme quartic loads. Extreme loads
+are numerical stress inputs outside ordinary operating conditions.
+Fresh Debug R8 gcov in build-cpu-l0/bemt-final-cov hit the previously
+missing BEMTUncoupled.f90:649, 772, 828, 830, 905, 919, 934, 936 and
+947 paths. Whole-file line coverage reached 59.09% of 418 lines.
+Of 200 branch directions, 56% executed and 55.5% were taken. The only
+untaken direction at an executed branch was the unchanged getNewPhi
+zero-vector guard at pin line 1274. Uncalled routines remain outside
+this result. gcov line numbers after the L0 public declarations are
+offset from the pin by two lines.
+
+R3. scripts/literal-kinds.py on both pin sources found eight occurrences.
+BEMTUncoupled.f90:111 (0.001 twice), 855 (0.35) and 1060 (0.7635)
+remain default-kind Fortran. Added cosine inputs at 49, 50 and 51
+double epsilons for the equality check. The Buhl test straddles
+1e-6 in ReKi. Serial R4/R8 and OpenMP R8 passed both seeds and the
+nonempty replay hashes remained deterministic.
+
+### L0b and P1 reproduction
+
+Use the Windows GNU R8 OpenMP pin build and the corresponding Release
+L0 trees named bemt-omp and dbemt-omp under build-cpu-l0. Configure
+both with -fopenmp for Fortran and C++, and the pin build as
+OPENFAST_PIN_BUILD. Put GNU and OpenBLAS on PATH. Set OMP_NUM_THREADS
+and OPENBLAS_NUM_THREADS to 1. These routines are scalar.
+
+```sh
+python tests/bemt/capture_cpu.py ../openfast-pin-omp build-cpu-l0 build-bemt-full-resume/pin/reg_tests/modules/aerodyn build-capture-stock ad_BAR_SineMotion ad_BAR_SineMotion_UA4_DBEMT3 ad_5MW_GSPotent
+python tests/bemt/capture_cpu.py ../openfast-pin-omp build-cpu-l0 build-bemt-quiet-timing-20261211-155659/pin/modules/aerodyn build-capture-scaled nodes-145 --min-step 6
+python tests/bemt/capture_cpu.py ../openfast-pin-omp build-cpu-l0 build-bemt-quiet-timing-20261211-155659/pin/modules/aerodyn build-capture-polar nodes-145 --polar
+build-capture-stock/replay/replay.exe --helpers
+```
+
+Use a fresh destination each time. Add --min-step 6 to the stock
+command for later DBEMT steps. The probe compiles temporary copies of
+the two pin modules and links the existing driver object. OFK_CAPTURE_MAX
+defaults to 20 per routine. Each stream contains two named R8 vectors
+with name length, name, kind, rank, extent and data. Integer fields and
+flags use exact R8 representations. The driver runs with one thread.
+Both the renamed pin and candidate matched captured induction outputs
+and validity bits. BAR and GSPotent use inductionFactors0 (pin line
+513). Only the copied 145-node deck with BEM_Mod changed to 2 exercised
+inductionFactors2 (714). No OLAF wake calls are claimed.
+
+P1 diagnostic target is parity at the Fortran call boundary. Median
+ns/call and median paired overlay/pin ratios use eight alternating
+pairs after warmup. Each induction pass uses 3 million calls cycling
+20 records. File I/O and allocation are excluded. The helper sweep
+uses 256 synthetic inputs checked bitwise first, then 2.56 million
+calls per pass (256 thousand for quartic). These include dispatch
+and Fortran shim work. They do not isolate individual C++ instructions.
+
+| Boundary | Pin ns | Overlay ns | Paired ratio |
+| --- | ---: | ---: | ---: |
+| 2D BAR SineMotion | 40.30 | 32.93 | 0.8632 |
+| 2D BAR UA4 | 35.63 | 27.99 | 0.8242 |
+| 2D GSPotent | 29.90 | 24.69 | 0.9143 |
+| 2D 145 nodes | 35.66 | 42.45 | 1.0097 |
+| 3D 145 nodes | 47.08 | 59.35 | 1.2127 |
+| Lift/drag projection | 5.55 | 6.37 | 1.1086 |
+| Relative velocity | 7.27 | 8.46 | 1.1478 |
+| Hub/tip loss | 53.53 | 50.90 | 0.9481 |
+| Tangential induction | 18.07 | 17.31 | 0.9703 |
+| Empirical coefficients | 25.98 | 27.15 | 1.0356 |
+| Quadratic thrust | 23.59 | 22.51 | 0.9560 |
+| Quartic thrust | 158.55 | 150.22 | 0.9771 |
+
+3D also exceeded parity in the initial 200k-call run (1.2334).
+The longer run ranged from 0.9810 to 1.5804. Treat this as a profiling
+priority. P2 used a different, 2D deck. No standalone pin Brent API
+exists for a like-for-like timing. Local logs are under build-cpu-cap2,
+build-cap-polar and build-cap-scale (long.log, replay/helpers.log and
+bem0_timing.log). Rerunning the two BAR decks for later DBEMT samples
+also repeated the initial 2D timings at 0.8656 and 0.8223.
