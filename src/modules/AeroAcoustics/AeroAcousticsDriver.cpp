@@ -76,13 +76,17 @@ void Dvr_InitializeOutputs(const DriverData& d,const FortranArray<FixedString<20
  int width=std::min(20,std::max(10,d.width));for(const auto& h:headers.values)width=std::max(width,int(h.str().size()));for(const auto& u:units.values)width=std::max(width,int(u.str().size()));
  for(const auto* fields:{&headers,&units}){out<<std::string(fields->values[0].bytes.data(),15);for(size_t i=1;i<fields->size();++i){std::string text(fields->values[i].bytes.data(),20);text.resize(width,' ');out<<'\t'<<text;}out<<'\n';}
 }
-std::vector<double> values(const NativeState& state) {
- std::vector<double> all;for(const auto* field:{&state.y.writeoutput,&state.y.writeoutputforpe,&state.y.writeoutputsep,&state.y.writeoutputnodes})all.insert(all.end(),field->values.begin(),field->values.end());return all;
-}
-void Dvr_WriteOutputs(const DriverData& d,double time,int step,const NativeState& state,std::ofstream& text,FortranArray<double,2>& storage,DriverTextFormatter& formatter) {
+void Dvr_WriteOutputs(const DriverData& d, double time, int step, const NativeState& state,
+                      std::ofstream& text, FortranArray<double,2>& storage,
+                      DriverTextFormatter& formatter, std::vector<double>& row) {
  if (!d.binary && !d.text) return;
- auto row=values(state);if(d.binary)std::copy(row.begin(),row.end(),&storage(1,step));
- if(d.text)formatter.write(text,time,row);
+ row.clear();
+ for (const auto* field : {&state.y.writeoutput, &state.y.writeoutputforpe,
+                           &state.y.writeoutputsep, &state.y.writeoutputnodes}) {
+  row.insert(row.end(), field->values.begin(), field->values.end());
+ }
+ if (d.binary) std::copy(row.begin(), row.end(), &storage(1,step));
+ if (d.text) formatter.write(text,time,row);
 }
 void Dvr_EndOutput(const DriverData& d,int written,const FortranArray<FixedString<20>,1>& h,const FortranArray<FixedString<20>,1>& u,std::ofstream& text,const FortranArray<double,2>& storage) {
  if(text.is_open())text.close();if(d.binary&&written>0){char message[4096];require(aa_host_binary((d.root+".outb").c_str(),int(storage.shape[0]),written,d.dt,reinterpret_cast<const char*>(h.data()),reinterpret_cast<const char*>(u.data()),storage.data(),message,sizeof(message))<4,message);}
@@ -111,7 +115,9 @@ int driver_main(int argc,char** argv) {
  if(resume.empty())Dvr_InitializeOutputs(data,headers,units,output);else if(data.text){output.open(data.root+".out",std::ios::app);require(bool(output),"Cannot append driver output");}
  int written=state.step;
  DriverTextFormatter formatter(data.text?data.format:"");
- for(int step=state.step+1;step<=steps&&step<=stop_after;++step){double time=step*data.dt;SetInputsForAA(state,data);AA_CalcOutput(state,time);Dvr_WriteOutputs(data,time,step,state,output,saved.storage,formatter);AA_UpdateStates(state,time,step);written=step;}
+ std::vector<double> row;
+ if (data.binary || data.text) row.reserve(headers.size()-1);
+ for(int step=state.step+1;step<=steps&&step<=stop_after;++step){double time=step*data.dt;SetInputsForAA(state,data);AA_CalcOutput(state,time);Dvr_WriteOutputs(data,time,step,state,output,saved.storage,formatter,row);AA_UpdateStates(state,time,step);written=step;}
  if(!checkpoint.empty()){saved.state=state;save_checkpoint(checkpoint,saved);}
  Dvr_EndOutput(data,written,headers,units,output,saved.storage);AA_End(state);std::cout<<"AeroAcoustics C++ driver completed "<<written<<" steps\n";return 0;
 }

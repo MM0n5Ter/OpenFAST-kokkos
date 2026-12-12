@@ -65,11 +65,20 @@ Value concatenate(const std::vector<Value>& values) {
  }
  out.shape={std::int64_t(out.size())};return out;
 }
+static std::size_t trimmed_length(const std::string& value) {
+ const auto last=value.find_last_not_of(' ');
+ return last==std::string::npos ? 0 : last+1;
+}
+
 Value intrinsic(const std::string& name,const std::vector<Value>& a) {
  ProfileScope profile(3);
  if(a.empty())throw std::runtime_error("Intrinsic without arguments: "+name);
- if(name=="trim") {auto out=a[0];for(auto& s:out.strings){auto end=s.find_last_not_of(' ');s.resize(end==std::string::npos?0:end+1);}return out;}
- if(name=="len_trim"){auto x=intrinsic("trim",a);return v(std::int64_t(x.strings.at(0).size()));}
+ if(name=="trim") {
+  auto out=a[0];
+  for(auto& s:out.strings) s.resize(trimmed_length(s));
+  return out;
+ }
+ if(name=="len_trim") return v(std::int64_t(trimmed_length(a[0].strings.at(0))));
  if(name=="index") {const auto& s=a[0].strings.at(0);const auto& needle=a[1].strings.at(0);auto p=a.size()>2&&bool(a[2])?s.rfind(needle):s.find(needle);return v(std::int64_t(p==std::string::npos?0:p+1));}
  if(name=="sum"||name=="minval"||name=="maxval"||name=="all"||name=="any") {
   if(a.size()!=1)throw std::runtime_error("Reduction with unsupported dimension/mask");
