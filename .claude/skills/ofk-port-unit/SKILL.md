@@ -125,6 +125,8 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - gfortran `-cpp` is traditional: no `##` pasting in Fortran macros; `#define` one name per entry point. `MHK_None` already comes from NWTC_Library; an extracted oracle that calls `LAPACK_gemm` needs `use NWTC_LAPACK`.
   - To test a shim that batches calls into another module, give the stand-in that module's non-pointwise corners (IfW `Point_FieldType` indexes by `IStart`) and warnings: otherwise the shim's guards are mutations L0 cannot see.
   - Mutation runs: copy `src/` + the test dir once, configure once, then mutate/restore one file per mutation (incremental rebuild, ~30 s each). A copy outside the repo needs `-DOPENFAST_PIN_BUILD` explicitly.
+  - Copy the sources with `shutil.copy`, not `copytree`'s default `copy2`: `copy2` keeps the repo's old mtimes, so a mutant object left in the reused build tree by the previous run is "newer" and survives into the next run's unmutated baseline (shim phase: the baseline failed on a stale fast-mode object).
+  - A sign-of-zero mutation that random cases catch only sometimes: enumerate small exact inputs (DCMs with ±0 off-diagonals and ±1 diagonals; all arithmetic exact) in a scratch Python emulation of both orders, and make the pattern that differs a fixed L0 case (a half turn about z for the hub caught `matmul` from the first product in every run).
 
 - **Unit 5/S3 lessons (tests/gs-influence/):**
   - A REAL exponent (`x ** (0.5_ReKi*GSBlendExp)` = `x**3.0`) stays a libm `pow` call in gfortran (gcc expands `pow(x,c)` only for c in {-1, 0, 0.5, 1, 2} without -ffast-math): call `pow`, not `x*x*x`. Check with `nm -u` on the oracle object.
@@ -134,6 +136,11 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - A channel can be computed and still be written as invalid: AeroDyn marks `BNClrnc` invalid unless tower influence is on (`AeroDyn_IO.f90:2350`). Check the channel's range in a test output (it read 0.0 everywhere) before relying on it, and turn on what the pin needs to emit it.
   - After a fatal error, `aerodyn_driver` fills the remaining `.outb` rows with the last computed row: the abort step is the first row from which every row repeats (`strike_gs.sh`), not the file size.
   - When the serial path bypasses the handle, make the L0 handle test assert that serial variants create **no** handle (`ofk_*_stats` returns 1): that turns the bypass into a checked property.
+
+- **Unit 5/S6 lessons (tests/mhk-loads/):**
+  - gfortran does not inline `matmul(transpose(A), x)`: it calls libgfortran's `_gfortran_matmul_r8`, built with `-ffast-math` and dispatched by CPU, which **fuses** `s += a*b` on FMA CPUs (vector×matrix library calls did not fuse here). Count the calls per routine with `objdump -dr <oracle.o> | grep matmul_r8`, reproduce with an explicit `Kokkos::fma` chain from +0, and let the shim probe the process's libgfortran (one 3×3 product per call) instead of assuming the CPU.
+  - NaN sign/payload is not reproducible from source (x86 returns the first operand's NaN; commutative operand order is each compiler's choice): compare "both NaN" as equal, count those values separately, and say so in the card.
+  - To test the shim's "error left by a ModMesh call" paths at L0, make `Transfer_Point_to_Line2` fail by setting the source mesh's `ElemTable(ELEMENT_POINT)%nelem = 0` after `MeshMapCreate` (restore it before `MeshDestroy`).
 
 ## Never
 - Edit `deps/openfast`.

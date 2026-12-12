@@ -134,3 +134,14 @@ target_sources(ofk_kernels PRIVATE
   ${_ofk_dir}/src/gs-influence/gs_influence_fast.cpp)
 set_source_files_properties(${_ofk_dir}/src/gs-influence/gs_influence_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
 set_source_files_properties(${_ofk_dir}/src/gs-influence/gs_influence_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
+
+# Unit mhk-loads (aerodyn-step S6; host space, serial; device path behind OFK_MHK_NMIN; tests/mhk-loads/unit.md):
+# both modes class B on host, so NO contraction in either TU, independent of OFK_FAST_FMA (decision #16):
+#   mhk_loads_strict.cpp  baseline ISA, -ffp-contract=off, --fmad=false
+#   mhk_loads_fast.cpp    OFK_FAST_HOST_FLAGS, -ffp-contract=off, --fmad=false
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/mhk-loads/mhk_loads.cpp
+  ${_ofk_dir}/src/mhk-loads/mhk_loads_strict.cpp
+  ${_ofk_dir}/src/mhk-loads/mhk_loads_fast.cpp)
+set_source_files_properties(${_ofk_dir}/src/mhk-loads/mhk_loads_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/mhk-loads/mhk_loads_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
