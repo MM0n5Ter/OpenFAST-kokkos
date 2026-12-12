@@ -26,6 +26,11 @@ program l0_brent
    integer :: counts(0:3) = 0
    integer :: minimum_step_counts(2) = 0
 
+   integer, parameter :: samples = 200
+   integer :: dump
+   real(ReKi) :: draws(7)
+
+   call start_sampling(dump)
    b = 0.1_ReKi
    do ia=1,size(values)
       do ic=1,size(values)
@@ -67,7 +72,32 @@ program l0_brent
    if (any(minimum_step_counts==0)) error stop 'Missing Brent minimum step in one bracket direction'
    print *, 'Brent branch counts:',counts
    call check_trajectories()
+   do i=1,samples
+      call random_number(draws)
+      a=draws(1)
+      b=draws(2)
+      c=b+merge(1,-1,mod(i,2)==0)*(draws(3)+3*tol)
+      m=(c-b)/2
+      fa=draws(4)
+      fb=-draws(5)-tol
+      fc=draws(6)+tol
+      if (mod(i,3)==0) then
+         a=c
+         fa=fc
+      end if
+      e=draws(7)
+      d=e/4
+      eref=e
+      dref=d
+      call reference(a,b,c,fa,fb,fc,m,tol,eref,dref,next_ref,kindref)
+      call trial(a,b,c,fa,fb,fc,m,tol,e,d,next_b,kind)
+      if (kind/=kindref .or. any(transfer([e,d,next_b],[0_int8])/=transfer([eref,dref,next_ref],[0_int8]))) &
+         error stop 'Random Brent step differs from Fortran'
+      if (dump /= 0) write(dump) kind,e,d,next_b
+   end do
+   if (dump /= 0) close(dump)
 contains
+   include 'sampling.inc'
    subroutine check_trajectories()
       real(ReKi) :: pin_trace(64), port_trace(64), pin_root, port_root
       integer :: problem, pin_count, port_count

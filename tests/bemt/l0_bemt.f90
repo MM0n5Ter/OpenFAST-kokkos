@@ -1,5 +1,5 @@
 program l0_bemt
-   use NWTC_Library, only: ReKi, R8Ki, IntKi, NWTC_Init
+   use NWTC_Library, only: ReKi, R8Ki, IntKi, NWTC_Init, TwoPi
    use, intrinsic :: iso_fortran_env, only: int8
    use BEMTUnCoupled, only: transform => Transform_ClCd_to_CxCy, relative => GetRelativeVelocity
    use BEMTUnCoupled_ref, only: transform_ref => Transform_ClCd_to_CxCy, relative_ref => GetRelativeVelocity
@@ -32,7 +32,8 @@ program l0_bemt
    integer :: model, cant, hub, tip
 
    real(R8Ki), parameter :: axial_range(*) = [0.0_R8Ki, 0.5_R8Ki, 1.0_R8Ki, 1.2_R8Ki]
-   real(R8Ki), parameter :: cosine_range(*) = [0.0_R8Ki, 0.5_R8Ki, -0.5_R8Ki]
+   real(R8Ki), parameter :: cosine_range(*) = [0.0_R8Ki, 0.5_R8Ki, -0.5_R8Ki, &
+      49*epsilon(1.0_R8Ki), 50*epsilon(1.0_R8Ki), 51*epsilon(1.0_R8Ki)]
    real(R8Ki), parameter :: yaw_range(*) = [0.0_R8Ki, -0.31_R8Ki, 0.7_R8Ki]
    real(ReKi), parameter :: load_range(*) = [-0.5_ReKi, 0.0_ReKi, 0.5_ReKi]
    real(R8Ki) :: ap, kp, ap_ref, kp_ref
@@ -48,10 +49,32 @@ program l0_bemt
    real(ReKi), parameter :: loss_range(*) = [0.0001_ReKi, 0.3_ReKi, 0.8_ReKi, 1.0_ReKi]
    real(R8Ki) :: coefficients(3), coefficients_ref(3)
    integer :: loss_index
-   real(R8Ki), parameter :: high_load(*) = [1.5_R8Ki, 3.0_R8Ki, 8.0_R8Ki]
+   real(R8Ki), parameter :: high_load(*) = [0.05_R8Ki, 0.25_R8Ki, 0.5_R8Ki, 1.5_R8Ki, 3.0_R8Ki, 8.0_R8Ki, &
+                                           1.e2_R8Ki, 1.e4_R8Ki, 1.e20_R8Ki]
    real(R8Ki) :: high_induction(2), high_induction_ref(2)
    integer :: load_index
+   integer, parameter :: samples = 200
+   integer :: dump, trial
+   real(ReKi) :: draws(3)
+   character(32) :: option
+   real(ReKi) :: guarded(4)
 
+   call get_command_argument(1,option)
+   if (option == '--guards') then
+      call NWTC_Init()
+      do angle = 1, size(angles)
+         guarded = [-127.5_ReKi, 31.0_ReKi, 47.0_ReKi, 251.5_ReKi]
+         call relative(0.2_ReKi, -0.1_ReKi, 12.0_ReKi, 20.0_ReKi, angles(angle), &
+                       -0.3_ReKi, norm, guarded(2:3))
+         call relative_ref(0.2_ReKi, -0.1_ReKi, 12.0_ReKi, 20.0_ReKi, angles(angle), &
+                           -0.3_ReKi, norm_ref, reference)
+         if (any(transfer([guarded,norm],[0_int8]) /= &
+                 transfer([-127.5_ReKi,reference,251.5_ReKi,norm_ref],[0_int8]))) &
+            error stop 'Relative velocity guard or value changed'
+      end do
+      stop
+   end if
+   call start_sampling(dump)
    call NWTC_Init()
    do angle = 1, size(angles)
       do cl = 1, size(lift)
@@ -144,24 +167,44 @@ program l0_bemt
             do flags = 0, 3
                rotation = btest(flags, 0)
                momentum = btest(flags, 1)
-               call induction_2d(3, 30.0_ReKi, 3.0_ReKi, residual_angles(angle), induction_load(cl), &
-                    0.2_ReKi, speed(vx), 20.0_ReKi, 0.8_ReKi, rotation, &
-                    result(1), result(2), result(3), valid, result(4), result(5))
-               call induction_2d_ref(3, 30.0_ReKi, 3.0_ReKi, residual_angles(angle), induction_load(cl), &
-                    0.2_ReKi, speed(vx), 20.0_ReKi, 0.8_ReKi, rotation, &
-                    result_ref(1), result_ref(2), result_ref(3), valid_ref, result_ref(4), result_ref(5))
-               call check_induction('2D', result, result_ref, valid, valid_ref)
-               call induction_3d(BEMMod_3D, 3, 30.0_ReKi, 3.0_ReKi, residual_angles(angle), induction_load(cl), &
-                    0.2_ReKi, speed(vx), 20.0_ReKi, 1.0_ReKi, 0.18_ReKi, 0.8_ReKi, 0.25_ReKi, rotation, &
-                    result(1), result(2), result(3), momentum, 0.2_ReKi, valid, result(4), result(5))
-               call induction_3d_ref(BEMMod_3D, 3, 30.0_ReKi, 3.0_ReKi, residual_angles(angle), induction_load(cl), &
-                    0.2_ReKi, speed(vx), 20.0_ReKi, 1.0_ReKi, 0.18_ReKi, 0.8_ReKi, 0.25_ReKi, rotation, &
-                    result_ref(1), result_ref(2), result_ref(3), momentum, 0.2_ReKi, valid_ref, result_ref(4), result_ref(5))
-               call check_induction('3D', result, result_ref, valid, valid_ref)
+               call test_induction(residual_angles(angle), induction_load(cl), speed(vx))
             end do
          end do
       end do
    end do
+
+   ! Invert the pin's k formula around the Buhl abs(g3) < 1e-6 guard.
+   rotation = .true.
+   momentum = .true.
+   do trial = -2, 2
+      call test_induction(0.1_ReKi, real((25.0_ReKi/9-1.6_ReKi+trial*0.75e-6_ReKi) * &
+                          2*sin(0.1_ReKi)**2*(TwoPi*30)/9, ReKi), 12.0_ReKi)
+   end do
+   ! Target k=-1 in the momentum region and k=1 in reverse flow.
+   do trial = -1, 1, 2
+      call test_induction(0.1_ReKi, real(trial*3.2_ReKi*sin(0.1_ReKi)**2*(TwoPi*30)/9, ReKi), &
+                          -trial*12.0_ReKi)
+   end do
+   ! Stress guards reached when the rounded induction is exactly one.
+   momentum = .false.
+   rotation = .false.
+   call test_induction(0.1_ReKi, 1.e35_ReKi, 12.0_ReKi)
+   call test_induction(0.1_ReKi, -1.e20_ReKi, 12.0_ReKi)
+   rotation = .true.
+   call test_induction(angles(5), 0.1_ReKi, 12.0_ReKi)
+   call test_induction(0.1_ReKi, 0.1_ReKi, 12.0_ReKi, angles(5))
+   do trial = 1, samples
+      call random_number(draws)
+      flags = mod(trial,4)
+      rotation = btest(flags,0)
+      momentum = btest(flags,1)
+      angle = trial
+      cl = trial
+      vx = trial
+      call test_induction(merge(1,-1,btest(trial,2))*(0.05_ReKi+1.35_ReKi*draws(1)), &
+                          8*draws(2)-4, merge(1,-1,btest(trial,3))*(1+20*draws(3)))
+   end do
+   if (dump /= 0) close(dump)
 
    do yaw_index = 1, size(empirical_yaw)
       do loss_index = 1, size(loss_range)
@@ -181,11 +224,21 @@ program l0_bemt
       end do
    end do
 
-   do yaw_index = 1, 3
+   ! At F=1 and k=c2/4 the quadratic denominator vanishes exactly.
+   call empirical_ref(0.0_R8Ki, 1.0_ReKi, coefficients_ref(1), coefficients_ref(2), coefficients_ref(3), .false.)
+   call thrust(0.0_R8Ki, 0.2_ReKi, coefficients_ref(3)/4, 1.0_ReKi, &
+               high_induction(1), high_induction(2), .false., .false.)
+   call thrust_ref(0.0_R8Ki, 0.2_ReKi, coefficients_ref(3)/4, 1.0_ReKi, &
+                   high_induction_ref(1), high_induction_ref(2), .false., .false.)
+   if (any(transfer(high_induction,[0_int8]) /= transfer(high_induction_ref,[0_int8]))) &
+      error stop 'Singular thrust mismatch'
+
+   do yaw_index = 1, size(empirical_yaw)
       do load_index = 1, size(high_load)
          do angle = 1, size(residual_angles)
             do flags = 0, 1
                momentum = btest(flags, 0)
+               if (.not. momentum .and. (yaw_index > 3 .or. high_load(load_index) > 8)) cycle
                call thrust(empirical_yaw(yaw_index), residual_angles(angle), high_load(load_index), 0.8_ReKi, &
                            high_induction(1), high_induction(2), momentum, momentum)
                call thrust_ref(empirical_yaw(yaw_index), residual_angles(angle), high_load(load_index), 0.8_ReKi, &
@@ -200,6 +253,31 @@ program l0_bemt
    end do
 
 contains
+   include 'sampling.inc'
+
+   subroutine test_induction(phi, load, velocity, yaw)
+      real(ReKi), intent(in) :: phi, load, velocity
+      real(ReKi), optional, intent(in) :: yaw
+      real(ReKi) :: chi
+      chi = 0.25_ReKi
+      if (present(yaw)) chi = yaw
+      call induction_2d(3, 30.0_ReKi, 3.0_ReKi, phi, load, &
+           0.2_ReKi, velocity, 20.0_ReKi, 0.8_ReKi, rotation, &
+           result(1), result(2), result(3), valid, result(4), result(5))
+      call induction_2d_ref(3, 30.0_ReKi, 3.0_ReKi, phi, load, &
+           0.2_ReKi, velocity, 20.0_ReKi, 0.8_ReKi, rotation, &
+           result_ref(1), result_ref(2), result_ref(3), valid_ref, result_ref(4), result_ref(5))
+      call check_induction('2D', result, result_ref, valid, valid_ref)
+      if (dump /= 0) write(dump) result, valid
+      call induction_3d(BEMMod_3D, 3, 30.0_ReKi, 3.0_ReKi, phi, load, &
+           0.2_ReKi, velocity, 20.0_ReKi, 1.0_ReKi, 0.18_ReKi, 0.8_ReKi, chi, rotation, &
+           result(1), result(2), result(3), momentum, 0.2_ReKi, valid, result(4), result(5))
+      call induction_3d_ref(BEMMod_3D, 3, 30.0_ReKi, 3.0_ReKi, phi, load, &
+           0.2_ReKi, velocity, 20.0_ReKi, 1.0_ReKi, 0.18_ReKi, 0.8_ReKi, chi, rotation, &
+           result_ref(1), result_ref(2), result_ref(3), momentum, 0.2_ReKi, valid_ref, result_ref(4), result_ref(5))
+      call check_induction('3D', result, result_ref, valid, valid_ref)
+      if (dump /= 0) write(dump) result, valid
+   end subroutine
 
    subroutine check_induction(model_name, values, expected, valid, expected_valid)
       character(*), intent(in) :: model_name

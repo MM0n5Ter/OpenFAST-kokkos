@@ -47,6 +47,9 @@ target_link_libraries(l0_dbemt PRIVATE
   "${OPENFAST_PIN_BUILD}/modules/version/libversioninfolib.a"
   LAPACK::LAPACK BLAS::BLAS)
 add_test(NAME l0_dbemt_port_vs_reference COMMAND l0_dbemt)
+target_include_directories(l0_dbemt PRIVATE "${OFK_ROOT}/tests/bemt")
+add_test(NAME l0_dbemt_seed7 COMMAND l0_dbemt 7)
+add_test(NAME l0_dbemt_guards COMMAND l0_dbemt --guards)
 
 option(OFK_TEST_DBEMT_BATCH "Build the experimental Kokkos DBEMT batch test" OFF)
 if(OFK_TEST_DBEMT_BATCH)
