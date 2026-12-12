@@ -388,6 +388,19 @@ contains
       end do
       u%HubMotion%Orientation(:,:,1) = u%BladeRootMotion(1)%Orientation(:,:,1)
       call run_case('l0_bi_negzero_identity', .true.)
+      ! mutation #2 (intrinsic matmul started from the first product): hub = half turn about z with -0 off-diagonals,
+      ! roots = identity (+0). NSPT's onp = matmul(EulerConstruct(theta), hub) then holds a column whose three products
+      ! are all -0 (first-product start -0, the pin's +0 start +0), and orientationAnnulus(3,1) = matmul(e, onp)(3,1)
+      ! shows the sign for every blade-node DCM pattern (found by exhaustive search over +-0/+-1 DCMs, scratch script)
+      u%HubMotion%Orientation(:,:,1) = reshape([-1d0,-0d0,-0d0, -0d0,-1d0,-0d0, -0d0,-0d0,1d0], [3,3])
+      do k = 1, 2
+         u%BladeRootMotion(k)%Orientation(:,:,1) = reshape([1d0,0d0,0d0, 0d0,1d0,0d0, 0d0,0d0,1d0], [3,3])
+         u%BladeMotion(k)%Orientation(:,:,1) = reshape([1d0,0d0,0d0, 0d0,1d0,0d0, 0d0,0d0,1d0], [3,3])
+         u%BladeMotion(k)%Orientation(:,:,2) = reshape([1d0,-0d0,-0d0, -0d0,1d0,-0d0, -0d0,-0d0,1d0], [3,3])
+         u%BladeMotion(k)%Orientation(:,:,3) = reshape([-1d0,0d0,-0d0, 0d0,-1d0,-0d0, 0d0,-0d0,1d0], [3,3])
+         u%BladeMotion(k)%Orientation(:,:,4) = reshape([1d0,-0d0,0d0, -0d0,-1d0,0d0, -0d0,0d0,-1d0], [3,3])
+      end do
+      call run_case('l0_bi_mut2_halfturn_hub', .true.)
       ! EqualRealNos at its boundary (audit B4): EulerExtract's cy = |M(1,1)| = t (root DCMs, hub = identity, so the
       ! LAPACK_gemm product is the root DCM itself) and the sector frame's |rHA_perp| = t, t = Tol*{0.5, 1, 1.5, 2}
       call build(4, 4, 0, 4)
@@ -446,6 +459,8 @@ contains
       cname = 'l0_bi_handles'; ncase = ncase + 1
       call build(3, 15, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .true.)
       ma = m0; mb = m0; ra = m0; rb = m0
+      ! the scratch is per thread (no handle per instance, S2/S3 rule): reset it, so that the count starts here
+      call ofk_bi_free(ma)
       do it = 1, 6
          p%NumBlNds = merge(15, 9, mod(it, 2) == 1)   ! instance b sees fewer nodes (a smaller buffer request)
          call SetSectAvgInflow_ofk(1.0_DbKi*it, p, pAD, u, ri, ma, es, em)
@@ -458,12 +473,12 @@ contains
       end do
       p%NumBlNds = 15
       n2 = ofk_bi_stats(ma, 4_c_int*merge(2, 1, ReKi == 8))
-      write(*,'(a,i0,a,i0)') 'l0_bi_handles: buffer allocations of instance a after call 1: ', n1, ', after call 6: ', n2
+      write(*,'(a,i0,a,i0)') 'l0_bi_handles: scratch allocations (both instances, this thread) after call 1: ', n1, ', after call 6: ', n2
       if (n1 /= 1 .or. n2 /= 1) then
          nfail = nfail + 1; write(*,*) 'FAIL l0_bi_handles: P6 (allocations after the first call)'
       end if
       call ofk_bi_free(ma); call ofk_bi_free(mb)
-      if (ofk_bi_stats(ma, 8_c_int) /= -1) then
+      if (ofk_bi_stats(ma, 4_c_int*merge(2, 1, ReKi == 8)) /= 0) then
          nfail = nfail + 1; write(*,*) 'FAIL l0_bi_handles: free'
       end if
    end subroutine

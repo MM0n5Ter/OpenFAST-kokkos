@@ -136,11 +136,27 @@ subroutine TwistToeCant_FromLocalPolar_ofk(secMesh, R_li, twist, toe, cant)
    call TwistToeCant_FromLocalPolar_ref(secMesh, R_li, twist, toe, cant)
 end subroutine
 
-! ---- SetSectAvgInflow (pin :3404-3542), batched (F-A5): all sector points of all nodes in one wind call and
-! all nodes in one TwrInflArray call. Taken only when the wind call is pointwise for this field and every
-! input is valid; any error in the batched calls re-runs the pin's per-node body, which then reproduces the
-! pin's partial outputs and messages exactly (the batched path writes m%SectAvgInflow only on success).
+! ---- SetSectAvgInflow (pin :3404-3542): the batched body SectAvgInflow_batched, else the pin's per-node body
 subroutine SetSectAvgInflow_ofk(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
+   real(DbKi),                   intent(in   )  :: t
+   type(RotParameterType),       intent(in   )  :: p
+   type(AD_ParameterType),       intent(in   )  :: p_AD
+   type(RotInputType),           intent(in   )  :: u
+   type(RotInflowType),          intent(in   )  :: RotInflow
+   type(RotMiscVarType),         intent(inout)  :: m
+   integer(IntKi),               intent(  out)  :: errStat
+   character(*),                 intent(  out)  :: errMsg
+   if (.not. SectAvgInflow_batched(t, p, p_AD, u, RotInflow, m, errStat, errMsg)) &
+      call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
+end subroutine
+
+! OFK-BI-BATCHED-BEGIN (this function is inserted verbatim in the AeroDyn.f90 overlay)
+!> OpenFAST-kokkos unit 5 S4 (bemt-inputs, tests/bemt-inputs/unit.md): SetSectAvgInflow batched (F-A5): all sector
+!! points of all nodes in one wind call, all nodes in one TwrInflArray call. Taken only when the wind call is
+!! pointwise for this field and every input is valid. Returns .false. without writing m%SectAvgInflow when it
+!! does not apply or when any batched call reports a status other than ErrID_None: the caller then runs the pin's
+!! per-node body from scratch, which reproduces the pin's partial outputs and messages exactly.
+logical function SectAvgInflow_batched(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
    real(DbKi),                   intent(in   )  :: t
    type(RotParameterType),       intent(in   )  :: p
    type(AD_ParameterType),       intent(in   )  :: p_AD
@@ -157,18 +173,19 @@ subroutine SetSectAvgInflow_ofk(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
    integer(intKi)          :: errStat2
    character(ErrMsgLen)    :: errMsg2
    logical                 :: ok
-   nNd = p%NumBlNds; nPer = p_AD%SA_nPerSec
-   nN = p%NumBlades * nNd; nPts = nN * nPer
-   ok = ofk_bi_enabled() /= 0 .and. associated(p_AD%FlowField) .and. p_AD%SA_Weighting == SA_Wgt_Uniform &
-        .and. nPer > 0 .and. nN > 0
-   if (ok) ok = p_AD%FlowField%FieldType /= Ext_FieldType_stub   ! External field: IStart is per call
-   if (ok) ok = OFK_BI_SECT_BUFFERS(m, int(nPts, c_int), int(nN, c_int), cp1, cp2, cp3, cp4) == 0
-   if (.not. ok) then
-      call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
-      return
-   end if
+   SectAvgInflow_batched = .false.
    errStat = ErrID_None
    errMsg  = ""
+   nNd = p%NumBlNds; nPer = p_AD%SA_nPerSec
+   nN = p%NumBlades * nNd; nPts = nN * nPer
+   ! MHK with SeaState: WaveField_GetWaveVelAcc_AD carries m%WaveField_m from point to point; the pin's per-node
+   ! body is kept for it (orchestrator decision Q2, card)
+   ok = ofk_bi_enabled() /= 0 .and. associated(p_AD%FlowField) .and. p_AD%SA_Weighting == SA_Wgt_Uniform &
+        .and. nPer > 0 .and. nN > 0 .and. .not. (p%MHK /= MHK_None .and. p_AD%CompSeaSt)
+   ! pointwise wind only (whitelist): Point_FieldType returns values by index IStart + i - 1, User_FieldType is unknown
+   if (ok) ok = any(p_AD%FlowField%FieldType == [Uniform_FieldType, Grid3D_FieldType, Grid4D_FieldType])
+   if (ok) ok = OFK_BI_SECT_BUFFERS(m, int(nPts, c_int), int(nN, c_int), cp1, cp2, cp3, cp4) == 0
+   if (.not. ok) return
    call c_f_pointer(cp1, SectPos, [3, nPts]); call c_f_pointer(cp2, SectVel, [3, nPts])
    call c_f_pointer(cp3, rA, [3, nN]);        call c_f_pointer(cp4, avg, [3, nN])
    SectVel = 0.0_ReKi
@@ -178,34 +195,24 @@ subroutine SetSectAvgInflow_ofk(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
    r_H = u%HubMotion%Position(:,1) + u%HubMotion%TranslationDisp(:,1)
    do k = 1, p%NumBlades
       if (OFK_BI_SECT_POINTS(int(nNd, c_int), int(nPer, c_int), u%BladeMotion(k)%Position, u%BladeMotion(k)%TranslationDisp, &
-                              r_H, x_hat_disk, p_AD%SA_PsiBwd, dpsi, SectPos(:, (k-1)*nNd*nPer+1:), rA(:, (k-1)*nNd+1:)) /= 0) then
-         call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg); return
-      end if
+                              r_H, x_hat_disk, p_AD%SA_PsiBwd, dpsi, SectPos(:, (k-1)*nNd*nPer+1:), rA(:, (k-1)*nNd+1:)) /= 0) return
    end do
-   if (p%MHK /= MHK_None .and. p_AD%CompSeaSt) then
-      call WaveField_GetWaveVelAcc_AD(p_AD%WaveField, m%WaveField_m, 1_IntKi, t, SectPos, SectVel, SectAcc, ErrStat2, ErrMsg2)
+   if (p%MHK /= MHK_None) then
+      PosOffset = [0.0_ReKi, 0.0_ReKi, p%WtrDpth]
    else
-      if (p%MHK /= MHK_None) then
-         PosOffset = [0.0_ReKi, 0.0_ReKi, p%WtrDpth]
-      else
-         PosOffset = 0.0_ReKi
-      end if
-      call IfW_FlowField_GetVelAcc(p_AD%FlowField, 1_IntKi, t, SectPos, SectVel, SectAcc, errStat=errStat2, errMsg=errMsg2, &
-                                   PosOffset=PosOffset)
+      PosOffset = 0.0_ReKi
    end if
-   if (errStat2 /= ErrID_None) then   ! any status: the per-node body reproduces the pin's outputs and messages
-      call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg); return
-   end if
-   if (OFK_BI_SECT_AVG(int(nN, c_int), int(nPer, c_int), SectVel, wgt, avg) /= 0) then
-      call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg); return
-   end if
+   call IfW_FlowField_GetVelAcc(p_AD%FlowField, 1_IntKi, t, SectPos, SectVel, SectAcc, errStat=errStat2, errMsg=errMsg2, &
+                                PosOffset=PosOffset)
+   if (errStat2 /= ErrID_None) return   ! any status: the per-node body reproduces the pin's outputs and messages
+   if (OFK_BI_SECT_AVG(int(nN, c_int), int(nPer, c_int), SectVel, wgt, avg) /= 0) return
    if (p%TwrPotent /= TwrPotent_none .or. p%TwrShadow /= TwrShadow_none) then
       call TwrInflArray( p, u, RotInflow, m, rA, avg, errStat2, errMsg2)
-      if (errStat2 /= ErrID_None) then  ! (CheckTwrInfl fatal: nothing written) the pin body, from scratch
-         call SetSectAvgInflow_ref(t, p, p_AD, u, RotInflow, m, errStat, errMsg); return
-      end if
+      if (errStat2 /= ErrID_None) return   ! (CheckTwrInfl fatal: nothing written) the pin body, from scratch
    end if
    m%SectAvgInflow(:, 1:nNd, 1:p%NumBlades) = reshape(avg, [3, nNd, p%NumBlades])
-end subroutine
+   SectAvgInflow_batched = .true.
+end function SectAvgInflow_batched
+! OFK-BI-BATCHED-END
 
 end module bi_shim_l0

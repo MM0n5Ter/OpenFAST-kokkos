@@ -78,16 +78,19 @@ int ofk_bi_sect_points_r4(int nN, int nPer, const float* pos, const double* disp
 int ofk_bi_sect_avg_r8(int nNodes, int nPer, const double* sectVel, double wgt, double* avg);
 int ofk_bi_sect_avg_r4(int nNodes, int nPer, const float* sectVel, float wgt, float* avg);
 
-// SetSectAvgInflow's batch buffers, per instance (key: the instance's RotMiscVarType), grow-only (P6):
-// sectPos (3,nPts), sectVel (3,nPts), rA (3,nNodes), avg (3,nNodes) of precision R. The pointers stay valid
-// until a later call on the same key asks for more, or ofk_bi_free(key). Returns 0, or -1.
+// SetSectAvgInflow's batch buffers: the calling thread's scratch, grow-only (P6); no handle, no lock (serial calls
+// take no handle, as S2/S3). key is not used (kept so that the interface does not change). sectPos (3,nPts),
+// sectVel (3,nPts), rA (3,nNodes), avg (3,nNodes) of precision R. The pointers stay valid until the same thread
+// asks for more, or calls ofk_bi_free. Returns 0, or -1.
 int ofk_bi_sect_buffers_r8(const void* key, int nPts, int nNodes, double** sectPos, double** sectVel, double** rA,
                            double** avg);
 int ofk_bi_sect_buffers_r4(const void* key, int nPts, int nNodes, float** sectPos, float** sectVel, float** rA,
                            float** avg);
-// Free key's buffers (both precisions). Safe on an unknown key.
+// Release the calling thread's scratch (both precisions) and reset its count; key not used. Optional: the scratch
+// is also released at thread exit.
 void ofk_bi_free(const void* key);
-// Number of (re)allocations of key's buffers of precision rk (8 or 4), or -1 if there are none (P6 check).
+// Number of (re)allocations of the calling thread's scratch of precision rk (8 or 4) since the last ofk_bi_free
+// (P6 check); key not used.
 long long ofk_bi_stats(const void* key, int rk);
 
 // Test hooks (L0). mode: 0 strict, 1 fast, <0 environment. gemm: 0 blas, 1 fma, 2 plain, <0 environment.

@@ -11,6 +11,7 @@ module ad_bi_types
    ! MHK_None (= 0) comes from NWTC_Library (NWTC_Base)
    integer(IntKi), public, parameter :: B1Pitch = 166, B2Pitch = 167, B3Pitch = 168 ! AeroDyn_IO_Params.f90:200
    integer,        public, parameter :: BPitch(3) = (/B1Pitch, B2Pitch, B3Pitch/)    ! :1633
+   integer(IntKi), public, parameter :: Uniform_FieldType = 1, Grid3D_FieldType = 2, Grid4D_FieldType = 3  ! IfW_FlowField_Types values
    integer(IntKi), public, parameter :: Ext_FieldType_stub = 9                      ! IfW External field stand-in
    type, public :: FlowFieldType                 ! stand-in (bi_stubs.f90): an analytic pointwise wind
       integer(IntKi) :: FieldType = 1

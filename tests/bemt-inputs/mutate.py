@@ -38,12 +38,18 @@ M = [  # (file, old, new, note)
  (D, 'const int gm = strict ? static_cast<int>(gemm_blas) : fast_gemm();', 'const int gm = strict ? static_cast<int>(gemm_plain) : fast_gemm();', 'strict without BLAS'),
  (D, 'if (b.sp.size() < np || b.ra.size() < nn) {', 'if (b.sp.empty()) {', 'buffers never grow'),
  (S, 'm%AllOuts( BPitch(  k) ) = -theta(3)*R2D', 'm%AllOuts( BPitch(  k) ) = real(-theta(3), ReKi)*R2D', 'shim pitch rounded before R2D'),
- (S, '   if (ok) ok = p_AD%FlowField%FieldType /= Ext_FieldType_stub', '   if (ok) ok = .true.', 'shim batches External field'),
- (S, '   if (errStat2 /= ErrID_None) then   ! any status', '   if (errStat2 >= AbortErrLev) then   ! any status', 'shim ignores wind warnings'),
+ (S, '   if (ok) ok = any(p_AD%FlowField%FieldType == [Uniform_FieldType, Grid3D_FieldType, Grid4D_FieldType])', '   if (ok) ok = .true.', 'shim batches External field'),
+ (S, '   if (errStat2 /= ErrID_None) return   ! any status', '   if (errStat2 >= AbortErrLev) return   ! any status', 'shim ignores wind warnings'),
  (S, 'dpsi = (p_AD%SA_PsiFwd-p_AD%SA_PsiBwd)/(p_AD%SA_nPerSec-1)', 'dpsi = (p_AD%SA_PsiFwd-p_AD%SA_PsiBwd)/(p_AD%SA_nPerSec)', 'shim dpsi'),
  (S, '   if (p%TwrPotent /= TwrPotent_none .or. p%TwrShadow /= TwrShadow_none) then\n      call TwrInflArray( p, u, RotInflow, m, rA, avg',
      '   if (p%TwrPotent /= TwrPotent_none) then\n      call TwrInflArray( p, u, RotInflow, m, rA, avg', 'shim tower only with TwrPotent'),
  (S, 'present(twist) .and. present(toe) .and. present(cant)', 'present(twist)', 'shim NSPT optional test'),
+ (D, '*sp = b.sp.data(); *sv = b.sv.data(); *ra = b.ra.data(); *av = b.av.data();', '*sp = b.sp.data(); *sv = b.sv.data(); *ra = b.ra.data(); *av = b.ra.data();', 'scratch: avg aliases rA'),
+ (D, 'if (b.sp.size() < np || b.ra.size() < nn) {', 'if (b.sp.size() < np) {', 'scratch: node buffers grow only with the point buffers'),
+ (D, 'long long ofk_bi_stats(const void*, int rk) { return rk == 4 ? scratch<float>().nAlloc : scratch<double>().nAlloc; }', 'long long ofk_bi_stats(const void*, int rk) { return 1; }', 'P6 counter constant'),
+ (S, '.and. .not. (p%MHK /= MHK_None .and. p_AD%CompSeaSt)', '', 'shim batches the WaveField (MHK + SeaState) branch'),
+ (S, 'x_hat_disk, orientationAnnulus, elemPosRelToHub_save, &\n                          elemPosRotorProj_save) == 0) return', 'x_hat_disk, orientationAnnulus, elemPosRotorProj_save, &\n                          elemPosRelToHub_save) == 0) return', 'shim Rel2Hub position outputs swapped (system mutation 7)'),
+ (S, 'm%AllOuts( BPitch(  k) ) = -theta(3)*R2D', 'm%AllOuts( BPitch(  k) ) = -theta(1)*R2D', 'shim pitch from theta(1) (system mutation 9)'),
 ]
 def run(cmd, log, env=None):
     with open(log, 'a') as f:
@@ -52,8 +58,10 @@ log = build + '.mut.log'
 open(log, 'w').close()
 res = []
 if os.path.exists(root): shutil.rmtree(root)
-shutil.copytree(os.path.join(repo, 'src'), os.path.join(root, 'src'))
-shutil.copytree(os.path.join(repo, 'tests/bemt-inputs'), os.path.join(root, 'tests/bemt-inputs'))
+# copy without the repo's mtimes (shutil.copy, not copy2): with copy2 a stale mutant object in <build>, newer than
+# the repo file, survived into the next run's 'unmutated' baseline
+shutil.copytree(os.path.join(repo, 'src'), os.path.join(root, 'src'), copy_function=shutil.copy)
+shutil.copytree(os.path.join(repo, 'tests/bemt-inputs'), os.path.join(root, 'tests/bemt-inputs'), copy_function=shutil.copy)
 cfg = (f'cmake -S {root}/tests/bemt-inputs -B {build} -DKokkos_ROOT={kroot} -DBLA_VENDOR=OpenBLAS '
        f'-DOPENFAST_SOURCE={repo}/deps/openfast -DOFK_ROOT={root} '
        f'-DOPENFAST_PIN_BUILD={os.path.dirname(os.path.abspath(repo))}/opt/build/openfast-pin' + ('-sp -DOFK_BI_SP=ON' if sp else ''))

@@ -10,9 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <memory>
 #include <mutex>
-#include <unordered_map>
 #include <vector>
 
 // The process's BLAS (OpenFAST links it for NWTC_LAPACK). Weak: a test tree or a binary without BLAS still
@@ -93,30 +91,24 @@ int dispatch(bool needsGemm, F&& f) {
   return -1;
 }
 
+// SetSectAvgInflow's batch buffers: per-thread scratch, grow-only (P6). No handle, no map, no lock: every call of this
+// unit is serial host code (S2/S3 rule: serial calls take neither Kokkos nor a handle). A rotor's buffers are used
+// only inside one SetSectAvgInflow call on one thread, so rotors (and AeroDyn instances) can share a thread's scratch.
 template <class R>
 struct Buffers {
   std::vector<R> sp, sv, ra, av;
   long long nAlloc = 0;
 };
-struct Handle {
-  Buffers<double> d;
-  Buffers<float> f;
-};
-std::mutex g_mu;
-std::unordered_map<const void*, std::unique_ptr<Handle>>& handles() {
-  static std::unordered_map<const void*, std::unique_ptr<Handle>> h;
-  return h;
+template <class R>
+Buffers<R>& scratch() {
+  thread_local Buffers<R> b;
+  return b;
 }
-Buffers<double>& pick(Handle& h, double*) { return h.d; }
-Buffers<float>& pick(Handle& h, float*) { return h.f; }
 
 template <class R>
-int sect_buffers(const void* key, int nPts, int nNodes, R** sp, R** sv, R** ra, R** av) {
+int sect_buffers(int nPts, int nNodes, R** sp, R** sv, R** ra, R** av) {
   try {
-    std::lock_guard<std::mutex> lk(g_mu);
-    auto& p = handles()[key];
-    if (!p) p = std::make_unique<Handle>();
-    Buffers<R>& b = pick(*p, static_cast<R*>(nullptr));
+    Buffers<R>& b = scratch<R>();
     const std::size_t np = 3 * static_cast<std::size_t>(nPts > 0 ? nPts : 1);
     const std::size_t nn = 3 * static_cast<std::size_t>(nNodes > 0 ? nNodes : 1);
     if (b.sp.size() < np || b.ra.size() < nn) {
@@ -182,22 +174,17 @@ int ofk_bi_pitch_azimuth(int nB, const double* hub, const double* root, double* 
 OFK_BI_ENTRIES(r8, double)
 OFK_BI_ENTRIES(r4, float)
 
-int ofk_bi_sect_buffers_r8(const void* key, int nPts, int nNodes, double** sp, double** sv, double** ra, double** av) {
-  return sect_buffers(key, nPts, nNodes, sp, sv, ra, av);
+int ofk_bi_sect_buffers_r8(const void*, int nPts, int nNodes, double** sp, double** sv, double** ra, double** av) {
+  return sect_buffers(nPts, nNodes, sp, sv, ra, av);
 }
-int ofk_bi_sect_buffers_r4(const void* key, int nPts, int nNodes, float** sp, float** sv, float** ra, float** av) {
-  return sect_buffers(key, nPts, nNodes, sp, sv, ra, av);
+int ofk_bi_sect_buffers_r4(const void*, int nPts, int nNodes, float** sp, float** sv, float** ra, float** av) {
+  return sect_buffers(nPts, nNodes, sp, sv, ra, av);
 }
-void ofk_bi_free(const void* key) {
-  std::lock_guard<std::mutex> lk(g_mu);
-  handles().erase(key);
+void ofk_bi_free(const void*) {
+  scratch<double>() = Buffers<double>();
+  scratch<float>() = Buffers<float>();
 }
-long long ofk_bi_stats(const void* key, int rk) {
-  std::lock_guard<std::mutex> lk(g_mu);
-  auto it = handles().find(key);
-  if (it == handles().end()) return -1;
-  return rk == 4 ? it->second->f.nAlloc : it->second->d.nAlloc;
-}
+long long ofk_bi_stats(const void*, int rk) { return rk == 4 ? scratch<float>().nAlloc : scratch<double>().nAlloc; }
 
 void ofk_bi_set_variant(int mode, int gemm) {
   g_mode_override = mode >= 0 ? mode : -1;

@@ -1,6 +1,6 @@
 # bemt-inputs (aerodyn-step sub-unit S4)
 
-Status: **card + kernel + L0 phase (2026-12-11): mesh orientation and sector averaging ported and proven at L0; the rest of the unit is in "Resume".** No shim in `AeroDyn.f90` yet (next phase; design below). Brief: `notes/agent-briefs/2026-12-11-u5-s4-bemt-inputs-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §2, §6–§10 (row S4, F-A5). Decision #16 (host space, flat pack, BLAS in strict).
+Status: **shim phase done (2026-12-11, brief `notes/agent-briefs/2026-12-11-u5-s4-bemt-inputs-shim.md`): K1 and K2 are wired into the `AeroDyn.f90` overlay (`OFK_BI` blocks) and pass the system gates; see "Shim phase".** K3/K4 stay Fortran ("Resume"). Kernel phase: Brief: `notes/agent-briefs/2026-12-11-u5-s4-bemt-inputs-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §2, §6–§10 (row S4, F-A5). Decision #16 (host space, flat pack, BLAS in strict).
 
 ## What it is
 The code that turns AeroDyn's meshes and disturbed inflow into the BEMT / FVW / AA inputs, called 3 times per step per rotor through `SetInputs` (§3 of the placement note). Pin `AeroDyn.f90` (12fa3fc): `SetInputs` :3323-3354, `SetSectAvgInflow` :3404-3542, `SetInputsForBEMT` :3548-3865, `DiskAvgValues` :3867-3945, `StorePitchAndAzimuth` :3947-3978, `TwistToeCant_FromLocalPolar` :3982-3998, `Calculate_MeshOrientation_{Rel2Hub :4001-4049, NoSweepPitchTwist :4052-4106, LiftingLine :4108-4141}`, `SetInputsForFVW` :4144-4247, `SetInputsForAA` :4250-4282.
@@ -35,6 +35,7 @@ K1 entry points follow the pin routines one to one, so each shim replaces one ro
 | `tests/bemt-inputs/bi_shim_l0.f90` | the PORT side: the shim bodies designed for the overlay, run by L0 |
 | `tests/bemt-inputs/l0_bi.f90` | L0 driver (fixed + random cases, A6/A7/P6) and timing (`OFK_L0_PERF=1`) |
 | `tests/bemt-inputs/mutate.py`, `r7.sh`, `timing.sbatch`, `gpu_mig.sbatch`, `CMakeLists.txt` | mutation check, R7, timing job, CUDA/AMD job, test tree |
+| `tests/bemt-inputs/sys_bi.sh`, `cpu_sys.sbatch`, `fast_vs_strict.py`, `mutate_sys.py`, `mutsys.sbatch`, `perf.sbatch` | shim phase: system A/B harness (11 cases), system gates job, fast-vs-strict per channel, system mutations, P2/P4 |
 
 Build trees (standalone test trees, none is an OpenFAST build): `opt/build/u10-bi-omp` (DP), `u10-bi-omp-sp` (SP), `u10-bi-cuda-a100`, `u10-bi-mut`, `u10-bi-mut-sp` (+ copies `u10-bi-mut-root`, `u10-bi-mut-root-sp`). Job logs and binaries: `opt/build/u10-jobs/`.
 
@@ -58,7 +59,7 @@ C API (`bemt_inputs.hpp`): one call per blade for K1 (the blades' meshes are sep
 ## Classes (declared and measured)
 | Output | strict | fast (default gemm = `fma`) | fast, gemm `plain` (not default) |
 |---|---|---|---|
-| every K1 and K2 output, ErrStat/ErrMsg | **B** vs the pin (OPENMP=OFF): measured 0 differing values, DP and SP | declared **R1** (≤ 1e-14 relative, plus 2π wraps of an angle at the ±π cut); **measured B** on Sapphire Rapids with OpenBLAS 0.3.28 (0 differing values, every seed, DP and SP) | R1: worst 6.0e-15 relative (DP), excluding 2π wraps (9 of 8.1 M values, all at exactly signed-zero DCM entries: twist = π vs −π) |
+| every K1 and K2 output, ErrStat/ErrMsg | **B** vs the pin (OPENMP=OFF): measured 0 differing values, DP and SP | declared **R1** (≤ 1e-14 relative, plus 2π wraps of an angle at the ±π cut); **measured B** on Sapphire Rapids with OpenBLAS 0.3.28 (0 differing values, every seed, DP and SP) **and on AMD EPYC 7443 with the portable OpenBLAS (Haswell kernel)** (job 2722164, seeds 1 and 7, 0 differing values); at system level fast = strict bitwise for this unit ("Shim phase") | R1: worst 6.0e-15 relative (DP), excluding 2π wraps (9 of 8.1 M values, all at exactly signed-zero DCM entries: twist = π vs −π) |
 
 - Strict calls the process's `dgemm_` for the two `LAPACK_gemm('n','t')` products (decision #16), with the arguments `LAPACK_DGEMM` passes. Intrinsic `matmul` and `dot_product` are reproduced in gfortran's inline order (start from +0, k ascending): the sign of zero entries follows the pin (audit B1).
 - Fast replaces only the `dgemm_` call by an inline product: an FMA chain from +0, k ascending (`OFK_BI_GEMM=fma`, default). On this CPU it equals OpenBLAS's kernel bit for bit (the first version, starting from the first product instead of +0, differed in 8 signed zeros: that is how the `+0` start was found). On other CPUs or BLAS builds this is not guaranteed, hence R1; the AMD run is below.
@@ -120,7 +121,7 @@ Random cases (`OFK_L0_SEED`, `OFK_L0_CASES`): 1–4 blades, 1–60 nodes, DCMs r
 - The SectAvg row measures only the shim's own work and the call-count reduction on cheap stand-ins (pin: N_b wind calls + N_b tower calls; port: 1 + 1). **The saving on the real IfW (8.3% of wall on AWT) is not measured**: it depends on IfW's per-call cost (Uniform: one time interpolation per call), which only the shim phase's system run can show.
 - With 1.5–5.6% of wall in orientations, a 2.6× faster K1 saves about 0.9–3.4% of wall (*estimate*: measured share × measured kernel speed-up, not a system measurement).
 
-## Shim design (next phase; text only, nothing in `AeroDyn.f90` is changed in this phase)
+## Shim design (written in the kernel phase; implemented as below, with the changes listed in "Shim phase")
 The L0 port side `tests/bemt-inputs/bi_shim_l0.f90` holds the exact bodies; in the overlay the fallback is the routine's own pin body instead of a call to `*_ref`.
 
 1. **Module specification part** (next to S2's block): `use, intrinsic :: iso_c_binding, only: c_int, c_float, c_double, c_long_long, c_ptr, c_f_pointer` and `#include "bemt-inputs/ofk_bemt_inputs.inc"` inside `#ifdef OPENFAST_KOKKOS`, then one `#define OFK_BI_<NAME> ofk_bi_<name>_r8|_r4` per entry point under `OPENFAST_DOUBLE_PRECISION` (gfortran's `-cpp` is traditional: no `##` pasting).
@@ -144,12 +145,73 @@ The L0 port side `tests/bemt-inputs/bi_shim_l0.f90` holds the exact bodies; in t
    - `ofk_bi_free(m)` belongs in `AD_End` (per rotor) — or accept the leak of a few kB per instance (Q4).
 4. Nothing else in `SetInputs`/`SetInputsForBEMT`/`SetInputsForFVW` changes in that phase: they call the shimmed routines.
 
+## Shim phase (2026-12-11)
+**Orchestrator decisions (recorded as such; they still need the user's confirmation):** shim as designed; `OFK_BI=fortran` runs the pin's bodies in the same binary; host, serial; serial calls take neither Kokkos nor a handle; mutation #2 closed first with a fixed L0 case (DP and SP); **Q1** the AMD-host L0 run is a gate for fast mode; **Q2** the SeaState/WaveField branch of `SetSectAvgInflow` stays on the pin's per-node body; **Q3** no `parallel_for` for K1 unless P2 shows a loss or an opening (none: not measured); **Q4** free a remaining handle from `AD_End`; **Q5** no helpers into `common/`; K3/K4 not in this phase.
+
+**Kernel change first (S2/S3 rule):** the kernel never started Kokkos (all K1/K2 calls are plain serial C++), but `ofk_bi_sect_buffers` took a mutex and an `unordered_map` lookup keyed by the rotor's `m` on every call. Now the batch buffers are a **per-thread scratch** (`thread_local`, grow-only; arithmetic unchanged): no handle, no lock. The `key` argument stays in the C API (unused) so the interface include does not change; `ofk_bi_free` releases the calling thread's scratch, `ofk_bi_stats` counts its allocations. **Q4: no handle remains, so nothing goes into `AD_End`** (thread scratch is released at thread exit). L0 change: `l0_bi_handles` resets the scratch, then expects 1 allocation after call 1 and after call 6 (two instances, 15 and 9 nodes) and 0 after `ofk_bi_free`. New L0 mutations 30–32 (avg aliases rA; node buffers grow only with the point buffers; constant P6 counter): caught DP and SP. `mutate.py` now copies with `shutil.copy` (a stale mutant object survived into a baseline with `copy2`'s old mtimes; skill lesson).
+
+**L0 shim change (said here because it is a test edit):** `SetSectAvgInflow` is split into `SectAvgInflow_batched` (a logical function, inserted **verbatim** into the overlay; returns `.false.` without writing `m%SectAvgInflow` when the batch does not apply or any batched call reports a status) and the L0 wrapper `SetSectAvgInflow_ofk` (batched, else the oracle). The batch now (a) excludes MHK + `CompSeaSt` (Q2; L0 mutation 33 caught) and (b) whitelists `Uniform_FieldType`, `Grid3D_FieldType`, `Grid4D_FieldType` (IfW `GetVelAcc` is pointwise for these three: Grid3D/Grid4D loop points independently, fatal errors return early and send the shim to the per-node body; `Point_FieldType` indexes by `IStart`; `User_FieldType` is unknown). L0 stand-ins got the three IfW constants (`bi_types.f90`).
+
+**Overlay change** (`src/modules/aerodyn/src/AeroDyn.f90`, 144 lines added, 0 removed; `OFK_ADW`, `OFK_WW`, `OFK_TWR`, `OFK_GS` blocks untouched): a second `use, intrinsic :: iso_c_binding, only: c_ptr, c_f_pointer` in its own `#ifdef OPENFAST_KOKKOS` block; `#include "bemt-inputs/ofk_bemt_inputs.inc"` + the `OFK_BI_*` macros after S3's block; at the top of `StorePitchAndAzimuth`, `TwistToeCant_FromLocalPolar`, `Calculate_MeshOrientation_Rel2Hub`, `_NoSweepPitchTwist`, `_LiftingLine` the `if (ofk_bi_enabled() /= 0 ...)` blocks of `bi_shim_l0.f90`, **verbatim** (inserted by script from the file's text); at the top of `SetSectAvgInflow` the 2-line switch `if (SectAvgInflow_batched(...)) return`, and `SectAvgInflow_batched` after the routine (verbatim). No CMake change (`ofk_kernels.cmake` untouched in this phase). Callers (`SetInputs`, `SetInputsForBEMT`, `SetInputsForFVW`, `RotWriteOutputs`, `AD_Init`) are not edited.
+
+Build trees (`opt/build/`): `ov10-omp` (all targets, ctest), `ov10-fomp` (`aerodyn_driver openfast`), `ov10-off` (`aerodynlib`), `ov10-sp` (omp, `DOUBLE_PRECISION=OFF`, `aerodyn_driver`), `ov10-cuda-a100` (`aerodyn_driver openfast`), L0 trees `u10-bi-omp`, `u10-bi-omp-sp`, `u10-bi-cuda-a100`: **safe**. `u10-bi-mutsys`, `u10-bi-mutsys-root`, `u10-bi-mut*`: **unsafe** (mutants). Logs `opt/build/u10-jobs/` (`build-ov10.log`, `ofk-bemt-inputs-*.<job>.log`), outputs `opt/build/u10-<what>-<job>/`.
+
+**System cases** (`sys_bi.sh`; each as `OFK_BI=fortran`, all pin paths `OFK_BI=fortran OFK_GS=fortran OFK_TWR=fortran OFK_WW=fortran OFK_ADW=fortran`, default; every output file + the `OFK_ADW_DUMP` dump, which holds `BEMT_u` theta/toe/cant after every update): `awt` (AWT_YFix_WSt: NSPT; SectAvg on a Uniform field + TwrShadow, the only SectAvg r-test), `awtsa` (ad_AWT_GSShadow + SectAvg 7 points over [−45°, 30°], TwrPotent 1 + TwrShadow 2), `mhk` (ad_MHK_RM1_Fixed), `mhksa` (+ SectAvg: **the driver sets `CompSeaSt = 1`, so this case checks the Q2 fallback, not the batch**), `mhkpolar` (BEM_Mod 2: Rel2Hub + TwistToeCant), `wturbsa` (5MW_Land_DLL_WTurb + SectAvg 3 points: Grid3D, TwrPotent 1, TMax 5), `kite`, `vawt` (LiftingLine, OLAF), `b1n2` (NSPT through `SetInputsForFVW`), `quad` (5MW_Land_QuadRotor_DLL_WSt_OLAF: polar, OLAF, 4 rotors, TMax 2), `combined` (ad_BAR_CombinedCases). Linearization and the regression set: the R6 ctest runs (all files kept). Every default run printed one `[ofk_bi]` banner, no `OFK_BI=fortran` run did.
+
+### Gates (shim phase)
+| Gate | Result | Evidence |
+|---|---|---|
+| Build | **PASS** ov10-omp/fomp/off/sp/cuda-a100, 0 errors, 0 warnings in bemt-inputs | `u10-jobs/build-ov10.log` |
+| Unit L0 (after the scratch change and the shim split) | **PASS** 5/5 ctest DP and SP (`u10-bi-omp`, `u10-bi-omp-sp`), 0 warnings | login node |
+| Mutation #2 | **closed**: caught DP and SP by `l0_bi_mut2_halfturn_hub` (only that case fails) | `u10-jobs/mutate.dp.shim.log`, `mutate.sp.shim.log` |
+| L0 mutations, full list (36) | DP 28 of 34 caught + 34, 35 caught; SP 31 of 34 + 34, 35; the missed are the known equivalents (6, 8, 29; 12, 15, 24 DP only) | `u10-jobs/mutate.{dp,sp}.shimfull.log`, `mutate.l0-34-35.log` |
+| Sibling harnesses | **PASS** tower L0 5/5 (`u8-twr-omp`), gs L0 5/5 (`u9-gs-omp`), both rebuilt with the new `ofk_kernels`; `sys_twr.sh` 14/14; `sys_gs.sh` 7/7; `l0_adw.sh` 19/19; `l0_ww.sh` 11/11 (on ov10-omp) | login node; job 2722287 |
+| Class B / A, system (R6 outputs, 561 files per run) | **PASS**: default vs `OFK_BI=fortran` strict and fast, vs all pin paths strict, strict 1 vs 8 threads: **2 differ in every pair**, the two `.ModeShapeVTK.chkp` (known volatile); every other file bitwise | job 2722287 (`u10-sys-2722287/cmp.*.log`) |
+| Class B / A, `sys_bi.sh` | **PASS** 11/11 at strict 1 thread, strict 8 threads and fast 1 thread, DP: 0 differing files default vs `OFK_BI=fortran` and vs all pin paths, dumps included | job 2722287 |
+| R7 | **PASS**: R6 strict 1 vs 8 threads (above); `sys_bi.sh` default strict 1 vs 8 threads: 0 differing files in all 11 cases; perf jobs run 1 = run 2 for every case and config | jobs 2722287, 2722450, 2722625 |
+| Fast vs strict (gate 3) | **class B for this unit, measured**: default fast = `OFK_BI=fortran` fast on all 561 R6 files (only the 2 `.chkp` differ), and `sys_bi.sh` fast = strict in all `.out/.outb` of 10 of 11 cases. The fast/strict differences that exist come from other units' fast modes (OLAF): they are present with `OFK_BI=fortran` too (pin-strict vs pin-fast: 13 files). Worst per channel (max-norm relative), default fast vs strict: `HelicalWake_OLAF` `RtAeroMzh` 1.055e-2, `5MW_Land_QuadRotor_DLL_WSt_OLAF` `M1N2RDZe` 4.7e-4, `EllipticalWing_OLAF` 3.3e-15; the pin's `pass_fail` (RTOL 2, ATOL 1.9) passes on every file; 71 of 77 files identical; `py_ad_driver_addedmass.out` not readable by `fast_io` | job 2722287 (`fvs.r6.log`; `fvs.r6.rerun.log` with the fixed script) |
+| AMD-host L0 (Q1 gate) | **PASS**: strict 0 and fast-fma 0 differing values on EPYC 7443 + portable OpenBLAS, seeds 1 and 7 (500 random + fixed cases) | job 2722164 |
+| A1 | **PASS**: ' T ' `_MOD_` of `libaerodynlib.a`: ov-pin 787 = ov10-off 787 (same set); ov10-omp 790 = ov9-omp's set; `SectAvgInflow_batched` private | `u10-jobs/a1.*.txt` |
+| A2 | **PASS**: `AeroDyn.f90` preprocesses to the pin without `OPENFAST_KOKKOS` (853 lines under `#ifdef`) | `tests/circulation-solve/a2.sh` |
+| A5 | **PASS**: 76 `.mod` identical, flags identical; `AeroDyn.f90.o` differs in 3 lines, source-line immediates of runtime I/O calls (same class as S1–S3); FVW objects as before (4b) | `u10-jobs/a5.log` |
+| A6 | **PASS**: `quad` (4 rotors) and the R6 multi-rotor cases bitwise; no per-instance state exists (thread scratch) | job 2722287 |
+| SP build | **PASS**: `ov10-sp`, 8 driver cases (awtsa, mhk, mhksa, mhkpolar, kite, vawt, b1n2, combined): 0 differing files, all three paths | job 2722449 |
+| R6 | **PASS**: 63 tests, 61/63 in all six runs (default/fortran × strict/fast, all pin paths strict, default strict 8 threads), same pass/fail set; the 2 failures are the pin's own (`5MW_Land_BD_Linear`, `MHK_RM1_Floating_MR_Linear`) | job 2722287 |
+| Shim mutations (system) | **8 of 10 caught**; 7 and 9 are unobservable in these cases and caught at L0 (below) | job 2722288 |
+| P2/P4 | **PASS** (no case slower outside the noise; table below). P4 ctest sums default vs fortran 1583.0 vs 1591.4 s strict, 1515.4 vs 1520.3 s fast; the >1.10× tests appear in the strict `-j 8` pair only (`py_ad_*`, `Ideal_Beam_*_Linear`, `WP_Stationary_Linear`, `ad_Sphere_OLAF`: concurrency noise, three without the shimmed routines in their hot path) | jobs 2722287, 2722450, 2722625 |
+
+### System mutations (`mutate_sys.py`, copy `u10-bi-mutsys-root`, tree `u10-bi-mutsys`)
+| # | Mutation | Result |
+|---|---|---|
+| 0 | write-back target: NSPT writes every blade into `orientationAnnulus(:,:,:,1)` | caught (combined) |
+| 1 | node index order: `SetSectAvgInflow` stores the nodes reversed | caught (awtsa) |
+| 2 | which routine: the LiftingLine shim calls the NSPT kernel | caught (kite) |
+| 3 | sector weight 1/(nPer−1) | caught (awtsa) |
+| 4 | sector count: nPer−1 points averaged | caught (awtsa) |
+| 5 | accumulate vs overwrite: `SectAvgInflow` added to | caught (awtsa) |
+| 6 | sector tower influence skipped in the batch | caught (awtsa) |
+| 7 | Rel2Hub: the two position outputs swapped | missed on `mhkpolar` (no precone: the blade nodes lie in the rotor plane, so the two vectors agree to the last bits that reach an output); **L0 only** (L0 mutation 34 caught, DP and SP) |
+| 8 | TwistToeCant: toe and cant swapped | caught (mhkpolar) |
+| 9 | StorePitchAndAzimuth: pitch from θ1 | missed: **unobservable** (no r-test lists AeroDyn's `BPitch` channels; `hub_theta_x_root` goes to FAST.Farm only); L0 mutation 35 caught, DP and SP |
+`mhksa` caught nothing: it takes the Q2 per-node path (driver `CompSeaSt = 1`).
+
+### Timing (P2/P4): interleaved, 5 repetitions, `OFK_MODE=fast`, wall s, median [min–max]; "n.d." = ranges overlap
+| Case | med `omp` 1 thr: fortran → default | med `fomp` 8 thr: fortran → default | cuda-a100 host, 2 thr (= physical cores): fortran → default |
+|---|---|---|---|
+| `AWT_YFix_WSt` (SectAvg r-test) | 7.028 [7.005–7.036] → 6.750 [6.740–6.756] **−4.0% sep.** | 7.052 [7.048–7.070] → 6.784 [6.749–6.797] **−3.8% sep.** | 7.083 [7.025–7.123] → 6.705 [6.656–6.851] **−5.3% sep.** |
+| `ad_AWT_SectAvg` (constructed, = `awtsa`) | 1.641 [1.633–1.647] → 1.498 [1.491–1.525] **−8.7% sep.** | 1.650 [1.647–1.663] → 1.512 [1.505–1.527] **−8.4% sep.** | 1.744 [1.724–1.760] → 1.565 [1.532–1.602] **−10.3% sep.** |
+| `5MW_Land_DLL_WTurb` | 18.478 [18.370–18.584] → 18.169 [18.026–18.355] **−1.7% sep.** | 18.619 [18.583–18.916] → 18.203 [18.080–18.470] **−2.2% sep.** | 17.959 [17.817–18.045] → 17.469 [17.329–17.558] **−2.7% sep.** |
+| `ad_MHK_RM1_Fixed` | 4.960 [4.931–5.347] → 4.961 [4.941–5.310] +0.0% n.d. | 5.018 [5.000–5.363] → 5.004 [4.991–5.356] −0.3% n.d. | 4.564 [4.502–4.621] → 4.521 [4.496–4.557] −0.9% n.d. |
+| `5MW_Land_QuadRotor_DLL_WSt_OLAF` | 78.19 [78.14–88.52] → 78.52 [77.98–87.22] +0.4% n.d. | 42.32 [39.45–43.77] → 42.50 [40.63–45.09] +0.4% n.d. | 28.52 [28.27–29.77] → 28.56 [28.12–28.85] +0.1% n.d. |
+
+Jobs 2722450 (med, `Cpus_allowed_list 70-73,76,78-80` = 8 physical cores, node load ≈ 65) and 2722625 (interactive_gpu, AMD EPYC 7443, 2 physical cores, load ≈ 14). Every default run bitwise = its fortran run; run 1 = run 2; rc 0. The measured saving on the real IfW (the kernel phase's open point): the SectAvg cases gain 4–10% of wall, the NSPT-only 5MW 1.7–2.7%. The three medians that are higher (+0.4%, +0.4%, +0.1%) are inside overlapping ranges: **not distinguishable**. Q3: no case shows a loss; a `parallel_for` for K1 was not measured (default serial, as decided).
+
 ## Open questions
-- **Q1** Fast mode's gemm = OpenBLAS bit for bit is measured on Sapphire Rapids (login, `med`) only. Accept "declared R1, measured B on SPR" as the record, or ask for the AMD (GPU-node) measurement as a gate? (The AMD run did not run this session: "CUDA build / AMD host".)
-- **Q2** WaveField batching in `SetSectAvgInflow`: keep per-node in the overlay (recommended) or verify `WaveField_GetWaveVelAcc_AD` pointwise first?
-- **Q3** A `parallel_for` over nodes for K1 at N_b ≈ 300 (116 µs serial) was not tried; P4 rule says small calls stay serial. Worth measuring once the shim is in (OLAF cases call NSPT size(u)+1 times per step)?
-- **Q4** `ofk_bi_free`: call it from `AD_End` (one more overlay line) or leave the per-instance buffers to process exit?
-- **Q5** The NWTC `EulerExtract`/`EulerConstruct` re-implementation is class B on host here; S5/S6 will need the same helpers. Move them to `src/modules/kokkos/src/common/` when a second unit uses them?
+- **Q6 (new):** the batched IfW path with an MHK offset (`PosOffset`, MHK without SeaState) is covered at L0 only: `mhksa` turned out to use SeaState (driver `CompSeaSt = 1`), so it checks the Q2 fallback. Add a system case with `CompSeaSt = 0` (one `sys_bi.sh` line), or accept L0?
+- **Q7 (new):** system mutations 7 (Rel2Hub outputs swapped) and 9 (pitch from θ1) are observable at L0 only in the cases used (no precone in the polar driver case; no `BPitch` output in any r-test). Accept, or add a polar case with precone (`quad` is polar with precone but costs ~1 min per path)?
+- **Q2 follow-up:** WaveField batching stays off (decision); verifying `WaveField_GetWaveVelAcc_AD` pointwise would let the MHK+SeaState sector average batch too.
+- **Q5:** `EulerExtract`/`EulerConstruct` into `common/` when S5/S6 need them (not in this phase, as decided).
+- Kernel-phase Q1 (AMD) answered: fast = BLAS bitwise on EPYC 7443 too; Q3 answered: no loss, not measured; Q4 answered: no handle left.
 
 ## Mutation results
 30 mutations on the final kernel and shim (`mutate.py`; DP run 1 `u10-jobs/mutate.dp.log`, SP `mutate.sp.log`, DP re-runs after adding cases `mutate.dp.run2.log`, `run3.log`). **Every mutation that can change a tested output is caught on at least one tree, except #2 (below).**
@@ -158,7 +220,7 @@ The L0 port side `tests/bemt-inputs/bi_shim_l0.f90` holds the exact bodies; in t
 |---|---|---|---|---|
 | 0 | EqualRealNos tol ×2 | missed run 1, **caught** run 2 | caught | after `l0_bi_eqr_boundary` (B4) |
 | 1 | EqualRealNos `<=` → `<` | missed run 1, **caught** run 2 | caught | same |
-| 2 | intrinsic matmul from the first product (sign of 0) | caught run 1; **missed** runs 2–3 | missed | caught in run 1 by a random/special-angle case; after the fixed-case list changed (RNG stream shifted) no case shows it. `l0_bi_negzero_identity` was added for it and does not: the −0 is absorbed by the next BLAS product. **Open, fixed case not found** (two tries) |
+| 2 | intrinsic matmul from the first product (sign of 0) | **caught** (shim phase) | **caught** | closed by the fixed case `l0_bi_mut2_halfturn_hub` (hub = half turn about z with −0 off-diagonals, roots identity): found by an exhaustive search over ±0/±1 DCMs in a Python emulation of both orders (identity hubs never show it: the +0 start makes `onp` free of −0, and with diagonal +1 no `oa` column gets three −0 products). Caught by that case alone, so in every run. Earlier runs: caught run 1, missed runs 2–3 |
 | 3 | matmul·transpose from the first product | caught | caught | |
 | 4 | fma gemm from −0 | caught | caught | fast-fma gated bitwise (`OFK_L0_FMA_BITWISE=1`) |
 | 5 | EulerExtract cz branch expression | caught | caught | |
@@ -187,9 +249,18 @@ The L0 port side `tests/bemt-inputs/bi_shim_l0.f90` holds the exact bodies; in t
 - **AMD-host L0 run: not done.** `interactive_gpu` allows one job per user (QOS `MaxSubmitJobPerUser`) and the slot was held by another lane's job (2718964, 2 h limit) for the whole session; the submission loop was stopped. To run it: `cp opt/build/u10-bi-cuda-a100/l0_bi opt/build/u10-jobs/bin/l0_bi.cuda-a100; sbatch -J ofk-bemt-inputs-cuda tests/bemt-inputs/gpu_mig.sbatch $PWD/opt/build/u10-jobs/bin/l0_bi.cuda-a100` (binary already in place). It answers Q1: strict must stay B on any CPU (same BLAS call); whether fast-fma equals the portable OpenBLAS (Haswell kernel) on Zen3 is unknown.
 
 ## Resume
+Budget: the shim phase used about 125 requests. Done: K1 and K2 at L0 and in the overlay, with the system gates. Left:
+1. **K3 `DiskAvgValues`** and **K4 `SetInputsForBEMT`**: as described in the kernel phase's notes below (unchanged).
+2. Q6/Q7 above (optional system cases).
+3. Kernel-phase Resume items 3 (shim), 4 (AMD run) and 5 (mutation #2): **done** in the shim phase.
+
+### Kernel-phase Resume (kept for K3/K4)
 Budget: this phase used about 110 requests. What is done is complete for K1 and K2 at L0; left for the next phases:
 1. **K3 `DiskAvgValues`** (:3867-3945): two sequential sums over (k outer, j inner) in ReKi (audit #4: keep the order in both modes), divisions by `real(NumBlades*NumBlNds, ReKi)`, `dot_product`/`cross_product`/`TwoNorm`/`EqualRealNos`, `-1.0*dot_product` (default-kind literal: pass from Fortran or check `-fdefault-real-8`), `atan2` per blade; optional y/z/Azimuth outputs. Small: worth porting only as part of K4.
 2. **K4 `SetInputsForBEMT`** (:3548-3865): extend `extract_oracle.py` to :3548-4141 (it calls K1/K3 by name, so the oracle stays self-consistent), add a reduced `BEMT_InputType` (`V0, x_hat_disk, Un_disk, omega, chi0, psi_s, psiSkewOffset, rLocal, drdz, theta, toeAngle, cantAngle, Vx, Vy, Vz, xVelCorr, omega_z, UserProp, TSR`; kinds from BEMT_Types.f90) and `m%Yaw/tilt`, `u%UserProp`. Traps seen while reading: `tmpD(3) = 0.0` (default-kind literal), `sign(yaw, tmp_skewVec(3))` with −0, `PiBy2` (ReKi) added to an R8 θ, `windCrossDiskMag <= 0.01_ReKi`, `WrScr + STOP` for an unknown `AeroProjMod`, `drdz(1,k) = drdz(2,k)` (reads garbage-free only if `NumBlNds >= 2`), the TSR `max` loop over `min(NumBlades, MaxBl)`, and audit #17 (`InflowInterp` at `utimes(1)`, in `SetInputs`' caller).
 3. **Shim phase for K1/K2** (design above): overlay edits in `AeroDyn.f90` (S4's lines :3404-3542, :3947-4141; coordinate with 4b/S1 owners per placement §11), then the system gates (R1/R6 r-tests incl. `AWT_YFix_WSt` for SectAvg, 5MW for NSPT, an APM 2 case, OLAF for LL/NSPT via `SetInputsForFVW`), P2 on `med`, and the measured SectAvg saving on real IfW.
 4. CUDA: A8 build done; the AMD-host L0 run is still to do (command below, binary in place).
 5. Open mutation #2 (above).
+
+## Cost / status
+Shim phase jobs: 2722164 (interactive_gpu, AMD-host L0), 2722287 (med, R6/class B/R7/fast-vs-strict/sys_bi/sibling harnesses), 2722288 (med, system mutations), 2722449 (med, SP), 2722450 (med, P2/P4), 2722625 (interactive_gpu, cuda-a100 host P2/P4). No commits, no ledger row (orchestrator).
