@@ -743,3 +743,122 @@ exists for a like-for-like timing. Local logs are under build-cpu-cap2,
 build-cap-polar and build-cap-scale (long.log, replay/helpers.log and
 bem0_timing.log). Rerunning the two BAR decks for later DBEMT samples
 also repeated the initial 2D timings at 0.8656 and 0.8223.
+
+## Polar induction CPU optimization on 2026-12-11
+
+The Release R8 OpenMP replay isolates inductionFactors2 on 20 saved
+inputs from the 145-node polar driver deck. Both sides use GNU 16.2 on
+the same Windows host and the 12fa3fc reference. The fixed-affinity
+test constrains the scalar process to one logical CPU. Each variant
+uses three rounds of eight measured alternating pairs and three million
+calls per timed pass. The numbers below are medians of paired ratios.
+
+| Variant | Overlay / pin |
+| --- | ---: |
+| 5420b5f before changes | 1.1205 |
+| Inline load preparation, low-load axial induction and residual in Fortran | 1.0035 |
+| Also inline the tangential-ratio calculation (experiment) | 0.9872 |
+| Reuse the yaw cosine with the three stages in Fortran (experiment) | 0.9710 |
+| Final source, rebuilt and repeated separately | 0.9697 |
+
+In the final repeat, the unchanged overlay measured 1.1210. The final
+source reduced the median time from 40.45 to 34.91 ns/call, compared
+with 35.99 ns/call for the pin in the final pairs. Individual call
+removals were noisy. Combining the three small scalar stages accounted
+for most of the improvement. The residual also regains the original
+short-circuit between the two singularity checks. The non-momentum
+branch reuses the yaw cosine and recomputes it after the pin's near-zero
+yaw correction. The momentum branch leaves its own threshold calculation
+in the existing Glauert routine. The common critical-induction helper
+keeps the original default-kind 0.35 literal.
+
+Both the renamed pin and the final candidate matched all 20 saved
+records bitwise. All 15 BEMT CTests passed across Serial R4, Serial R8
+and OpenMP R8. The same 145-node polar deck ran in each full AeroDyn
+driver with four OpenMP threads and one OpenBLAS thread. Five measured
+triplets after warmup gave median times of 5.406 s (pin), 5.493 s
+(previous overlay) and 5.720 s (final). Median paired ratios were
+0.961 and 1.068 for the previous and final overlays. Timing varied
+enough that the driver results establish no end-to-end gain. All
+18 binary payloads matched the pin, excluding generated descriptions.
+A separate high-precision text run with ES26.17E3 matched all 800
+samples, channel headers and units.
+
+Local evidence lives under build-bemt-ablation in pinned.csv,
+final-replay.csv and final/driver.csv. The diagnostic driver relinks
+the two changed production objects with the saved OpenMP overlay
+libraries. This follow-up uses one polar deck and does not replace the
+earlier full regression or the 2D P2 sweep.
+
+### 145-node polar driver timing and stage attribution
+
+Repeated the same 800-step Release R8 polar deck against 12fa3fc.
+The uninstrumented runs used four OpenMP threads and one OpenBLAS
+thread. The build at 5420b5f and the optimized build came from the
+preceding experiment. There was one warm-up triplet and 12 measured
+triplets. Each of the six launch orders occurred twice.
+
+| Paired comparison | Median wall ratio | 96% median interval | Median process CPU ratio |
+| --- | ---: | ---: | ---: |
+| Previous overlay / pin | 1.0030 | 0.9540–1.0977 | 1.0002 |
+| Optimized overlay / pin | 1.0554 | 0.9312–1.1248 | 1.0600 |
+| Optimized / previous overlay | 1.0388 | 0.9596–1.1338 | 1.0378 |
+
+Intervals use the third and tenth order statistics of the 12 paired
+ratios (96.1% nominal coverage under independent continuous runs).
+Optimized/pin wall ratios ranged from 0.9210 to 1.3542. The corresponding
+process CPU interval was 0.9309–1.0971. The medians favor the pin, but
+run-to-run variation prevents attributing a stable regression or
+speedup to the optimization.
+
+An additional eight alternating pairs used affinity mask 0xF for both
+drivers while retaining four OpenMP threads. After discarding one warm-up
+pair, the median times were 4.293 s for the pin and 4.281 s for the
+optimized overlay. The median paired wall ratio was 0.9994 (range
+0.9227–1.0504, 93% nominal median interval 0.9841–1.0139).
+The paired process CPU ratio was 0.9963 (interval 0.9705–1.0078).
+The unrestricted 5% timing gap did not reproduce under shared
+fixed affinity. These data support parity for this deck and host.
+
+Stage instrumentation was built into disposable copies and run in
+three rotated triplets. Every invocation checked the output against
+the same pin payload. Table entries are the median seconds for a stage.
+Nested stages overlap. The per-node probes time one call in 128 and
+scale to the call count, including clock overhead (about 15 ns per
+back-to-back clock pair). They are useful for attribution and should
+not substitute for the uninstrumented comparison.
+
+| Stage | Pin s | Previous overlay s | Optimized s |
+| --- | ---: | ---: | ---: |
+| Case initialization | 0.333 | 0.318 | 0.281 |
+| All driver time steps | 4.562 | 4.661 | 5.221 |
+| ADI state updates | 2.997 | 3.058 | 3.362 |
+| ADI output calculation | 1.513 | 1.550 | 1.804 |
+| BEMT state updates | 2.055 | 2.128 | 2.403 |
+| BEMT output calculation | 0.674 | 0.703 | 0.833 |
+| Inflow-angle solve (UpdatePhi) | 1.091 | 1.129 | 1.272 |
+| BEMT induction outputs | 0.571 | 0.591 | 0.662 |
+| UA update and output (separate samples) | 0.419 / 0.397 | 0.457 / 0.429 | 0.490 / 0.508 |
+| Airfoil coefficient evaluation (sampled) | 0.426 | 0.422 | 0.478 |
+| Polar inductionFactors2 (sampled) | 0.202 | 0.223 | 0.195 |
+| DBEMT update (sampled) | 0.058 | 0.055 | 0.061 |
+
+All variants made 2,931,215 polar induction calls and the same number
+of airfoil coefficient calls. The polar routine occupies roughly 4%
+of step wall time even with probe overhead. Applying the preceding
+isolated improvement of about 5.54 ns/call to this count gives about
+16 ms per run, or 0.36% of the pin step wall time. This explains why
+an improvement at the routine boundary is hard to resolve at driver
+level. The largest absolute differences occur inside ADI state
+updates and output. Unchanged UA routines also took longer in the
+optimized run set, so those differences cannot isolate a causal
+regression in the changed kernel. The stage census points to the
+inflow-angle solve and airfoil and UA work ahead of further tuning of
+the small induction arithmetic.
+
+All 39 unrestricted, 18 fixed-affinity and nine instrumented driver
+runs matched the baseline .outb payload byte for byte, excluding its
+generated description. There were no production changes in this timing
+follow-up. Saved logs and scripts are under build-bemt-ablation.
+balanced.py writes balanced/driver.csv, affinity.py writes
+affinity/driver.csv and profile.py writes profile/stages.csv.

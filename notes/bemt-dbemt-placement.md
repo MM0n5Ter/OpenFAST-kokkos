@@ -255,3 +255,17 @@ closes the migrated branch and sentinel checks. The CPU host path
 passes the scoped API and regression gates. Device placement remains
 ineligible. The matrix records the separate performance exclusion,
 CUDA gap and incomplete effort data.
+
+The [polar induction follow-up](../tests/bemt/unit.md#polar-induction-cpu-optimization-on-2026-12-11)
+keeps load preparation, low-load axial induction and the residual
+in the Fortran caller. It also reuses the yaw cosine when computing
+the non-momentum threshold. The saved-input replay cleared local
+parity against 12fa3fc with bitwise results. The separate 145-node
+driver comparison showed no end-to-end timing gain.
+
+The [balanced timing and stage profile](../tests/bemt/unit.md#145-node-polar-driver-timing-and-stage-attribution)
+for the 145-node polar deck found a median wall ratio of 0.9994
+against the pin under fixed affinity. The polar induction routine
+accounts for roughly 4% of instrumented step time. Most time is in
+the surrounding updates and output calculations. All saved binary
+payload comparisons passed.

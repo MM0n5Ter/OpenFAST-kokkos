@@ -102,24 +102,6 @@ module BEMTUnCoupled
          real(R8Ki), value :: a, c0, c1, c2
          real(R8Ki), intent(out) :: coefficients(5)
       end subroutine ofk_bemt_thrust_quartic
-      subroutine ofk_bemt_load_3d(blades, chord, radius, two_pi, normal, loss, sine, slope, &
-                                  vx, cant_cosine, cant_cosine_r8, correction, sigma, k, vx_corrected, k_correction) &
-#ifdef OPENFAST_DOUBLE_PRECISION
-            bind(C, name='ofk_bemt_load_3d_r8')
-#else
-            bind(C, name='ofk_bemt_load_3d_r4')
-#endif
-         import :: ReKi, R8Ki, c_int
-         integer(c_int), value :: blades
-         real(ReKi), value :: chord, radius, normal, loss, slope, vx, cant_cosine, correction
-         real(R8Ki), value :: two_pi, sine, cant_cosine_r8
-         real(R8Ki), intent(out) :: sigma, k, vx_corrected, k_correction
-      end subroutine ofk_bemt_load_3d
-      function ofk_bemt_axial_3d(k, vx_corrected) bind(C, name='ofk_bemt_axial_3d') result(induction)
-         import :: R8Ki
-         real(R8Ki), value :: k, vx_corrected
-         real(R8Ki) :: induction
-      end function ofk_bemt_axial_3d
       subroutine ofk_bemt_glauert_coefficients(k, yaw_tan, coefficients) bind(C, name='ofk_bemt_glauert_coefficients')
          import :: R8Ki
          real(R8Ki), value :: k, yaw_tan
@@ -139,13 +121,6 @@ module BEMTUnCoupled
          real(R8Ki), intent(out) :: a, ap, kp, residual
          logical(c_bool), intent(out) :: valid
       end subroutine ofk_bemt_induction_2d
-      function ofk_bemt_residual_3d(sine, cosine, vx, vy, a, ap, axial_limit, tangential_limit) &
-            bind(C, name='ofk_bemt_residual_3d') result(residual)
-         import :: R8Ki, c_bool
-         real(R8Ki), value :: sine, cosine, vx, vy, a, ap
-         logical(c_bool), value :: axial_limit, tangential_limit
-         real(R8Ki) :: residual
-      end function ofk_bemt_residual_3d
    end interface
 #endif
 contains
@@ -892,10 +867,10 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
    real(ReKi), intent(in) :: Vy             !< velocity component [u%Vy]
    real(ReKi), intent(in) :: drdz, cantAngle
    real(ReKi), intent(in) :: F              !< hub/tip loss correction factor
-   real(ReKi), intent(in) :: CHI0              !< Yaw 
+   real(ReKi), intent(in) :: CHI0              !< Yaw
    logical,    intent(in) :: wakerotation   !< Include tangential induction in BEMT calculations [flag] [p%useTanInd]
    logical,    intent(in) :: MomentumCorr   !< Include tangential induction in BEMT calculations [flag] [p%useTanInd]
-   real(ReKi), intent(in) :: xVelCorr       
+   real(ReKi), intent(in) :: xVelCorr
    ! out
    real(ReKi), intent(out) :: fzero_out     !< residual of BEM equations
    real(ReKi), intent(out) :: a_out         !< axial induction [y%axInduction]
@@ -903,50 +878,50 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
    logical,    intent(out) :: IsValidSolution !< this is set to false if k<=1 in the propeller brake region or k<-1 in the momentum region, indicating an invalid solution
    real(ReKi), intent(out) :: k_out
    real(ReKi), intent(out) :: kp_out
-   
+
    ! local variables
    ! NOTE!!!  Double precision is used here to help the numerics which become
    !          poorly behaved in the vicinity of phi = 0.0
 
    real(R8Ki)            :: sigma_p           ! local solidity (B*chord/(TwoPi*r))
    real(R8Ki)            :: sphi, cphi        ! sin(phi), cos(phi)
-   real(R8Ki)            :: k, kp             ! non-dimensional parameters 
+   real(R8Ki)            :: k, kp             ! non-dimensional parameters
    real(R8Ki)            :: VxCorrected, kCorrectionFactor, kpCorrectionFactor
    real(R8Ki)            :: effectiveYaw !
-   
-   
+
+
    real(R8Ki)            :: k0
    real(R8Ki)            :: ac             !< Critical axial induction factor value above which the high thrust correction is used
    real(R8Ki)            :: H              ! scaling factor to gradually phase out tangential induction when axial induction is near 1.0
    real(R8Ki)            :: fzero, a, ap   ! double precision versions of output variables of similar name
-   
+
    real(R8Ki), parameter :: InductionLimit = 1000000.0_R8Ki
-   
+
+   real(R8Ki) :: yaw_cos
+
    IsValidSolution  = .true.
-   
+
    !.....................................................
    ! Some special cases have already been taken care of in BEMTU_InductionWithResidual, the only routine that calls this function
    !.....................................................
-   
+
    !.....................................................
    ! Temporary variables:
    !.....................................................
    effectiveYaw = abs( CHI0 )
-   if (equalrealnos(cos(effectiveYaw),0.0_R8Ki)) then
+   yaw_cos = cos(effectiveYaw)
+   if (equalrealnos(yaw_cos,0.0_R8Ki)) then
         effectiveYaw = effectiveYaw + sqrt(epsilon(effectiveYaw))
+        yaw_cos = cos(effectiveYaw)
    endif
    !effectiveYaw =  min( 40.0_R8Ki*D2R, effectiveYaw )
    sphi = sin(real(phi,R8Ki))
    cphi = cos(real(phi,R8Ki))
-   
+
    !.....................................................
    ! compute axial induction factor:
    !.....................................................
-#ifdef OPENFAST_KOKKOS
-   call ofk_bemt_load_3d(int(B,c_int), chord, r, TwoPi_R8, cn, F, sphi, drdz, Vx, cos(cantAngle), &
-                         cos(real(cantAngle,R8Ki)), xVelCorr, sigma_p, k, VxCorrected, kCorrectionFactor)
-   kpCorrectionFactor = kCorrectionFactor
-#else
+   ! Keep the small scalar stages in this routine so registers survive between stages.
    sigma_p = B*chord/(TwoPi_R8*r)  ! local solidity
    k = sigma_p*cn/(4.0_R8Ki*F*sphi*sphi)*drdz
 
@@ -957,65 +932,55 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
    k = k*kCorrectionFactor**2
 
 
-#endif
-   ac = ac_val(effectiveYaw)
-   k0 = ac / (1.0_R8Ki-ac)
-   if (.not.MomentumCorr) then 
+   if (.not.MomentumCorr) then
+       ac = ac_from_cos(yaw_cos)
+       k0 = ac / (1.0_R8Ki-ac)
        if (k <= k0 ) then
-#ifdef OPENFAST_KOKKOS
-           a = ofk_bemt_axial_3d(k, VxCorrected)
-#else
            if (VxCorrected > 0.0) then
                a = k/(k+1.0)
            else
                a = k/(k-1.0)
            end if
-#endif
            H = 1.0_R8Ki
        else
            call axialInductionFromEmpiricalThrust( effectiveYaw, phi, k, F, a, H, skewConvention=MomentumCorr, quarticVersion=MomentumCorr )
        endif
-   else       
+   else
       ! --- Using convention of axial induction where "a" is "an" (Wn = -an Un)
-       call axialInductionFromGlauertMomentum(effectiveYaw, phi, k, F, a, H) 
+       call axialInductionFromGlauertMomentum(effectiveYaw, phi, k, F, a, H)
        a = sign(a,k)
    endif
 
-   
+
    !.....................................................
    ! compute tangential induction factor:
    !.....................................................
-   if (wakerotation) then 
+   if (wakerotation) then
       call getTangentialInduction(a, cphi, sphi, Vx, F, kpCorrectionFactor, sigma_p, ct, VxCorrected, effectiveYaw, H, MomentumCorr, ap, kp)
-   else 
-      
-      ! we're not computing tangential induction:       
+   else
+
+      ! we're not computing tangential induction:
       ap = 0.0_R8Ki
       kp = 0.0_R8Ki
-      
+
    end if
 
    !.....................................................
    ! error function (residual)
    !.....................................................
-#ifdef OPENFAST_KOKKOS
-   fzero = ofk_bemt_residual_3d(sphi, cphi, VxCorrected, real(Vy,R8Ki), a, ap, &
-                               logical(EqualRealNos(a,1.0_R8Ki),c_bool), logical(EqualRealNos(ap,-1.0_R8Ki),c_bool))
-#else
-   if ( EqualRealNos(a,1.0_R8Ki)) then 
+   if ( EqualRealNos(a,1.0_R8Ki)) then
       fzero = - cphi/(Vy*(1.0_R8Ki+ap))
    elseif (EqualRealNos(ap,-1.0_R8Ki)) then
        fzero = sphi/(1.0_R8Ki-a)
    else
        if (momentumCorr) then
-           fzero = sphi/(1.0_R8Ki-a) - VxCorrected/Vy*cphi/(1.0_R8Ki+ap)!sphi*Vy(1.0_R8Ki+ap) - cphi*(1.0_R8Ki-a)*VxCorrected  !sphi*Vy*(1.0_R8Ki+ap) - cphi*VxCorrected*(1.0_R8Ki-a)!cphi/(1.0_R8Ki+ap)*(1.0_R8Ki-a)-sphi*Vy/VxCorrected 
+           fzero = sphi/(1.0_R8Ki-a) - VxCorrected/Vy*cphi/(1.0_R8Ki+ap)!sphi*Vy(1.0_R8Ki+ap) - cphi*(1.0_R8Ki-a)*VxCorrected  !sphi*Vy*(1.0_R8Ki+ap) - cphi*VxCorrected*(1.0_R8Ki-a)!cphi/(1.0_R8Ki+ap)*(1.0_R8Ki-a)-sphi*Vy/VxCorrected
        else
            fzero = sphi/(1.0_R8Ki-a) - VxCorrected/Vy*cphi/(1.0_R8Ki+ap)
        endif
-              
+
    endif
 
-#endif
 
    ! Convert from double to ReKi
    fzero_out = real( fzero, ReKi )
@@ -1030,12 +995,15 @@ end subroutine inductionFactors2
 !! Note: since we use the convention for a such that "Wn =- an Un" (and not Wn = - a0 U0)
 !! Then an = a0/cos(chi)
 real(R8Ki) function ac_val(chi)
-   implicit none
    real(R8Ki), intent(in) :: chi
-   ac_val = 0.35/cos(chi) ! See e.g. Spera
-   ! NOTE: since we use continuation at a=1, we want ac_val to remain far away from 1, so we clip it
-   ac_val = min( ac_val, 0.5_R8Ki )   
+   ac_val = ac_from_cos(cos(chi))
 end function ac_val
+
+pure real(R8Ki) function ac_from_cos(yaw_cos)
+   real(R8Ki), intent(in) :: yaw_cos
+   ! Keep the default-kind literal used by the pin.
+   ac_from_cos = min(0.35/yaw_cos, 0.5_R8Ki)
+end function ac_from_cos
 
 !-----------------------------------------------------------------------------------------
 !> Solve for `a` by equating thrust between

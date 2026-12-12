@@ -105,17 +105,6 @@ static double residual_2d(double sine, double cosine, double lambda,
   return axial_term - cosine / lambda * (1.0 - kp);
 }
 
-extern "C" double ofk_bemt_residual_3d(double sine, double cosine, double vx, double vy,
-                                        double a, double ap, bool axial_limit,
-                                        bool tangential_limit) {
-  if (axial_limit) {
-    return -cosine / (vy * (1.0 + ap));
-  }
-  if (tangential_limit) {
-    return sine / (1.0 - a);
-  }
-  return sine / (1.0 - a) - vx / vy * cosine / (1.0 + ap);
-}
 
 namespace {
 
@@ -190,41 +179,6 @@ extern "C" void ofk_bemt_induction_2d_r8(double k, double loss, double limit, do
                axial, tangential, kp, residual, valid);
 }
 
-namespace {
-
-template <typename Real>
-void prepare_load_3d(int blades, Real chord, Real radius, double two_pi, Real normal, Real loss,
-                     double sine, Real slope, Real vx, Real cant_cosine, double cant_cosine_r8,
-                     Real correction, double* sigma, double* k, double* vx_corrected,
-                     double* k_correction) {
-  *sigma = (blades * chord) / (two_pi * radius);
-  *k = *sigma * normal / (4.0 * loss * sine * sine) * slope;
-  *vx_corrected = vx * cant_cosine + correction;
-  *k_correction = 1.0 + correction / (vx * cant_cosine_r8);
-  *k *= *k_correction * *k_correction;
-}
-
-}  // namespace
-
-extern "C" void ofk_bemt_load_3d_r4(int blades, float chord, float radius, double two_pi, float normal,
-                                    float loss, double sine, float slope, float vx, float cant_cosine,
-                                    double cant_cosine_r8, float correction, double* sigma, double* k,
-                                    double* vx_corrected, double* k_correction) {
-  prepare_load_3d(blades, chord, radius, two_pi, normal, loss, sine, slope, vx, cant_cosine,
-                  cant_cosine_r8, correction, sigma, k, vx_corrected, k_correction);
-}
-
-extern "C" void ofk_bemt_load_3d_r8(int blades, double chord, double radius, double two_pi, double normal,
-                                    double loss, double sine, double slope, double vx, double cant_cosine,
-                                    double cant_cosine_r8, double correction, double* sigma, double* k,
-                                    double* vx_corrected, double* k_correction) {
-  prepare_load_3d(blades, chord, radius, two_pi, normal, loss, sine, slope, vx, cant_cosine,
-                  cant_cosine_r8, correction, sigma, k, vx_corrected, k_correction);
-}
-
-extern "C" double ofk_bemt_axial_3d(double k, double vx_corrected) {
-  return vx_corrected > 0.0 ? k / (k + 1.0) : k / (k - 1.0);
-}
 
 extern "C" void ofk_bemt_glauert_coefficients(double k, double yaw_tan, double* coefficients) {
   const double yaw_squared = yaw_tan * yaw_tan;
