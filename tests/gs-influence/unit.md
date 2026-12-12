@@ -1,13 +1,13 @@
 # gs-influence (aerodyn-step sub-unit S3)
 
-Status: **kernel + L0 phase (2026-12-11): done; every gate of the phase PASS (host DP and SP, CUDA A100 MIG).** Shim: next phase (design below; `AeroDyn.f90` is not edited in this phase). Brief: `notes/agent-briefs/2026-12-11-u5-s3-gs-influence-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §9, §10 (row S3). Sibling: `tests/tower-influence/` (S2).
+Status: **kernel + L0 phase (2026-12-11): done; every gate of the phase PASS (host DP and SP, CUDA A100 MIG).** **Shim phase (2026-12-11, brief `2026-12-11-u5-s3-gs-influence-shim.md`): done; the serial no-Kokkos path applied, the shim wired into the `AeroDyn.f90` overlay, every system gate PASS (see "Shim phase").** Brief: `notes/agent-briefs/2026-12-11-u5-s3-gs-influence-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §9, §10 (row S3). Sibling: `tests/tower-influence/` (S2).
 
 ## What it is
 The general support structure (GS) influence on the blade inflow, and the GS drag loads:
 - `GSInfl`, 3 calls per step with BEM (from `SetDisturbedInflow:3386`, after the tower), on every blade node, looping over every GS member;
 - `ADGS_CalcOutput`, once per `RotCalcOutput` (`:2481`), when `GSAero /= 0`.
 
-Two host kernels behind the unchanged Fortran routines: `ofk_gs_infl_r8/_r4` (pointwise over blade nodes, sequential over members) and `ofk_gs_load_r8/_r4` (serial: members share nodes, so the accumulation order is the pin's). Only the r-tests `ad_5MW_GSPotent` and `ad_AWT_GSShadow` use a GS (one member each).
+Two host kernels behind the unchanged Fortran routines: `ofk_gs_infl_r8/_r4` (pointwise over blade nodes, sequential over members) and `ofk_gs_load_r8/_r4` (serial: members share nodes, so the accumulation order is the pin's). R-tests with a GS: `ad_5MW_GSPotent` and `ad_AWT_GSShadow` (one member each, `GSAero` off) and **`5MW_Land_QuadRotor_DLL_WSt_OLAF`** (12 members on 9 joints, `GSPotent` 1, `GSAero` on: the only r-test where the GS loads reach an output, through SubDyn). The kernel phase listed only the first two (it searched case names, not input values).
 
 ## Files
 | Path | Role |
@@ -24,6 +24,7 @@ Two host kernels behind the unchanged Fortran routines: `ofk_gs_infl_r8/_r4` (po
 | `tests/gs-influence/gs_shim_l0.f90` | the PORT side: the shim routines designed for the overlay, run by L0 |
 | `tests/gs-influence/l0_gs.f90` | L0 driver (fixed cases, random cases, A6/A7/P6) and timing (`OFK_L0_PERF=1`) |
 | `tests/gs-influence/mutate.py`, `mut.sbatch`, `r7_threads.sh`, `timing.sbatch`, `gpu_mig.sbatch`, `CMakeLists.txt` | mutations, R7, timing job, CUDA job, test tree |
+| `tests/gs-influence/sys_gs.sh`, `strike_gs.sh`, `cpu_sys.sbatch`, `perf.sbatch`, `mutate_sys.py`, `mutsys.sbatch` | shim phase: system A/B harness (3 paths, per-step dumps), GS-strike case, R6/R7 job, P2/P4 job (uses `tests/tower-influence/hp_summary.py`), system mutations |
 
 Build trees (standalone test trees, none is an OpenFAST build), `opt/build/`: `u9-gs-omp` (DP), `u9-gs-omp-sp` (SP), `u9-gs-cuda-a100` — **safe**. `u9-gs-mut`, `u9-gs-mut-sp`, copy `u9-gs-mut-root` — **unsafe** (mutants; restored after each mutation, but treat as scratch). Logs: `opt/build/u9-jobs/`.
 
@@ -66,6 +67,7 @@ C API (`gs_influence.hpp`): `ofk_gs_infl_r8/_r4(key, nNodes, nMem, memOff, nodeI
 - Different: per member slot tables (`R`, `Cd`, `TI` indexed by member node, not global node); diameter `(ep2*2)*R1 + (ep*2)*R2` (`:7002`); NearestPoint always tapers (no option 2a) with the axis from the element adjacent to the nearest node, summed in double then rounded (`:7137-7146`), not `Orientation(3,:)`; `CalculateGSInfluence` returns potential flow and shadow separately; the `|v|^6` partition-of-unity blend and the root-sum-square across members (`:6698-6726`); `min(GSClrnc, ·)` across members; the strike stops the member loop.
 
 ## Placement (decision #16) and dispatch
+- **Serial calls do not start Kokkos or take the handle** (the tower's GPU-host fix, applied in the shim phase): a `GSInfl` call that runs the serial loop (no device path, no `OFK_GS_PAR_MIN`/forced threshold) and every `ADGS_CalcOutput` call run the same `run_host`/`load` body on a per-thread scratch (`P`, `Vr`, strike flags) with the member tables read from the caller's packed arrays; the structure checks (`-2`) are made per call (`check_tables`, O(slots)). Kokkos, the handle, the shadow tables and `ofk_gs_stats` are used only by the `parallel_for` and device paths. The banner then says `host threads=- (Kokkos not started by gs-influence: serial calls)`; that is what every r-test run printed (perf jobs).
 - Host execution space in every build. Device path (`DefaultExecutionSpace`, same body, staging copies, tables in the handle): off by default, `OFK_GS_NMIN=n` turns it on for calls with ≥ n points. In a host build it runs on OpenMP: that is how the CPU L0 tests it.
 - **Host loop: serial by default** (the tower's Q6 rule: `GSInfl` is a blade-node call and the pin's `GSInfl` has no OpenMP). `OFK_GS_PAR_MIN=<points × member slots>` turns `parallel_for` on from that size. Measured below (P4): serial wins or ties at the r-test sizes; `parallel_for` wins clearly only from about 2 000 pairs (4 members).
 - `ADGS_CalcOutput`: serial host loop always (0.4–1.2 µs per call).
@@ -191,7 +193,60 @@ The L0 port side `tests/gs-influence/gs_shim_l0.f90` holds the exact bodies. In 
 7. **Call sites stay**: `SetDisturbedInflow:3386` (`GSInfl`) and `RotCalcOutput:2481` (`ADGS_CalcOutput`) are not edited. No overlap with S2's lines (`:5981-6556`) or S4's (`:3323-4282`); the `#include` sits next to S2's in the specification part (merge through the lane owner, §11).
 8. **Gates for the shim phase**: A1 (`_MOD_` list unchanged: the two new routines and `pack_members` are private), A2, A5 (OFF and SP builds), R6 on `ad_5MW_GSPotent`, `ad_AWT_GSShadow` (+ the ctest set of S2), R7, P2 on the two GS r-tests (fomp and the cuda-a100 host), a system GS-strike case (no r-test has one: build it like S2's `strike.sh`, a blade passing through an enlarged GS member), and the L0 again.
 
+## Shim phase (2026-12-11)
+**Kernel change first (the tower's GPU-host fix, `gs_influence.cpp`, dispatch only; strict/fast arithmetic unchanged):** serial calls bypass Kokkos and the handle (see "Placement"). **L0 change (said here because it is a test edit):** `l0_gs_handles` asserted 12 handle-path calls per instance (6 `GSInfl` + 6 loads) for every variant; now loads never take the handle, so the A6/A7/P6 counts are checked on the handle variants only (`parallel_for`, device) with 6 calls, and the serial variants must create **no** handle (`ofk_gs_stats` returns 1 for both keys). Outputs are still compared for all 6 variants. New L0 mutations 42–45 (serial path: `Vr` aliases `P` in the scratch; last strike reported; radius read from `Cd`; loads: `Cd` read from `TI`).
+
+**Overlay change** (`src/modules/aerodyn/src/AeroDyn.f90`, 159 lines added, 0 removed; the `OFK_ADW`, `OFK_WW`, `OFK_TWR` blocks untouched): the `#include "gs-influence/ofk_gs_influence.inc"` + `OFK_GS_INFL`/`OFK_GS_LOAD` macros after S2's block in the specification part; the 6-line `ofk_gs_enabled()` switch at the top of the executable parts of `ADGS_CalcOutput` and `GSInfl`; `GSInfl_ofk`, `ADGS_CalcOutput_ofk`, `pack_members` after `GSInfl_NearestPoint` under `#ifdef OPENFAST_KOKKOS`, **verbatim** from `gs_shim_l0.f90` (inserted by script from the file's text). The iso_c_binding `use` is S2's. No CMake change. `OFK_GS=fortran` runs the pin's body in the same binary. Accepted (orchestrator, mirrors S2): Q1 clearance quirk reproduced, Q2 verbose print not reproduced, Q3 fatal error on a malformed member, Q6 fast mode kept.
+
+Build trees (`opt/build/`): `ov9-omp` (all targets, ctest), `ov9-fomp` (`aerodyn_driver openfast`), `ov9-off` (`aerodynlib`), `ov9-sp` (omp, `DOUBLE_PRECISION=OFF`, `aerodyn_driver`), `ov9-cuda-a100` (`aerodyn_driver openfast`): **safe**. `u9-gs-mutsys`, `u9-gs-mutsys-root` (system mutants), `u9-gs-mut*` (L0 mutants): **unsafe**. Logs `opt/build/u9-jobs/`, outputs `opt/build/u9-<what>-<job>/`.
+
+**System cases** (`sys_gs.sh`; each run as `OFK_GS=fortran`, all pin paths `OFK_GS=fortran OFK_TWR=fortran OFK_WW=fortran OFK_ADW=fortran`, default; every output file + the `OFK_ADW_DUMP` per-step dump of `DisturbedInflow`): `gspot`, `gsshad` (the two r-tests as shipped), `gsmix` (5MW with GSPotent 2 = Bak, GSShadow 2 = Eames, GSAero on, 3 members sharing joints, one reversed; TwrPotent 1 on a half-diameter tower because the pin writes `BNClrnc` only with tower influence on, `AeroDyn_IO.f90:2350`; outputs `B{1,2,3}N{1,2,3}Clrnc` read 3.37–4.38 m), `awtmix` (AWT with GSPotent 1, GSShadow 2, GSAero on, same tower trick), `quad` (`5MW_Land_QuadRotor_DLL_WSt_OLAF`, TMax 2; its full 5 s run is in R6), `combined` (no GS). Every case printed the `[ofk_gs]` banner except `combined` (no GS: the kernel is never called). **GS strike** (`strike_gs.sh`): `ad_5MW_GSPotent` with the member's bottom diameter ×6.5, TMax 4 s; scan: ×5 never strikes, ×6.5 strikes at t = 1.025 s (row 82 of 320), ×8 at row 74; any factor ≥ 3 on the **top** diameter strikes at t = 0 at the blade roots (that is why only the bottom is scaled).
+
+### Gates (shim phase)
+| Gate | Result | Evidence |
+|---|---|---|
+| Build | **PASS** ov9-omp/fomp/off/sp/cuda-a100, 0 errors | `u9-jobs/build-ov9.log` |
+| Unit L0 (after the fix) | **PASS** 5/5 ctest DP and SP (`u9-gs-omp`, `u9-gs-omp-sp`): 339 cases, 0 differing values, ref-vs-ref 0, `l0_gs_handles` pass | login node |
+| L0 dispatch mutations | **PASS** 7/7 caught on both trees: 33–35 (handle path, as before) and new 42–45 (serial path) | job 2720817 |
+| Sibling harnesses | **PASS** tower L0 5/5 (`u8-twr-omp`, not rebuilt); `sys_twr.sh` 14/14 (13 cases + strike); `l0_adw.sh` 19/19; `l0_ww.sh` 11/11 (on ov9-omp) | job 2720972 |
+| Class B / A, system (R6 outputs) | **PASS**: 561 output files per ctest run; default vs `OFK_GS=fortran` strict and fast, vs all pin paths strict: **2 differ in every pair**, the two `.ModeShapeVTK.chkp` checkpoint files that change between any two runs (as in S2, also fortran vs fortran there); every other file bitwise | job 2720972 (`u9-sys-2720972/cmp.*.log`) |
+| Class B / A, GS cases (`sys_gs.sh`) | **PASS** 6/6 at strict 1 thread and at fast 8 threads, DP: 0 differing files default vs `OFK_GS=fortran` and vs all pin paths, adw dump included (`quad` dump 1.8 GB) | job 2720972 |
+| GS strike | **PASS** (DP strict 1 thr, DP fast 8 thr, SP): both rc 1, the warning + "…SetDisturbedInflow:GSInfl:Generalized support structure strike." (2 lines each) in `Dvr_TimeStep`, masked stdout identical (fortran vs fortran also identical), same abort row 82 (t = 1.025 s), output files byte-identical | job 2720972; `u9-jobs/sysgs-sp.verdicts` |
+| SP build | **PASS**: `ov9-sp`, gspot, gsshad, gsmix, awtmix, combined, strike: 0 differing files, all three paths | `u9-jobs/sysgs-sp.verdicts` |
+| A1 | **PASS**: ' T ' `_MOD_` symbols of `libaerodynlib.a`: ov-pin 787 = ov9-off 787 (same set); ov9-omp 790, none missing, the 3 added are 4b's (`fvw_subs`); `GSInfl_ofk`, `ADGS_CalcOutput_ofk`, `pack_members` private | `u9-jobs/a1.*.txt` |
+| A2 | **PASS**: `AeroDyn.f90` preprocesses to the pin without `OPENFAST_KOKKOS` (709 lines under `#ifdef`, S1/4b/S2 included) | `tests/circulation-solve/a2.sh` |
+| A5 | **PASS**: 76 `.mod` identical; `AeroDyn.f90.o` differs in 3 of 101 734 lines, all source-line immediates of runtime I/O calls (the include shifts line numbers; same class as S1/4b/S2); FVW objects as before (4b) | `u9-jobs/a5.log` |
+| A6 | **PASS**: `quad` (4 rotors; `GSInfl` is called per rotor with the one `p_AD%GS`, pin `:3386`) bitwise default = fortran = all pin paths; with the serial default no handle exists at all; the handle path is checked at L0 (`l0_gs_handles`, two instances alternated) | job 2720972 |
+| R6 | **PASS**: 63 tests, 61/63 in all six runs (default/fortran × strict/fast, all pin paths strict, default fast 8 threads), same pass/fail set; the 2 failures are the pin's own (`5MW_Land_BD_Linear`, `MHK_RM1_Floating_MR_Linear`, S2 Q7) | job 2720972 |
+| R7 | **PASS**: ctest default fast 1 thread vs 8 threads: 561 files, only the 2 checkpoint files differ (`5MW_Land_QuadRotor_DLL_WSt_OLAF` outputs included); perf jobs: run 1 = run 2 for every case and config. Note: the `R7` lines of job 2720972 compare `sys_gs.sh` strict-1-thread vs fast-8-threads (a script slip: mode and threads changed together); the 5 driver cases are equal even so, `quad` differs (2 files) because OLAF's fast mode is not class B to strict (other units); not a thread effect, see the ctest pair | jobs 2720972, 2721197, 2721198 |
+| Shim mutations (system) | **7 of 9 caught**; the 2 missed are unobservable at system level (the strike aborts) and caught at L0 (36 equivalent, 37) | jobs 2720973 (0–5), 2721196 (6–8) |
+| P2/P4 | **PASS** (no case slower outside the noise; table below) | jobs 2721197, 2721198 |
+
+### System mutations (`mutate_sys.py`, copy `u9-gs-mutsys-root`, tree `u9-gs-mutsys`)
+| # | Mutation | Result |
+|---|---|---|
+| 0 | write-back: `DisturbedInflow` of the strike node written before the strike test | missed: **unobservable** (the caller aborts on the fatal strike; the kernel never writes a striking point's inflow, so it is also a no-op); L0 mutation 36 (equivalent) |
+| 1 | write-back: points reversed (`nPts+1-i`) | caught (gspot, gsmix, strike) |
+| 2 | strike member: strike test dropped | caught (strike) |
+| 3 | strike member: `GSClrnc` of the strike node written after the strike test | missed: **unobservable** (differs only at the aborting call); caught at L0 (mutation 37) |
+| 4 | accumulate vs overwrite: `GSInfl_ofk` starts from zero instead of `DisturbedInflow` | caught (gspot, gsshad) |
+| 5 | accumulate vs overwrite: `ADGS_CalcOutput_ofk` does not zero `GSLoad%Force` | caught (quad) |
+| 6 | member packing order reversed | caught (gsmix, quad) |
+| 7 | packing: radius table from `Cd` | caught (gspot, gsshad, quad) |
+| 8 | blade points without `TranslationDisp` | caught (gspot, gsshad) |
+
+### Timing (P2/P4): interleaved, 5 repetitions, `OFK_MODE=fast`, wall s, median [min–max]; "n.d." = ranges overlap
+| Case | med `omp` 1 thr: fortran → default | med `fomp` 8 thr: fortran → default | cuda-a100 host, 2 thr (= physical cores): fortran → default |
+|---|---|---|---|
+| `ad_5MW_GSPotent` | 2.053 [2.046–2.084] → 1.993 [1.987–2.019] **−2.9% sep.** | 2.090 [2.068–2.095] → 2.019 [2.015–2.049] **−3.4% sep.** | 2.343 [2.295–2.370] → 2.259 [2.241–2.350] −3.6% n.d. |
+| `ad_AWT_GSShadow` | 1.067 [1.048–1.075] → 1.036 [1.033–1.045] **−2.9% sep.** | 1.071 [1.068–1.090] → 1.049 [1.037–1.064] **−2.1% sep.** | 1.264 [1.213–1.307] → 1.228 [1.199–1.279] −2.8% n.d. |
+| `5MW_Land_QuadRotor_DLL_WSt_OLAF` | 88.12 [77.84–92.24] → 79.59 [76.97–99.21] −9.7% n.d. | 45.97 [39.92–51.10] → 46.75 [39.25–53.63] +1.7% n.d. | 32.26 [32.13–41.13] → 31.03 [29.68–40.08] −3.8% n.d. |
+| `5MW_Land_DLL_WTurb` (no GS) | 18.661 [18.461–19.039] → 18.497 [18.448–18.796] −0.9% n.d. | 18.740 [18.570–19.237] → 18.765 [18.661–19.240] +0.1% n.d. | 17.802 [17.726–19.203] → 17.822 [17.778–18.047] +0.1% n.d. |
+
+Jobs 2721197 (med csr063, `Cpus_allowed_list 40-47`, node load ≈ 60) and 2721198 (interactive_gpu ga130, `8-9,56-57` = 2 physical cores, load ≈ 10). Every default run bitwise = its fortran run, run 1 = run 2, rc 0. The two GS driver r-tests are faster with ranges separated on med (their runs are 1–2 s, mostly initialisation); the quad case's spread (±15%) is larger than any GS effect; no case is slower with separated ranges anywhere. The medians that are higher (+1.7%, +0.1%, +0.1%) are inside overlapping ranges: **not distinguishable**. P4 from the ctest sums (job 2720972, `-j 8`, noisy): default vs fortran 1667.0 vs 1672.8 s strict, 1597.3 vs 1607.0 s fast; four tests above 1.10× in the strict pair only (`py_ad_*`, `WP_Stationary_Linear`: no GS in three of them, concurrency noise), none in the fast pair.
+
 ## Open issues (questions)
+- **Q8 (new):** no r-test reaches `ADGS_CalcOutput` through an aerodyn_driver output (`GSLoad` is mapped only in the glue code); only `5MW_Land_QuadRotor_DLL_WSt_OLAF` (GSPotent 1, no shadow) shows the loads. The Bak/Eames/Powles paths at system level come from the constructed `gsmix`/`awtmix` cases only. Add a constructed glue case with GSShadow on, or rely on L0?
 - **Q1 (pin behaviour):** as the tower's #24, `GSClrnc` uses the last on-element element's `r_GSBlade` with the nearest element's diameter (`:6992`, `:6875`). Reproduced (class B). Report upstream together with the tower's Q1?
 - **Q2:** the `NWTC_VerboseLevel == NWTC_Verbose` print in `GSInfl_NearestPoint` (`:7122`) is not reproduced (needs a point whose distances to all member nodes overflow or are NaN; no numeric effect). Same decision as the tower's Q3?
 - **Q3:** `rc = -2` (fatal in the shim) for a member with fewer than 2 nodes or a node index outside the mesh. The pin reads out of bounds there; unreachable from valid input (`NElements ≥ 1`, `:5537`). Acceptable?
@@ -200,8 +255,8 @@ The L0 port side `tests/gs-influence/gs_shim_l0.f90` holds the exact bodies. In 
 - **Q6:** fast mode is arithmetic-identical to strict (FMA-free), as the tower's Q5: kept for uniformity.
 - **Q7:** the GS strike leaves `GSClrnc` at the strike node = minimum over the earlier members (`HUGE` when the first member strikes); the port reproduces it, but no output can show it (every caller aborts).
 
-## Resume
-Nothing open in this phase. Next: the shim phase (design above).
+
 
 ## Cost / status
 Jobs: 2719270, 2719421 (med, mutations), 2719286, 2719353 (med, timing), 2720689 (interactive_gpu, CUDA). No commits, no ledger row (orchestrator).
+Shim phase jobs: 2720817 (med, L0 dispatch mutations), 2720972 (med, R6/class B/R7/sys_gs/sibling harnesses), 2720973 + 2721196 (med, system mutations; 2720973 stopped at mutation 6 on a non-unique pattern, fixed and re-run as 2721196), 2721197 (med, P2/P4), 2721198 (interactive_gpu, cuda-a100 host P2/P4). No commits, no ledger row (orchestrator).

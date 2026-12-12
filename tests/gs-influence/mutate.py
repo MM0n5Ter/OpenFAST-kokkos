@@ -81,6 +81,15 @@ M = [  # name, file, old, new
  ('shim: GSLoad moment not zeroed (:5947)', SHIM, '   y%GSLoad%moment = 0.0_ReKi\n', ''),
  ('shim: loads zeroed also when GSAero is none (:5944)', SHIM, '   IF (p%GSAero==GSAero_none) RETURN\n   y%GSLoad%Force  = 0.0_ReKi\n',
   '   y%GSLoad%Force  = 0.0_ReKi\n   IF (p%GSAero==GSAero_none) RETURN\n'),
+ # 42-45: the serial no-Kokkos path (shim phase, the tower's GPU-host fix)
+ ('serial no-Kokkos path: Vr aliases P in the scratch', ENTRY,
+  '    R *P = s.data(), *Vr = P + g3;\n    std::vector<int>& fls', '    R *P = s.data(), *Vr = P;\n    std::vector<int>& fls'),
+ ('serial no-Kokkos path: last strike reported instead of the first', ENTRY,
+  '        *first = i + 1;\n        break;', '        *first = i + 1;'),
+ ('serial no-Kokkos path: member radius read from Cd', ENTRY,
+  '    g.Rm = Rm;\n    g.Cd = Cd;\n    g.TI = TI;\n    g.P = P;\n    g.Pos = pos;\n    g.Disp = disp;\n    g.Vr = Vr;\n    g.potent',
+  '    g.Rm = Cd;\n    g.Cd = Cd;\n    g.TI = TI;\n    g.P = P;\n    g.Pos = pos;\n    g.Disp = disp;\n    g.Vr = Vr;\n    g.potent'),
+ ('loads (no-handle path): Cd read from TI', ENTRY, '  g.Cd = Cd;\n  g.TI = TI;\n  g.P = P;', '  g.Cd = TI;\n  g.TI = TI;\n  g.P = P;'),
 ]
 env0 = dict(os.environ, OMP_NUM_THREADS='4', OMP_PROC_BIND='false', OFK_L0_CASES='150')
 def run(build):

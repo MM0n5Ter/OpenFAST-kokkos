@@ -757,7 +757,7 @@ end subroutine l0_main
       real(8), allocatable :: P(:,:)
       integer :: it, v
       integer(c_long_long) :: na0, nr, nc, nd, na
-      logical :: ok
+      logical :: ok, hpath
       if (.not. want('l0_gs_handles')) return
       ncase = ncase + 1; ok = .true.
       call std_points(P)
@@ -768,13 +768,14 @@ end subroutine l0_main
       call set_points(cb, P(:,1:50), 2); cb%potent = 2; cb%shadow = 2; cb%pg%GSAero = 1
       do v = 1, NV
          call ofk_gs_set_variant(int(VMODE(v), c_int), VPAR(v), VNMIN(v))
+         hpath = VPAR(v) == 0_c_long_long .or. VNMIN(v) > 0_c_long_long
          call build(ca, pa, ga, ua, ia, ma, ya)
          call build(cb, pa, gb, ub, ib, mb, yb)
          call ofk_gs_free(ga); call ofk_gs_free(gb)
          do it = 1, 6
             call one(ca, ga, ua, ia, ma, ya)
             call one(cb, gb, ub, ib, mb, yb)
-            if (it == 1) then
+            if (it == 1 .and. hpath) then
                if (ofk_gs_stats(ga, int(ReKi, c_int), na0, nr, nc, nd) /= 0) ok = .false.
             end if
             if (it == 3) then   ! A7: in-place change at the same key, then member order changed
@@ -785,14 +786,21 @@ end subroutine l0_main
                gb%Members = gb%Members(2:1:-1); cb%pg%Members = gb%Members
             end if
          end do
-         if (ofk_gs_stats(ga, int(ReKi, c_int), na, nr, nc, nd) /= 0) ok = .false.
-         if (nr /= 2 .or. nc /= 12) then
-            ok = .false.; write(*,'(a,a,2i6)') '  handles: refresh/calls ', trim(VNAME(v)), nr, nc
+         ! GPU-host fix: serial GSInfl calls and every ADGS_CalcOutput call take no handle (and do not start Kokkos);
+         ! only the parallel_for and device variants use the handle, and only GSInfl calls are counted there
+         if (hpath) then
+            if (ofk_gs_stats(ga, int(ReKi, c_int), na, nr, nc, nd) /= 0) ok = .false.
+            if (nr /= 2 .or. nc /= 6) then
+               ok = .false.; write(*,'(a,a,2i6)') '  handles: refresh/calls ', trim(VNAME(v)), nr, nc
+            end if
+            if (na /= na0 .and. it > 1) then   ! P6: allocations only on the first call (refresh with same sizes)
+               ok = .false.; write(*,'(a,a,2i6)') '  handles: allocations grew ', trim(VNAME(v)), na0, na
+            end if
+            if ((VNMIN(v) > 0) .neqv. (nd > 0)) ok = .false.
+         else if (ofk_gs_stats(ga, int(ReKi, c_int), na, nr, nc, nd) == 0 .or. &
+                  ofk_gs_stats(gb, int(ReKi, c_int), na, nr, nc, nd) == 0) then
+            ok = .false.; write(*,'(a,a)') '  handles: serial variant created a handle ', trim(VNAME(v))
          end if
-         if (na /= na0 .and. it > 1) then   ! P6: allocations only on the first call (refresh with same sizes)
-            ok = .false.; write(*,'(a,a,2i6)') '  handles: allocations grew ', trim(VNAME(v)), na0, na
-         end if
-         if ((VNMIN(v) > 0) .neqv. (nd > 0)) ok = .false.
          call ofk_gs_free(ga)                             ! freed key reused with other content
          call one(cb, ga, ub, ib, mb, yb)
          ca%pg%Members(1)%R(2) = ca%pg%Members(1)%R(2) / 1.5_ReKi

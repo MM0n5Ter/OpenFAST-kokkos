@@ -130,6 +130,10 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - A REAL exponent (`x ** (0.5_ReKi*GSBlendExp)` = `x**3.0`) stays a libm `pow` call in gfortran (gcc expands `pow(x,c)` only for c in {-1, 0, 0.5, 1, 2} without -ffast-math): call `pow`, not `x*x*x`. Check with `nm -u` on the oracle object.
   - When the pin returns early on an error (GS strike), a timing with many points can time the early return: make the timing points error-free and have the perf driver print the pin's status.
   - A tolerance guard (`EqualRealNos(den,0)`) needs a fixed case per kind with `den` between 0 and the tolerance, and a zero inflow component so a tiny deficit is not absorbed (SP: spacing at 8 is 1e-6).
+  - Find the r-tests that use a feature by grepping the input **values** (`grep -rE '^\s*[12]\s+GSPotent'`), not the case names: `5MW_Land_QuadRotor_DLL_WSt_OLAF` has 12 GS members and `GSAero` on, the only case where the GS loads reach an output.
+  - A channel can be computed and still be written as invalid: AeroDyn marks `BNClrnc` invalid unless tower influence is on (`AeroDyn_IO.f90:2350`). Check the channel's range in a test output (it read 0.0 everywhere) before relying on it, and turn on what the pin needs to emit it.
+  - After a fatal error, `aerodyn_driver` fills the remaining `.outb` rows with the last computed row: the abort step is the first row from which every row repeats (`strike_gs.sh`), not the file size.
+  - When the serial path bypasses the handle, make the L0 handle test assert that serial variants create **no** handle (`ofk_*_stats` returns 1): that turns the bypass into a checked property.
 
 ## Never
 - Edit `deps/openfast`.

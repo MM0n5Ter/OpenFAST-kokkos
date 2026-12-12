@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace ofk_gs {
 namespace {
@@ -182,13 +183,49 @@ void announce() {
   std::call_once(once, [] {
     const Config& c = config();
     const long long nmin = current_nmin();
-    std::printf("[ofk_gs] gs-influence: mode=%s%s host threads=%d host loop %s device path %s (%s)\n",
+    // host threads are known only once Kokkos is up; serial calls (below) do not start it
+    const std::string thr = Kokkos::is_initialized()
+                                ? std::to_string(Kokkos::DefaultHostExecutionSpace().concurrency())
+                                : std::string("- (Kokkos not started by gs-influence: serial calls)");
+    std::printf("[ofk_gs] gs-influence: mode=%s%s host threads=%s host loop %s device path %s (%s)\n",
                 ofk::mode_name(static_cast<ofk::Mode>(current_mode())), c.mode >= 0 ? " (OFK_GS_MODE)" : "",
-                Kokkos::DefaultHostExecutionSpace().concurrency(),
+                thr.c_str(),
                 c.parMinSet ? ("parallel_for from " + std::to_string(c.parMin) + " pairs").c_str() : "serial",
                 nmin > 0 ? ("from " + std::to_string(nmin) + " points").c_str() : "off", DevSpace::name());
     std::fflush(stdout);
   });
+}
+
+// Serial calls without Kokkos, the handle or the shadow tables (the tower's GPU-host fix, 2026-12-11): the node
+// tables and strike flags go to a per-thread scratch and the member tables are read from the caller's arrays (the
+// handle path reads memcpy copies of the same arrays, so the values and the arithmetic are the same). Cases whose GS
+// calls are all serial (the default) then never start Kokkos (no CUDA context on a CUDA build), as with OFK_GS=fortran.
+template <class T>
+std::vector<T>& scratch() {
+  thread_local std::vector<T> s;
+  return s;
+}
+
+// Structure of the member tables (the pin reads out of bounds where these fail): offsets start at 0 and do not
+// decrease, node indices >= 1; also the shortest member and the largest index.
+struct TableCheck {
+  bool valid = false, shortMember = false;
+  int maxIdx = 0;
+};
+inline TableCheck check_tables(int nMem, const int* off, const int* idx) {
+  TableCheck c;
+  const int nS = nMem > 0 ? off[nMem] : 0;
+  bool ok = off[0] == 0;
+  for (int m = 0; m < nMem && ok; ++m) {
+    if (off[m + 1] < off[m]) ok = false;
+    if (off[m + 1] - off[m] < 2) c.shortMember = true;
+  }
+  for (int s = 0; s < nS && ok; ++s) {
+    if (idx[s] < 1) ok = false;
+    c.maxIdx = std::max(c.maxIdx, idx[s]);
+  }
+  c.valid = ok;
+  return c;
 }
 
 // The member tables: compared by content against the handle's shadow on every call (A7).
@@ -219,19 +256,10 @@ void sync_params(Handle<R>& h, int nG, int nMem, const int* off, const int* idx,
     h.nMem = nMem;
     h.nS = nS;
     // structure checks, once per table content
-    bool ok = off[0] == 0, shortM = false;
-    int mx = 0;
-    for (int m = 0; m < nMem && ok; ++m) {
-      if (off[m + 1] < off[m]) ok = false;
-      if (off[m + 1] - off[m] < 2) shortM = true;
-    }
-    for (int s = 0; s < nS && ok; ++s) {
-      if (idx[s] < 1) ok = false;
-      mx = std::max(mx, idx[s]);
-    }
-    h.valid = ok;
-    h.shortMember = shortM;
-    h.maxIdx = mx;
+    const TableCheck tc = check_tables(nMem, off, idx);
+    h.valid = tc.valid;
+    h.shortMember = tc.shortMember;
+    h.maxIdx = tc.maxIdx;
     h.devStale = true;
     h.st.nRefresh++;
   }
@@ -280,12 +308,63 @@ int infl(const void* key, int nG, int nMem, const int* off, const int* idx, cons
   *first = 0;
   if (n <= 0) return 0;
   if (nMem < 0 || nG < 0) return -2;
+  const bool strictMode = current_mode() == static_cast<int>(ofk::Mode::strict);
+  // dispatch (P4, Q6 rule): the device path from OFK_GS_NMIN points; parallel_for (host) only if OFK_GS_PAR_MIN is
+  // set or a test forces the threshold (ofk_gs_set_variant), from par_min point x member-slot pairs. Everything else
+  // is the serial loop, without Kokkos and the handle.
+  const long long nmin = current_nmin();
+  const bool forced = g_par_override >= 0;
+  const long long parMin = forced ? g_par_override : config().parMin;
+  const bool device = nmin > 0 && n >= nmin;
+  const int nS0 = nMem > 0 ? off[nMem] : 0;
+  const bool parSize = (forced || config().parMinSet) &&
+                       static_cast<long long>(n) * static_cast<long long>(std::max(nS0, 1)) >= parMin;
+  if (!device && !parSize) {  // serial, no Kokkos (see scratch())
+    announce();
+    if (nMem > 0) {
+      const TableCheck tc = check_tables(nMem, off, idx);
+      if (!tc.valid || tc.shortMember || tc.maxIdx > nG) return -2;
+    }
+    std::vector<R>& s = scratch<R>();
+    const std::size_t g3 = 3 * std::size_t(nG);
+    if (s.size() < 2 * g3) s.resize(2 * g3);
+    R *P = s.data(), *Vr = P + g3;
+    std::vector<int>& fls = scratch<int>();
+    if (fls.size() < std::size_t(n)) fls.resize(std::size_t(n));
+    if (strictMode) strict::prepare(nG, pos, disp, ginfl, gvel, P, Vr);
+    else fast::prepare(nG, pos, disp, ginfl, gvel, P, Vr);
+    GS<R> g;
+    g.nG = nG;
+    g.nMem = nMem;
+    g.off = off;
+    g.idx = idx;
+    g.Rm = Rm;
+    g.Cd = Cd;
+    g.TI = TI;
+    g.P = P;
+    g.Pos = pos;
+    g.Disp = disp;
+    g.Vr = Vr;
+    g.potent = potent;
+    g.shadow = shadow;
+    g.c01 = consts[0];
+    g.twoPi = consts[1];
+    g.piBy2 = consts[2];
+    int* fl = fls.data();
+    if (strictMode) strict::run_host(g, n, pts, inflow, clr, fl, false);
+    else fast::run_host(g, n, pts, inflow, clr, fl, false);
+    for (int i = 0; i < n; ++i)
+      if (fl[i]) {
+        *first = i + 1;
+        break;
+      }
+    return 0;
+  }
   ofk::ensure_initialized();
   announce();
   Handle<R>& h = get<R>(key);
   sync_params(h, nG, nMem, off, idx, Rm, Cd, TI);
   if (nMem > 0 && (!h.valid || h.shortMember || h.maxIdx > nG)) return -2;
-  const bool strictMode = current_mode() == static_cast<int>(ofk::Mode::strict);
   GS<R> g = prepare_call(h, strictMode, nG, pos, disp, ginfl, gvel);
   g.potent = potent;
   g.shadow = shadow;
@@ -294,8 +373,7 @@ int infl(const void* key, int nG, int nMem, const int* off, const int* idx, cons
   g.piBy2 = consts[2];
   ensure(h, h.fl, std::size_t(n), "ofk_gs_fl");
   h.st.nCalls++;
-  const long long nmin = current_nmin();
-  if (nmin > 0 && n >= nmin) {  // device path (DefaultExecutionSpace)
+  if (device) {  // device path (DefaultExecutionSpace)
     h.st.nDevice++;
     const std::size_t g3 = 3 * std::size_t(nG), p3 = 3 * std::size_t(n), nS = std::size_t(h.nS);
     bool stale = h.devStale;
@@ -341,10 +419,8 @@ int infl(const void* key, int nG, int nMem, const int* off, const int* idx, cons
     to_host(clr, h.dClr, std::size_t(n));
     to_host(h.fl.data(), h.dfl, std::size_t(n));
   } else {
-    const bool forced = g_par_override >= 0;
-    const long long parMin = forced ? g_par_override : config().parMin;
-    const bool par = (forced || (config().parMinSet && Kokkos::DefaultHostExecutionSpace().concurrency() > 1)) &&
-                     static_cast<long long>(n) * static_cast<long long>(std::max(h.nS, 1)) >= parMin;
+    // one host thread: the serial loop unless a test forces parallel_for
+    const bool par = parSize && (forced || Kokkos::DefaultHostExecutionSpace().concurrency() > 1);
     if (strictMode) strict::run_host(g, n, pts, inflow, clr, h.fl.data(), par);
     else fast::run_host(g, n, pts, inflow, clr, h.fl.data(), par);
   }
@@ -362,14 +438,30 @@ int load(const void* key, int nG, int nMem, const int* off, const int* idx, cons
          const R* pos, const double* disp, const R* ginfl, const R* gvel, R density, int nLoad, R* force) {
   if (nMem <= 0) return 0;
   if (nG < 0) return -2;
-  ofk::ensure_initialized();
+  // always serial: no Kokkos, no handle (see scratch()); the member tables are read from the caller's arrays
+  (void)key;
   announce();
-  Handle<R>& h = get<R>(key);
-  sync_params(h, nG, nMem, off, idx, Rm, Cd, TI);
-  if (!h.valid || h.maxIdx > nG || h.maxIdx > nLoad) return -2;
+  const TableCheck tc = check_tables(nMem, off, idx);
+  if (!tc.valid || tc.maxIdx > nG || tc.maxIdx > nLoad) return -2;
   const bool strictMode = current_mode() == static_cast<int>(ofk::Mode::strict);
-  GS<R> g = prepare_call(h, strictMode, nG, pos, disp, ginfl, gvel);
-  h.st.nCalls++;
+  std::vector<R>& s = scratch<R>();
+  const std::size_t g3 = 3 * std::size_t(nG);
+  if (s.size() < 2 * g3) s.resize(2 * g3);
+  R *P = s.data(), *Vr = P + g3;
+  if (strictMode) strict::prepare(nG, pos, disp, ginfl, gvel, P, Vr);
+  else fast::prepare(nG, pos, disp, ginfl, gvel, P, Vr);
+  GS<R> g;
+  g.nG = nG;
+  g.nMem = nMem;
+  g.off = off;
+  g.idx = idx;
+  g.Rm = Rm;
+  g.Cd = Cd;
+  g.TI = TI;
+  g.P = P;
+  g.Pos = pos;
+  g.Disp = disp;
+  g.Vr = Vr;
   if (strictMode) strict::load(g, density, force);
   else fast::load(g, density, force);
   return 0;
