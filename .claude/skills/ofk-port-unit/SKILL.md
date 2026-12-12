@@ -142,6 +142,12 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - NaN sign/payload is not reproducible from source (x86 returns the first operand's NaN; commutative operand order is each compiler's choice): compare "both NaN" as equal, count those values separately, and say so in the card.
   - To test the shim's "error left by a ModMesh call" paths at L0, make `Transfer_Point_to_Line2` fail by setting the source mesh's `ElemTable(ELEMENT_POINT)%nelem = 0` after `MeshMapCreate` (restore it before `MeshDestroy`).
 
+- **Unit 5/S5 lessons (tests/rotor-outputs/):**
+  - libgfortran's `matmul(transpose(A), x)` (3×3, R8) sums differently per CPU: Intel (AVX2/AVX-512 kernels) a fused chain from +0; AMD EPYC 7443 (`avx128_fma3` kernel) `fma(A(3,i), x(3), (0 + A(1,i)x(1)) + (0 + A(2,i)x(2)))`; vector×matrix `matmul(v, A)` is plain on both. S6's probe (inexact product in k = 2) reports 0 on AMD; a probe with the inexact product in k = 3 tells mode 2. Measure with `tests/rotor-outputs/matmul_diag.f90` (200 000 random products against each candidate) on each CPU kind before trusting a probe.
+  - Compare screen output too: `-Wl,--wrap=__nwtc_io_MOD_wrscr` plus a C hash of every message (`wrscr_capture.c`) turns `WrScr` order and text into an L0 output.
+  - Park-Miller with consecutive seeds gives correlated first draws: discard a few draws per case, or the case mix (e.g. which `Wake_Mod`) collapses.
+  - A routine that never calls ModMesh can be tested on reduced mesh types holding only the fields it indexes (no `MeshCreate`).
+
 ## Never
 - Edit `deps/openfast`.
 - Edit a caller to make a port fit (that fails A2).

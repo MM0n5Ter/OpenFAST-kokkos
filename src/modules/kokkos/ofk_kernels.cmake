@@ -145,3 +145,14 @@ target_sources(ofk_kernels PRIVATE
   ${_ofk_dir}/src/mhk-loads/mhk_loads_fast.cpp)
 set_source_files_properties(${_ofk_dir}/src/mhk-loads/mhk_loads_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
 set_source_files_properties(${_ofk_dir}/src/mhk-loads/mhk_loads_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
+
+# Unit rotor-outputs (aerodyn-step S5; host space, serial; device path behind OFK_RO_NMIN; tests/rotor-outputs/unit.md):
+# both modes class B on host, so NO contraction in either TU, independent of OFK_FAST_FMA (decision #16):
+#   rotor_outputs_strict.cpp  baseline ISA, -ffp-contract=off, --fmad=false
+#   rotor_outputs_fast.cpp    OFK_FAST_HOST_FLAGS, -ffp-contract=off, --fmad=false
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/rotor-outputs/rotor_outputs.cpp
+  ${_ofk_dir}/src/rotor-outputs/rotor_outputs_strict.cpp
+  ${_ofk_dir}/src/rotor-outputs/rotor_outputs_fast.cpp)
+set_source_files_properties(${_ofk_dir}/src/rotor-outputs/rotor_outputs_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/rotor-outputs/rotor_outputs_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
