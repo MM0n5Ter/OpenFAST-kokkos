@@ -13,7 +13,7 @@ module ro_shim_l0
    implicit none
    private
    public :: RotCavtCrit_ofk, SetOutputsFromBEMT_ofk, SetOutputsFromFVW_ofk, ADTwr_CalcOutput_ofk, RotCalcNacelleDrag_ofk
-   public :: ofk_ro_enabled, ofk_ro_set_variant, ofk_ro_stats, ro_matmul_t_fma
+   public :: ofk_ro_enabled, ofk_ro_set_variant, ofk_ro_stats, ofk_matmul_t_fma
 #include "rotor-outputs/ofk_rotor_outputs.inc"
 #ifdef OPENFAST_DOUBLE_PRECISION
 #define OFK_RO_BEMT ofk_ro_bemt_r8
@@ -254,7 +254,7 @@ SUBROUTINE ADTwr_CalcOutput_ofk(p, u, RotInflow, m, y, ErrStat, ErrMsg )
 END SUBROUTINE ADTwr_CalcOutput_ofk
 !----------------------------------------------------------------------------------------------------------------------------------
 !> RotCalcNacelleDrag (pin :8401-8476): one ofk_ro_nacdrag call (y%NacelleLoad: ADD). Pi/TwoPi of the kind MPi2Pi
-!! uses (MPi2Pi_R8 or _R4 by ReKi); libFma from the process's libgfortran (ro_matmul_t_fma).
+!! uses (MPi2Pi_R8 or _R4 by ReKi); libFma from the process's libgfortran (ofk_matmul_t_fma, common/).
 SUBROUTINE RotCalcNacelleDrag_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
    TYPE(RotInputType)               , INTENT(IN   ) :: u
    TYPE(RotParameterType)           , INTENT(IN   ) :: p
@@ -272,35 +272,23 @@ SUBROUTINE RotCalcNacelleDrag_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
 #else
    c = [p%AirDens, Pi_R4, TwoPi_R4]
 #endif
-   rc = OFK_RO_NACDRAG(OFK_RO_ADD, ro_matmul_t_fma(), RotInflow%InflowOnNacelle(:,1), u%NacelleMotion%TranslationVel(:,1), &
+      ! m%NacDragF/NacDragM/NacFi/NacMi are allocatable ReKi {:} (AeroDyn_Registry.txt:551-554) that the pin never
+      ! allocates: its whole-array assignments (:8469-8472) allocate them on assignment (Fortran 2003: allocate if not
+      ! allocated, reallocate if the shape differs). The kernel writes through pointers, so do the same here first.
+   call alloc3(m%NacDragF); call alloc3(m%NacDragM); call alloc3(m%NacFi); call alloc3(m%NacMi)
+   rc = OFK_RO_NACDRAG(OFK_RO_ADD, ofk_matmul_t_fma(), RotInflow%InflowOnNacelle(:,1), u%NacelleMotion%TranslationVel(:,1), &
            u%NacelleMotion%Orientation(:,:,1), c, p%NacArea, p%NacCd, p%NacDragAC, y%NacelleLoad%Force(:,1), &
            y%NacelleLoad%Moment(:,1), m%NacDragF, m%NacDragM, m%NacFi, m%NacMi)
    if (rc /= 0) call SetErrStat(ErrID_Fatal, 'ofk_ro_nacdrag failed', ErrStat, ErrMsg, 'RotCalcNacelleDrag')
+contains
+   subroutine alloc3(a)   ! what `a = <3-vector>` does to an allocatable a(:)
+      real(ReKi), allocatable, intent(inout) :: a(:)
+      if (allocated(a)) then
+         if (size(a) /= 3) deallocate(a)
+      end if
+      if (.not. allocated(a)) allocate(a(3))
+   end subroutine alloc3
 END SUBROUTINE RotCalcNacelleDrag_ofk
 !----------------------------------------------------------------------------------------------------------------------------------
-!> How this process's libgfortran sums MATMUL(TRANSPOSE(A), x) (same form and kinds as RotCalcNacelleDrag :8465-8470):
-!! 1 = fused chain from +0 (Intel), 2 = fma(A(3,i), x(3), A(1,i)*x(1) + A(2,i)*x(2)) (AMD EPYC), 0 = plain.
-!! Probe 1 is S6's (tests/mhk-loads/mhk_shim_l0.f90 matmul_t_fma: the k = 2 product fused or not); probe 2 puts the
-!! inexact product in k = 3 (fused in modes 1 and 2). Both are exact-input products whose fused and rounded results differ.
-integer(c_int) function ro_matmul_t_fma()
-   REAL(R8Ki), ALLOCATABLE :: A(:,:,:)
-   REAL(ReKi)              :: x(3)
-   REAL(R8Ki)              :: r(3)
-   allocate(A(3,3,1))
-   A = 0.0_R8Ki
-   A(1,1,1) = -1.0_R8Ki
-   A(2,1,1) = 1.0_R8Ki + 2.0_R8Ki**(-40)
-   x = [1.0_ReKi, 1.0_ReKi - 2.0_ReKi**(-20), 0.0_ReKi]
-   r = matmul( transpose(A(:,:,1)), x )
-   if (r(1) /= -2.0_R8Ki**(-20) + 2.0_R8Ki**(-40)) then
-      ro_matmul_t_fma = 1_c_int
-      return
-   end if
-   A = 0.0_R8Ki
-   A(1,1,1) = -1.0_R8Ki
-   A(3,1,1) = 1.0_R8Ki + 2.0_R8Ki**(-40)
-   x = [1.0_ReKi, 0.0_ReKi, 1.0_ReKi - 2.0_ReKi**(-20)]
-   r = matmul( transpose(A(:,:,1)), x )
-   ro_matmul_t_fma = merge(2_c_int, 0_c_int, r(1) /= -2.0_R8Ki**(-20) + 2.0_R8Ki**(-40))
-end function ro_matmul_t_fma
+#include "common/ofk_matmul_t_fma.inc"
 end module ro_shim_l0

@@ -246,12 +246,12 @@ int store(int op, int n, const R* sF, const R* sM, R* dF, R* dM) {
 template <class R>
 int am_blade(int op, int libFma, int n, const double* O, const R* aF, const R* aB, const R* alpha, const R* cIN, const R* cIT,
              const R* cAN, const R* cAT, const R* cAM, R* FI, R* FA, R* MA, R* yF, R* yM) {
-  if (op != OFK_MHK_ADD || n < 0) return -2;  // the pin always ADDS into y%BladeLoad (:3159-3164)
+  if (op != OFK_MHK_ADD || n < 0 || libFma < 0 || libFma > 2) return -2;  // the pin always ADDS into y%BladeLoad (:3159-3164)
   if (n == 0) return 0;
   announce();
   AmBody<R> a;
   a.n = n;
-  a.tfma = libFma ? 1 : 0;
+  a.tfma = libFma;
   if (!use_device(n)) {
     a.O = O; a.aF = aF; a.aB = aB; a.alpha = alpha; a.cIN = cIN; a.cIT = cIT; a.cAN = cAN; a.cAT = cAT; a.cAM = cAM;
     if (strict_mode()) strict::am_blade_host(a, FI, FA, MA, yF, yM);
@@ -275,12 +275,12 @@ int am_blade(int op, int libFma, int n, const double* O, const R* aF, const R* a
 
 template <class R>
 int am_tower(int op, int libFma, int n, const double* O, const R* aF, const R* aB, const R* cIT, const R* cAT, R* FI, R* FA, R* yF) {
-  if (op != OFK_MHK_ADD || n < 0) return -2;  // the pin always ADDS into y%TowerLoad%Force (:3194-3196)
+  if (op != OFK_MHK_ADD || n < 0 || libFma < 0 || libFma > 2) return -2;  // the pin always ADDS into y%TowerLoad%Force (:3194-3196)
   if (n == 0) return 0;
   announce();
   AmBody<R> a;
   a.n = n;
-  a.tfma = libFma ? 1 : 0;
+  a.tfma = libFma;
   if (!use_device(n)) {
     a.O = O; a.aF = aF; a.aB = aB; a.cIT = cIT; a.cAT = cAT;
     if (strict_mode()) strict::am_tower_host(a, FI, FA, yF);

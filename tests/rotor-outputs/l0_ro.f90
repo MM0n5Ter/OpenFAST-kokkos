@@ -79,7 +79,7 @@ subroutine l0_main()
    dump = len_trim(dumpfile) > 0
    if (dump) open(newunit=iu, file=trim(dumpfile), access='stream', form='unformatted', status='replace')
    write(*,'(a,i0,a,i0,a,es9.2,a,i0,a,i0)') 'l0_ro: seed ', seed, ' random cases ', ncases, ' device rtol ', rtol, ' ReKi ', ReKi, &
-        ' matmul_t_fma ', ro_matmul_t_fma()
+        ' matmul_t_fma ', ofk_matmul_t_fma()
    nfail = 0; ncase = 0; ndiff_total = 0; nrefref = 0; worst_dev = 0; nserial_dev = 0
    call fixed_cases()
    if (len_trim(only) == 0) then
@@ -356,6 +356,16 @@ end subroutine l0_main
       w%caph = ro_cap_hash(); w%capl = ro_cap_len()
    end subroutine
    ! ================================================================= comparison (every output of the state)
+   subroutine cmpa(tag, a, b, nd)   ! allocatable fields: allocation status, then size, then values
+      character(*), intent(in) :: tag
+      real(ReKi), allocatable, intent(in) :: a(:), b(:)
+      integer, intent(inout) :: nd
+      if (allocated(a) .neqv. allocated(b)) then
+         print '(a,2l2)', '    '//tag//': allocated ', allocated(a), allocated(b); nd = nd + 1
+      else if (allocated(a)) then
+         call cmp1(tag, a, b, nd)
+      end if
+   end subroutine cmpa
    subroutine cmp1(tag, a, b, nd)
       character(*), intent(in) :: tag
       real(ReKi), intent(in) :: a(:), b(:)
@@ -364,6 +374,9 @@ end subroutine l0_main
       real(ReKi) :: mx, e
       if (dump .and. .not. compare_ref .and. size(b) > 0) write(iu) b
       d = 0
+      if (size(a) /= size(b)) then
+         print '(a,i0,a,i0)', '    '//tag//': size ', size(a), ' vs ', size(b); nd = nd + 1; return
+      end if
       if (isdev .and. rtol > 0) then
          mx = 0
          do i = 1, size(a)
@@ -437,8 +450,8 @@ end subroutine l0_main
          call cmp2('m%SigmaCavit', ma%SigmaCavit, mb%SigmaCavit, nd)
          call cmp2('m%SigmaCavitCrit', ma%SigmaCavitCrit, mb%SigmaCavitCrit, nd)
          call cmpi('m%CavitWarnSet', int(count(ma%CavitWarnSet .neqv. mb%CavitWarnSet), 8), 0_8, nd)
-         call cmp1('m%NacDragF', ma%NacDragF, mb%NacDragF, nd); call cmp1('m%NacDragM', ma%NacDragM, mb%NacDragM, nd)
-         call cmp1('m%NacFi', ma%NacFi, mb%NacFi, nd); call cmp1('m%NacMi', ma%NacMi, mb%NacMi, nd)
+         call cmpa('m%NacDragF', ma%NacDragF, mb%NacDragF, nd); call cmpa('m%NacDragM', ma%NacDragM, mb%NacDragM, nd)
+         call cmpa('m%NacFi', ma%NacFi, mb%NacFi, nd); call cmpa('m%NacMi', ma%NacMi, mb%NacMi, nd)
          end associate
       end do
       do iW = 1, size(a%m%FVW%W)
@@ -545,6 +558,9 @@ end subroutine l0_main
       call fx('l0_ro_nac_neg_angles',   nR=1, nBl=2, nNd=4, nTw=3, wake=1)
       call fx('l0_ro_nac_zero_wind',    nR=1, nBl=2, nNd=4, nTw=3, wake=1)
       call fx('l0_ro_nac_wrap',         nR=1, nBl=2, nNd=4, nTw=3, wake=1)
+      call fx('l0_ro_sp_nac_fused',     nR=1, nBl=2, nNd=4, nTw=3, wake=1)
+      call fx('l0_ro_nac_unalloc',      nR=1, nBl=2, nNd=4, nTw=3, wake=1)
+      call fx('l0_ro_nac_badsize',      nR=1, nBl=2, nNd=4, nTw=3, wake=1)
       call fx('l0_ro_cavit_bemt',       nR=1, nBl=3, nNd=19, nTw=11, wake=1)
       call fx('l0_ro_cavit_fvw',        nR=1, nBl=3, nNd=19, nTw=11, wake=3)
       call fx('l0_ro_cavit_wake0',      nR=1, nBl=3, nNd=19, nTw=11, wake=0)
@@ -630,6 +646,26 @@ end subroutine l0_main
          u%NacelleMotion%Orientation(1,3,1) = -0.25_R8Ki
          u%NacelleMotion%TranslationVel(:,1) = 0
          fl%InflowOnNacelle(:,1) = [real(cos(-3.1_R8Ki), ReKi), real(sin(-3.1_R8Ki), ReKi), 0.0_ReKi] * 9
+         end associate
+      case ('l0_ro_nac_unalloc')    ! as AD_Init leaves them: the pin allocates on assignment (:8469-8472)
+         deallocate(w%m%rotors(1)%NacDragF, w%m%rotors(1)%NacDragM, w%m%rotors(1)%NacFi, w%m%rotors(1)%NacMi)
+      case ('l0_ro_nac_badsize')    ! allocated with another size: assignment reallocates to 3
+         associate(m => w%m%rotors(1))
+         deallocate(m%NacDragF, m%NacDragM, m%NacFi, m%NacMi)
+         allocate(m%NacDragF(5), m%NacDragM(1), m%NacFi(0), m%NacMi(2))
+         m%NacDragF = 7; m%NacDragM = 7; m%NacMi = 7
+         end associate
+      case ('l0_ro_sp_nac_fused')   ! libgfortran matmul(transpose(O), force) fused vs plain, visible in SP (mutations 27, 50):
+         ! yaw = tilt = 0 (O(1,2) = O(1,3) = 0), force = (f0, f1, +0); O(2,1) ~ -f0/f1 makes NacDragF(1) = f0 + O(2,1)*f1
+         ! cancel to ~1e-6 of its terms, so the rounding of the k = 2 product survives the rounding to float. Values from a
+         ! search over a float emulation of the pin's nacelle drag (glibc atan2f/cosf/sinf through ctypes).
+         associate(p => w%p%rotors(1), u => w%u%rotors(1), fl => w%inflow(1))
+         p%AirDens = 1.225_ReKi; p%NacArea = [9.0_ReKi, 7.5_ReKi, 6.0_ReKi]; p%NacCd = [1.0_ReKi, 0.8_ReKi, 0.6_ReKi]
+         u%NacelleMotion%Orientation(:,:,1) = 0
+         u%NacelleMotion%Orientation(1,1,1) = 1; u%NacelleMotion%Orientation(2,1,1) = -3.578941685570132_R8Ki
+         u%NacelleMotion%Orientation(2,2,1) = 1; u%NacelleMotion%Orientation(3,3,1) = 1
+         u%NacelleMotion%TranslationVel(:,1) = 0
+         fl%InflowOnNacelle(:,1) = [real(4.118819236755371d0, ReKi), real(1.150848388671875d0, ReKi), 0.0_ReKi]
          end associate
       case ('l0_ro_cavit_bemt', 'l0_ro_cavit_fvw', 'l0_ro_cavit_all_warn')   ! cavitation at some nodes, deep and shallow
          do iR = 1, size(w%p%rotors)

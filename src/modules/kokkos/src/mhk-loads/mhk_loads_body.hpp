@@ -51,15 +51,22 @@ KOKKOS_INLINE_FUNCTION void vec_mat(const R* v, const double* O, R* out) {
 // matmul(transpose(O), v) (:3138, :3152-3153, :3178, :3188): gfortran does not inline a transposed matrix times a
 // vector; it calls libgfortran's _gfortran_matmul_r8 (nm -u of the oracle: 9 calls, 5 of them these), which is built
 // with -ffast-math and dispatches on the CPU: on every x86-64 CPU with FMA (Intel AVX2+FMA or AVX-512F, AMD FMA3/4)
-// its loop s = 0; s += a(n)*b(n) is fused. fma = 1 reproduces that (the shim probes the process's libgfortran each
-// call: matmul_t_fma in the shim), fma = 0 the plain order. Measured: tests/mhk-loads/unit.md (audit M1).
+// its loop s = 0; s += a(n)*b(n) is summed in a CPU-specific way. The shim probes the process's libgfortran each call
+// (ofk_matmul_t_fma, src/modules/kokkos/src/common/, shared with rotor-outputs) and passes the mode:
+// fma = 1: fused chain from +0 (Intel Sapphire Rapids); fma = 2: fma(O(3,i), v(3), O(1,i)*v(1) + O(2,i)*v(2)) with
+// both lanes started at +0 (AMD EPYC 7443, tests/rotor-outputs/matmul_diag.f90); fma = 0: plain chain from +0.
+// Every vector of this unit has a literal 0 in k = 3 (BlFItmp, BlFAtmp, TwrFItmp, TwrFAtmp) or in k = 1, 2 (BlMAtmp),
+// so mode 2 gives the bits of mode 0 here; it is kept so that the code follows the probe. Audit M1 (unit.md).
 template <class R>
 KOKKOS_INLINE_FUNCTION void tvec_mat(const R* v, const double* O, R* out, int fma) {
   for (int i = 0; i < 3; ++i) {
     double s = 0.0;
-    if (fma) {
+    if (fma == 1) {
       s = Kokkos::fma(O[0 + 3 * i], static_cast<double>(v[0]), s);
       s = Kokkos::fma(O[1 + 3 * i], static_cast<double>(v[1]), s);
+      s = Kokkos::fma(O[2 + 3 * i], static_cast<double>(v[2]), s);
+    } else if (fma == 2) {
+      s = (0.0 + O[0 + 3 * i] * static_cast<double>(v[0])) + (0.0 + O[1 + 3 * i] * static_cast<double>(v[1]));
       s = Kokkos::fma(O[2 + 3 * i], static_cast<double>(v[2]), s);
     } else {
       s = s + O[0 + 3 * i] * static_cast<double>(v[0]);

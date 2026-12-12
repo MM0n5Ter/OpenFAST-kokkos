@@ -59,7 +59,7 @@ subroutine l0_main()
    dump = len_trim(dumpfile) > 0
    if (dump) open(newunit=iu, file=trim(dumpfile), access='stream', form='unformatted', status='replace')
    write(*,'(a,i0,a,i0,a,es9.2,a,i0,a,i0)') 'l0_mhk: seed ', seed, ' random cases ', ncases, ' device rtol ', rtol, ' ReKi ', ReKi, &
-        ' matmul_t_fma ', matmul_t_fma()
+        ' matmul_t_fma ', ofk_matmul_t_fma()
    nfail = 0; ncase = 0; ndiff_total = 0; nrefref = 0; worst_dev = 0; nserial_dev = 0
    call fixed_cases()
    if (len_trim(only) == 0) then
@@ -575,6 +575,7 @@ end subroutine l0_main
    ! ================================================================= fixed cases (tests/mhk-loads/unit.md)
    subroutine fixed_cases()
       integer :: j, k
+      real(8) :: sc(5)
       real(ReKi) :: nan, inf
       nan = ieee_nan(); inf = ieee_inf()
       gwd = 50; gmsl = 0
@@ -684,6 +685,25 @@ end subroutine l0_main
       ! ---- added-mass coefficient patterns
       rng = 119; call gen_case(c, 'l0_mhk_am_coef', 3, 7, 5, 1)
       c%bc(:,1,9:10) = 0; c%bc(:,2,7) = 0; c%bc(:,3,11) = -c%bc(:,3,11); c%tc(:,5) = 0
+      call run_case(c)
+      ! ---- libgfortran matmul(transpose(O), BlFItmp) fused vs plain, visible in SP (mutations 4, 44, 47): InflowAcc
+      !      = (a1, 0, 0) and O(:,1) = (c1, c2, 0) give BlFItmp = (IN*f(c1*a1), IT*f(c2*a1), 0); IT ~ -IN*(c1/c2)**2 makes
+      !      BlFI(1) = c1*v1 + c2*v2 cancel to ~1e-6 of its terms, so the rounding of the k = 2 product survives the
+      !      rounding to float. Values from a search over float/double emulations of both sums (all three differ in SP).
+      rng = 122; call gen_case(c, 'l0_mhk_sp_fused_matmul', 1, 3, 3, 1)
+      do j = 1, c%nNd
+         select case (j)
+         case (1); sc = [0.7905369756575067d0, 0.7917379999185837d0, &
+                        1.891280174255371d0, 146.1638946533203d0, -145.72088623046875d0]
+         case (2); sc = [0.33672480266485355d0, 0.8236820076749707d0, &
+                        1.9540519714355469d0, 446.36248779296875d0, -74.59654998779297d0]
+         case default; sc = [0.6158012870234297d0, 0.4744551948752219d0, &
+                        1.3479485511779785d0, 625.2581787109375d0, -1053.2952880859375d0]
+         end select
+         c%bO(:,:,j,1) = reshape([sc(1), sc(2), 0d0, 0d0, 0d0, 1d0, 1d0, 0d0, 0d0], [3,3])
+         c%binf(:,j,1) = [real(sc(3), ReKi), 0.0_ReKi, 0.0_ReKi]
+         c%bc(j,1,7) = real(sc(4), ReKi); c%bc(j,1,8) = real(sc(5), ReKi)
+      end do
       call run_case(c)
    end subroutine
 

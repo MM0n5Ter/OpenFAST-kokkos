@@ -13,6 +13,7 @@ K = os.path.join(root, 'src/modules/kokkos/src/mhk-loads')
 BODY, ENTRY = os.path.join(K, 'mhk_loads_body.hpp'), os.path.join(K, 'mhk_loads.cpp')
 COMMON = os.path.join(K, 'mhk_loads_common.hpp')
 SHIM = os.path.join(root, 'tests/mhk-loads/mhk_shim_l0.f90')
+PROBE = os.path.join(root, 'src/modules/kokkos/src/common/ofk_matmul_t_fma.inc')
 HUBMSG = "'The hub cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )\n      if ( ErrStat >= AbortErrLev ) return"
 M = [  # name, file, old, new
  ('kinds: MSL2SWL not subtracted from z (:2774)', BODY, '- static_cast<double>(msl));', '- 0.0);'),
@@ -23,8 +24,8 @@ M = [  # name, file, old, new
   'double s = 0.0;\n    s = s + static_cast<double>(v[0]) * O[0 + 3 * i];', 'double s = static_cast<double>(v[0]) * O[0 + 3 * i];'),
  ('kinds #7: vec_mat in ReKi', BODY, 's = s + static_cast<double>(v[1]) * O[1 + 3 * i];',
   's = s + static_cast<double>(v[1] * static_cast<R>(O[1 + 3 * i]));'),
- ('libgfortran: transposed matmul never fused', BODY, '    if (fma) {', '    if (false) {'),
- ('libgfortran: transposed matmul always fused (equivalent on an FMA CPU)', BODY, '    if (fma) {', '    if (true) {'),
+ ('libgfortran: transposed matmul never fused', BODY, '    if (fma == 1) {', '    if (false) {'),
+ ('libgfortran: transposed matmul always fused (equivalent on Intel: probe 1)', BODY, '    if (fma == 1) {', '    if (true) {'),
  ('order: mat_vec (matmul(O,a)) k order reversed', BODY,
   's = s + O[i + 0] * static_cast<double>(a[0]);', 's = s + O[i + 6] * static_cast<double>(a[2]);\n    s = s + O[i + 0] * static_cast<double>(a[0]);\n    s = s - O[i + 6] * static_cast<double>(a[2]);'),
  ('order: forceAx 0.5*(..)*DL regrouped (:2790)', BODY, '(R(0.5) * (z * T + Rr * ci)) * DL', 'R(0.5) * ((z * T + Rr * ci) * DL)'),
@@ -67,9 +68,14 @@ M = [  # name, file, old, new
  ('shim #9: blade buoyancy ADD -> SET (:2871)', SHIM, 'OFK_MHK_STORE( OFK_MHK_ADD, int(p%NumBlNds, c_int)', 'OFK_MHK_STORE( OFK_MHK_SET, int(p%NumBlNds, c_int)'),
  ('shim: hub returns only on its own failure (:2986)', SHIM, HUBMSG, HUBMSG.replace('if ( ErrStat >= AbortErrLev ) return', 'if ( rc > 0 ) return')),
  ('shim: NacFi from the buoyancy, not from y (:3079)', SHIM, 'm%NacFi = y%NacelleLoad%Force(:,1)', 'm%NacFi = fm(1:3)'),
- ('shim: matmul probe forced 0', SHIM, 'tfma = matmul_t_fma()', 'tfma = 0_c_int'),
+ ('shim: matmul probe forced 0', SHIM, 'tfma = ofk_matmul_t_fma()', 'tfma = 0_c_int'),
  ('shim #9: added mass op SET (kernel rejects: fatal)', SHIM, 'OFK_MHK_AM_BLADE( OFK_MHK_ADD', 'OFK_MHK_AM_BLADE( OFK_MHK_SET'),
  ('shim: every blade root into column 1', SHIM, 'm%BladeBuoyLoadPoint(k)%Moment, root(:,k) )', 'm%BladeBuoyLoadPoint(k)%Moment, root(:,1) )'),
+ ('shim: matmul probe forced 2 (AMD form)', SHIM, 'tfma = ofk_matmul_t_fma()', 'tfma = 2_c_int'),
+ ('shim: matmul probe forced 1 (equivalent on Intel: probe 1)', SHIM, 'tfma = ofk_matmul_t_fma()', 'tfma = 1_c_int'),
+ ('AMD mode 2 computed as plain (equivalent: every S6 vector has a literal 0 term)', BODY, '    } else if (fma == 2) {', '    } else if (false) {'),
+ ('probe: mode 2 never reported (AMD: plain; equivalent for S6)', PROBE, 'ofk_matmul_t_fma = merge(2_c_int, 0_c_int,', 'ofk_matmul_t_fma = merge(0_c_int, 0_c_int,'),
+ ('kernel: libFma 2 rejected (-2)', ENTRY, 'n < 0 || libFma < 0 || libFma > 2) return -2;  // the pin always ADDS into y%BladeLoad', 'n < 0 || libFma < 0 || libFma > 1) return -2;  // the pin always ADDS into y%BladeLoad'),
 ]
 env0 = dict(os.environ, OMP_PROC_BIND='false', OFK_L0_CASES=os.environ.get('OFK_L0_CASES', '100'))
 def run(build):

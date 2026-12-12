@@ -14,6 +14,7 @@ root, builds = args[0], args[1:]
 K = os.path.join(root, 'src/modules/kokkos/src/rotor-outputs')
 BODY, ENTRY = os.path.join(K, 'rotor_outputs_body.hpp'), os.path.join(K, 'rotor_outputs.cpp')
 SHIM = os.path.join(root, 'tests/rotor-outputs/ro_shim_l0.f90')
+PROBE = os.path.join(root, 'src/modules/kokkos/src/common/ofk_matmul_t_fma.inc')
 DOTX = 's = s + V[0] * xT[0];\n    s = s + V[1] * xT[1];\n    s = s + V[2] * xT[2];\n    VL[0] = s;'
 M = [  # name, file, old, new
  ('matmul(v,O) from the first product, not +0', BODY,
@@ -81,7 +82,7 @@ M = [  # name, file, old, new
  ('shim FVW: MHK 2 treated as none', SHIM, 'if ( p%rotors(iR)%MHK /= MHK_None ) mhk = 1', 'if ( p%rotors(iR)%MHK == 1 ) mhk = 1'),
  ('shim NAC: Pi and TwoPi swapped (DP)', SHIM, 'c = [p%AirDens, Pi_R8, TwoPi_R8]', 'c = [p%AirDens, TwoPi_R8, Pi_R8]'),
  ('shim NAC: R8 Pi rounded to R4 (SP)', SHIM, 'c = [p%AirDens, Pi_R4, TwoPi_R4]', 'c = [p%AirDens, real(Pi_R8, ReKi), real(TwoPi_R8, ReKi)]'),
- ('shim NAC: matmul probe forced 0', SHIM, 'OFK_RO_NACDRAG(OFK_RO_ADD, ro_matmul_t_fma(),', 'OFK_RO_NACDRAG(OFK_RO_ADD, 0_c_int,'),
+ ('shim NAC: matmul probe forced 0', SHIM, 'OFK_RO_NACDRAG(OFK_RO_ADD, ofk_matmul_t_fma(),', 'OFK_RO_NACDRAG(OFK_RO_ADD, 0_c_int,'),
  ('shim TWR: VIV also computed', SHIM, 'IF (p%TwrAero == TwrAero_noVIV .and. p%NumTwrNds > 0) THEN', 'IF (p%TwrAero /= TwrAero_none .and. p%NumTwrNds > 0) THEN'),
  ('shim FVW: AFI ErrStat through SetErrStat (pin overwrites ErrStat)', SHIM,
   'p%AFI(p%FVW%W(iW)%AFindx(j,1)), AFI_interp, ErrStat, ErrMsg )',
@@ -90,8 +91,11 @@ M = [  # name, file, old, new
  ('NAC: AMD mode 2 lanes without the +0 start (signed zeros; AMD only)', BODY,
   's = (0.0 + O[0 + 3 * i] * static_cast<double>(v[0])) + (0.0 + O[1 + 3 * i] * static_cast<double>(v[1]));',
   's = O[0 + 3 * i] * static_cast<double>(v[0]) + O[1 + 3 * i] * static_cast<double>(v[1]);'),
- ('shim NAC: probe 2 never reported (AMD: plain)', SHIM, 'ro_matmul_t_fma = merge(2_c_int, 0_c_int,', 'ro_matmul_t_fma = merge(0_c_int, 0_c_int,'),
+ ('shim NAC: probe 2 never reported (AMD: plain)', PROBE, 'ofk_matmul_t_fma = merge(2_c_int, 0_c_int,', 'ofk_matmul_t_fma = merge(0_c_int, 0_c_int,'),
  ('shim NAC: op SET (kernel rejects: fatal)', SHIM, 'OFK_RO_NACDRAG(OFK_RO_ADD,', 'OFK_RO_NACDRAG(OFK_RO_SET,'),
+ ('shim NAC: no allocation of NacDragF/M, NacFi/Mi before the kernel (crash on unallocated)', SHIM,
+  '   call alloc3(m%NacDragF); call alloc3(m%NacDragM); call alloc3(m%NacFi); call alloc3(m%NacMi)\n', ''),
+ ('shim NAC: allocation kept when the size is not 3 (no reallocation)', SHIM, '         if (size(a) /= 3) deallocate(a)\n', ''),
 ]
 env0 = dict(os.environ, OMP_PROC_BIND='false', OFK_L0_CASES=os.environ.get('OFK_L0_CASES', '100'))
 def run(build):

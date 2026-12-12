@@ -11,7 +11,7 @@ module mhk_shim_l0
    implicit none
    private
    public :: RotCalcBuoyantLoads_ofk, RotCalcAddedMassInertiaLoads_ofk
-   public :: ofk_mhk_enabled, ofk_mhk_set_variant, ofk_mhk_stats, matmul_t_fma
+   public :: ofk_mhk_enabled, ofk_mhk_set_variant, ofk_mhk_stats, ofk_matmul_t_fma
 #include "mhk-loads/ofk_mhk_loads.inc"
 #ifdef OPENFAST_DOUBLE_PRECISION
 #define OFK_MHK_CHECK ofk_mhk_check_r8
@@ -154,7 +154,7 @@ subroutine RotCalcAddedMassInertiaLoads_ofk( u, p, m, y, RotInflow, ErrStat, Err
 
    ErrStat = ErrID_None
    ErrMsg  = ""
-   tfma = matmul_t_fma()
+   tfma = ofk_matmul_t_fma()   ! 0 plain, 1 fused chain, 2 AMD form (shared probe, S5 and S6)
    do k = 1,p%NumBlades   ! :3127-3164 (the m loop and the y loop, fused per blade: elementwise, no reorder)
       rc = OFK_MHK_AM_BLADE( OFK_MHK_ADD, tfma, int(p%NumBlNds, c_int), u%BladeMotion(k)%Orientation, &
                              RotInflow%Blade(k)%InflowAcc, u%BladeMotion(k)%TranslationAcc, u%BladeMotion(k)%RotationAcc, &
@@ -175,22 +175,5 @@ subroutine RotCalcAddedMassInertiaLoads_ofk( u, p, m, y, RotInflow, ErrStat, Err
    end if
 end subroutine RotCalcAddedMassInertiaLoads_ofk
 !----------------------------------------------------------------------------------------------------------------------------------
-!> 1 if this process's MATMUL(TRANSPOSE(A), x) fuses its multiply-adds, else 0. The pin's added-mass products
-!> (:3138, :3152-3153, :3178, :3188) have this form; gfortran does not inline it and calls libgfortran's
-!> _gfortran_matmul_r8, whose kernel is built with -ffast-math and selected by CPU (fused on x86-64 CPUs with FMA).
-!> Same form and kinds as the pin's (allocatable R8Ki matrix, ReKi vector); evaluated per call (one 3x3 product).
-!> A(1,1) = -1, x(1) = 1; A(2,1) = 1 + 2^-40, x(2) = 1 - 2^-20 (exact in ReKi = 4 bytes too): the product
-!> 1 - 2^-20 + 2^-40 - 2^-60 is inexact, so the fused sum keeps the 2^-60 term and the plain sum does not.
-integer(c_int) function matmul_t_fma()
-   REAL(R8Ki), ALLOCATABLE :: A(:,:,:)
-   REAL(ReKi)              :: x(3)
-   REAL(R8Ki)              :: r(3)
-   allocate(A(3,3,1))
-   A = 0.0_R8Ki
-   A(1,1,1) = -1.0_R8Ki
-   A(2,1,1) = 1.0_R8Ki + 2.0_R8Ki**(-40)
-   x = [1.0_ReKi, 1.0_ReKi - 2.0_ReKi**(-20), 0.0_ReKi]
-   r = matmul( transpose(A(:,:,1)), x )
-   matmul_t_fma = merge(1_c_int, 0_c_int, r(1) /= -2.0_R8Ki**(-20) + 2.0_R8Ki**(-40))
-end function matmul_t_fma
+#include "common/ofk_matmul_t_fma.inc"
 end module mhk_shim_l0

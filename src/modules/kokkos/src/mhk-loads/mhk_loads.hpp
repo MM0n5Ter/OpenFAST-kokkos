@@ -25,7 +25,8 @@
 // ofk_mhk_am_blade_*: one blade: FI, FA, MA(3,n) overwritten (m%BlFI/BlFA/BlMA(:,:,k)); yF = (yF + FI) + FA,
 //   yM = yM + MA (op must be OFK_MHK_ADD).
 // ofk_mhk_am_tower_*: FI, FA(3,n) overwritten (m%TwrFI/TwrFA); yF = (yF + FI) + FA (op must be OFK_MHK_ADD).
-// libFma (am_*): 1 if the caller's MATMUL(TRANSPOSE(A), x) (libgfortran) fuses multiply-adds on this CPU, else 0.
+// libFma (am_*): how the caller's MATMUL(TRANSPOSE(A), x) (libgfortran) sums on this CPU (probe ofk_matmul_t_fma):
+//   0 plain from +0, 1 fused chain from +0, 2 fma(A3, x3, A1*x1 + A2*x2); other values return -2.
 #pragma once
 
 #define OFK_MHK_ADD 1

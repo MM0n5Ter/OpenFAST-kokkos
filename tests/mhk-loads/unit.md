@@ -1,6 +1,6 @@
 # mhk-loads (aerodyn-step sub-unit S6)
 
-Status: **kernel + L0 phase (2026-12-11): done.** Every gate of the phase PASS on host (DP, SP; Intel Sapphire Rapids and the AMD EPYC host of the A100), CUDA L0 PASS on finite inputs (worst 2.81e-14 ≤ 1e-12); exceptions stated below (NaN bits, CUDA on non-finite inputs, 3 mutations missed in SP only). No shim in `AeroDyn.f90` yet (next phase). Brief: `notes/agent-briefs/2026-12-11-u5-s6-mhk-loads-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §2.2 (6.09% of the MHK driver case, 5.74 points of it in ModMesh `Transfer_Point_to_Line2`), §9 (#7, #9), §10 (row S6). Worked example of the lane: `tests/gs-influence/`.
+Status: **shim phase (2026-12-12): done.** Both S6 shims are in the AeroDyn overlay (`OFK_MHK`), with S5's in the same phase; every system gate PASS on the final sources (trees `ov11-fix-*`), exceptions stated in "Shim phase". Kernel + L0 phase (2026-12-11): done, below. Brief: `notes/agent-briefs/2026-12-11-u5-s6-mhk-loads-kernel.md`. Analysis: `notes/aerodyn-step-placement.md` §2.2 (6.09% of the MHK driver case, 5.74 points of it in ModMesh `Transfer_Point_to_Line2`), §9 (#7, #9), §10 (row S6). Worked example of the lane: `tests/gs-influence/`.
 
 ## What it is
 The MHK loads of AeroDyn, called from `RotCalcOutput` (pin `AeroDyn.f90:2489-2505`) when `p%MHK /= MHK_None`, in this order: nacelle load zeroed (`:2486-2487`), **buoyancy**, nacelle drag (not ours), **added mass and inertia**.
@@ -153,6 +153,92 @@ Random cases (`OFK_L0_SEED`, `OFK_L0_CASES`, default 300): 2/5 at `MHK_RM1_Fixed
 5. **No handle, no lifetime hook** (no persistent tables). Switches: `OFK_MHK=fortran`, `OFK_MHK_MODE=strict|fast` (else `OFK_MODE`), `OFK_MHK_NMIN` (device path, off).
 6. **Gates for the shim phase**: A1 (`_MOD_` list unchanged: the three routines are private), A2, A5 (OFF and SP builds), R6 on the MHK r-tests (`MHK_RM1_Fixed`, `MHK_RM1_Floating`, `ad_MHK_RM1_Fixed`, `ad_MHK_RM1_Floating`, `py_ad_MHK_RM1_Fixed`, `MHK_RM1_Floating_MR_Linear` (fails in the pin, S2 Q7)), R7, P2 on the MHK r-tests (Intel `med` and the AMD cuda-a100 host: the probe differs there), system cases for a seabed/free-surface error (no r-test has one), and the L0 again.
 
+## Shim phase (2026-12-12; S6 then S5, one phase; brief `notes/agent-briefs/2026-12-12-u5-s6-s5-shims.md`)
+**Orchestrator decisions (recorded as such; they still need the user's confirmation):** shims as designed, bodies verbatim from `mhk_shim_l0.f90` / `ro_shim_l0.f90`; `OFK_MHK=fortran` / `OFK_RO=fortran` run the pin's bodies in the same binary; host, serial, no Kokkos start, no handle, device paths off; S6 switches to S5's three-mode probe before its shim; NaN sign/payload bits outside claim 1 (positions must match); CUDA paths claim finite inputs only; the fatal return for `NumBlNds < 2` is accepted; `TFin_CalcOutput`, `AD_CalcOutput`, `RotCalcOutput` stay Fortran; not in this phase: bemt-inputs K3/K4, the `AD_CalcOutput` wake slice.
+
+**Shared probe.** `src/modules/kokkos/src/common/ofk_matmul_t_fma.inc` (Fortran text, function `ofk_matmul_t_fma`: 0 plain, 1 fused chain, 2 AMD `fma(a3,x3,a1x1+a2x2)`; S5's two probes) is `#include`d by both L0 shims and once by the overlay; `matmul_t_fma` / `ro_matmul_t_fma` are gone. S6's kernel `tvec_mat` got mode 2 and `ofk_mhk_am_*` reject `libFma` outside 0..2 (-2). **Every S6 transposed product has a literal 0 term** (`BlFItmp(3)`, `BlFAtmp(3)`, `BlMAtmp(1:2)`, `TwrFItmp(3)`, `TwrFAtmp(3)`, pin `:3134-3153`, `:3175-3188`), so mode 2 gives mode 0's bits for every input: the brief's "S6 case whose operands have no zero term" cannot be built from the pin's inputs (mutations 49, 50 below are the evidence, Intel and AMD).
+
+**Overlay change** (`src/modules/aerodyn/src/AeroDyn.f90`, +493 lines, 0 removed; `OFK_ADW/WW/TWR/GS/BI` blocks untouched): the two interface includes + `OFK_MHK_*`/`OFK_RO_*` macros after S4's block; at the top of `RotCalcBuoyantLoads`, `RotCalcAddedMassInertiaLoads`, `RotCavtCrit` (Wake_Mod none/BEMT/FVW only), `SetOutputsFromBEMT` (`.false.` → pin body), `SetOutputsFromFVW`, `ADTwr_CalcOutput`, `RotCalcNacelleDrag` the `if (ofk_mhk_enabled()/ofk_ro_enabled() /= 0)` switch; the S6 `_ofk` routines after `RotCalcAddedMassInertiaLoads`, the S5 `_ofk` routines and the probe include after `RotCalcNacelleDrag`, verbatim from the L0 shim files (checked by script: both bodies are substrings of the overlay). Call sites (`RotCalcOutput`, `AD_CalcOutput`) not edited. No CMake change (both units' blocks were already in `ofk_kernels.cmake`).
+
+### Audit A-alloc (new, shim phase): allocatable/pointer arguments of the `_ofk` routines (both units)
+Found at R6 by the orchestrator (S5): `m%NacDragF/NacDragM/NacFi/NacMi` are `ReKi {:}` allocatables (`AeroDyn_Registry.txt:551-554`) that the pin never allocates: its whole-array assignments `AeroDyn.f90:8469-8472` allocate them on assignment. `RotCalcNacelleDrag_ofk` passed them unallocated to the kernel: SIGSEGV in `5MW_Land_DLL_WTurb_wNacDrag` and `MHK_RM1_Floating_wNacDrag` (job 2735295). The L0 did not see it: its driver allocated them (`tests/rotor-outputs/ro_types.f90:127`, `l0_ro.f90:248`). Fix: the shim reproduces assignment semantics (`alloc3`: allocate to 3 if unallocated, reallocate if the size is not 3) before the call; L0 cases `l0_ro_nac_unalloc`, `l0_ro_nac_badsize`; L0 mutations 57 (no allocation: crash, caught DP/SP) and 58 (no reallocation: caught DP/SP by `_badsize`), job 2735613. Every other argument checked by reading the pin (pin `AeroDyn.f90` lines):
+| Argument(s) | Pin use | Shim | Verdict |
+|---|---|---|---|
+| S6 `m%HubFB/HubMB` (`:2980-2981`, `:3021-3022`), `m%NacFB/NacMB` (`:3033-3034`, `:3069-3070`), `m%NacFi/NacMi` (`:3079-3080`); all `{:}` (Registry `:547-554`) | whole-array assignment (allocate on assignment) | kept as Fortran whole-array assignments in `RotCalcBuoyantLoads_ofk`, never passed to a kernel | safe (same semantics) |
+| S6 `m%BlFI/BlFA/BlMA(:,:,k)` (`:3138`, `:3152-3153`), `m%TwrFI/TwrFA(:,j)` (`:3178`, `:3188`) | element/section assignment: must be allocated (init, MHK only) | passed only from the added-mass routine, which the pin calls only when `MHK /= MHK_None` | safe |
+| S6 mesh fields `BladeBuoyLoadPoint/TwrBuoyLoadPoint/BladeMotion/TowerMotion/HubMotion/NacelleMotion`, `y%*Load` | created in `AD_Init` (MHK) | tower only under `p%NumTwrNds > 0` (as the pin) | safe |
+| S5 `m%X/Y/Z/Mx/My/Mz/M(:,k)` (`:4334-4339`), `m%BEMT_y%*` | element assignment / read | passed per blade, `NumBlNds >= 1` | safe |
+| S5 `m%FVW%W(iW)%BN_*`, `BN_Cx/Cy` (`:4496`), `m%rotors(iR)%X..M` | element assignment | MHK-only arrays (`BladeBuoyLoad`, `BlFI/BlFA/BlMA`) passed only when `MHK /= MHK_None`, else the 3x1 placeholder `z3` (not read by the kernel) | safe |
+| S5 `m%W_Twr/X_Twr/Y_Twr` (`:5899-5915`), `RotInflow%Tower%InflowVel` | element assignment / read, `TwrAero_noVIV` only | kernel called only for `TwrAero == TwrAero_noVIV .and. NumTwrNds > 0` | safe |
+| S5 `m%SigmaCavit/SigmaCavitCrit/CavitWarnSet(:,j)` (`:2642-2663`) | element assignment, `CavitCheck` rotors | same branch; integer copies are shim locals | safe |
+| S5 `RotInflow%InflowOnNacelle(:,1)` (`:8426`) | read | fixed size `{3}{1}` (Registry `:334`) | safe |
+| S5 `m%NacDragF/NacDragM/NacFi/NacMi` (`:8469-8472`) | **allocate on assignment** | **was passed unallocated: fixed (above)** | fixed |
+
+### Gates (shim phase, both units in one system run; final sources = trees `ov11-fix-*`)
+| Gate | Result | Evidence |
+|---|---|---|
+| Build | **PASS** ov11-fix-omp/fomp/off/sp/cuda-a100, 0 warnings in our sources | `u11-jobs/build_chain_fix.out` |
+| Unit L0 after the probe switch (DP, SP, Intel) | **PASS** ctest 5/5 on u11-mhk-omp(-sp), u12-ro-omp(-sp) | `u11-jobs/ctest-u11-mhk-omp*.resume.log`, `u12-jobs/ctest-u12-ro-omp*.alloc.log` |
+| Unit L0 on the AMD EPYC 7443 host (probe 2) | **PASS**: S6 DP host variants bitwise (343 cases, seeds 1, 7), S6 SP 343 cases; S5 DP 340 + SP, device worst 7.968e-16, md5 equal; S6 CUDA finite inputs worst 2.446e-14 / 2.808e-14, `l0_mhk_nonfinite` device 12 values (known Q3) | job 2723933; re-run after the S5 allocation fix, same results (S5 342 cases incl. the new ones, worst 7.968e-16 / 5.080e-16, md5 equal; SP seeds 1, 7 PASS): job 2737189 (`u11-jobs/ofk-rotor-outputs-amdl0.2737189.log`) |
+| Sibling harnesses | **PASS** tower, gs, bemt L0 5/5 each (fresh trees `u11-sib-*`); `sys_twr.sh` 14/14, `sys_gs.sh` 7/7, `sys_bi.sh` 11/11, `l0_adw.sh` 19/19, `l0_ww.sh` 11/11 | job 2735688 |
+| R6 (63 tests) | **PASS**: 61/63 in all ten runs (default, `OFK_MHK=fortran`, `OFK_RO=fortran`, both, × strict/fast; all pin paths strict; default strict 8 threads), same set; failures are the pin's own (`5MW_Land_BD_Linear`, `MHK_RM1_Floating_MR_Linear`). Before the fix: the two `wNacDrag` r-tests crashed with `OFK_RO` on (job 2735295, audit A-alloc) | job 2735688 |
+| Class B/A system (R6 outputs, 561 files per run) | **PASS**: default vs `OFK_MHK=fortran`, vs `OFK_RO=fortran`, vs both, vs all pin paths, strict and fast, and strict 1 vs 8 threads: **2 files differ in every pair** (the two `.ModeShapeVTK.chkp`, known volatile); every other file bitwise | job 2735688 (`u11-sys-2735688/cmp.*.log`) |
+| `sys_mhk_ro.sh` (12 cases × 4 paths: admhk, admhkflt, mhkpolar, mhkcav0, mhkseabed, mhkcavwarn, mhkfix, mhkflt, nacdrag, tailfin, quad, kite) | **PASS** 36/36 (strict 1 thread, strict 8 threads, fast 1 thread): 0 differing files incl. stdout; `mhkcav0` "Vrel cannot be zero" and `mhkseabed` "Blades cannot go beneath the seabed" on all 4 paths (same rc 1, same stdout, so the same abort step); `mhkcavwarn` 62 cavitation warnings, same text and order | job 2735688 |
+| R7 | **PASS**: R6 1 vs 8 threads (above); `sys_mhk_ro.sh` default 1 vs 8 threads 0 differing files in 12/12 cases; every perf run 1 = run 2 | jobs 2735688, 2735796, 2736129 |
+| Fast vs strict (gate 3) | **B for these units**: `sys_mhk_ro.sh` fast = strict bitwise in 11 of 12 cases; `quad` differs (worst `M2N2RDZe` 2.5e-4) and R6 default fast vs strict worst `HelicalWake_OLAF` `RtAeroMzh` 1.055e-2 with 71 of 77 files identical, **the same with both switches fortran** (other units' OLAF fast modes, S4 recorded the same) | job 2735688 (`fvs.r6.log`, `fvs.r6.both.log`) |
+| A1 | **PASS**: `_MOD_` of `libaerodynlib.a` ov-pin 787 = ov11-fix-off 787 (same set); ov10-omp 790 = ov11-fix-omp 790 (the new routines are private) | `u11-jobs/after_fix.out`, `a1.*.txt` |
+| A2 | **PASS**: AeroDyn.f90 preprocesses to the pin without `OPENFAST_KOKKOS` (1346 lines under `#ifdef`) | `tests/circulation-solve/a2.sh` |
+| A5 | **PASS**: 76 `.mod` identical; `AeroDyn.f90.o` 3 differing lines (source-line immediates of runtime I/O calls, as S1-S4); FVW objects as before (4b) | `u11-jobs/a5.fix.log` |
+| A6 | **PASS**: `quad` (4 rotors) and the R6 multi-rotor cases bitwise on all paths; no per-instance state | job 2735688 |
+| SP build (audit #7) | **PASS**: `sys_mhk_ro.sh` admhk, admhkflt, mhkpolar, mhkcav0, mhkseabed, kite and `sys_bi.sh` 7 cases on ov11-fix-sp: 0 differing files, all paths | job 2736048 |
+| P2/P4 | **PASS** (table): no case slower outside the noise; R6 ctest sums default vs both-fortran 1579.7 vs 1564.3 s strict, 1875.1 vs 1902.4 s fast (`-j 8`, node load ~105; the >1.10x tests are short `py_ad_*`/OLAF/Linear tests, noise) | jobs 2735796, 2736129, 2735688 |
+| Shim mutations (system, full-precision text output) | **10 of 14 caught**; 3, 5, 9, 10 equivalent or unobservable at system level, each covered at L0 (table below) | jobs 2736128, 2737157 |
+
+### Timing (P2): interleaved, 5 repetitions, `OFK_MODE=fast`, wall s, median [min-max]; default vs `OFK_MHK=fortran OFK_RO=fortran`
+| Case | med `omp` 1 thr | med `fomp` 8 thr | cuda-a100 host (AMD EPYC 7443), 2 thr |
+|---|---|---|---|
+| `ad_MHK_RM1_Fixed` | 5.423 [5.396-5.451] -1.1% n.d. | 5.457 [5.432-5.492] +0.1% n.d. | 4.425 [4.409-4.427] -0.4% n.d. |
+| `MHK_RM1_Floating` | 50.242 [49.742-50.420] **-1.2% sep.** | 50.963 [50.629-51.477] -0.3% n.d. | 38.307 [38.258-38.480] -0.4% n.d. |
+| `5MW_Land_DLL_WTurb` | 18.925 [18.889-19.005] -0.7% n.d. | 19.354 [19.284-19.368] -0.0% n.d. | 17.448 [17.338-17.468] +0.5% n.d. |
+| `5MW_Land_DLL_WTurb_wNacDrag` | 19.921 [19.850-20.023] +0.0% n.d. | 20.363 [20.172-20.386] +0.0% n.d. | 18.259 [18.179-18.288] +0.0% n.d. |
+| `AWT_YFix_WSt` | 7.173 [7.142-7.182] +0.5% n.d. | 7.191 [7.107-7.231] +0.1% n.d. | 6.588 [6.584-6.625] -0.3% n.d. |
+| `5MW_Land_QuadRotor_DLL_WSt_OLAF` | 90.730 [90.055-91.422] -0.4% n.d. | 49.695 [49.313-50.576] +0.6% n.d. | 31.253 [30.223-31.587] +0.1% n.d. |
+
+Jobs 2735796 (med, csr nodes, 8 physical cores, node load ~105) and 2736129 (interactive_gpu, ga130, AMD EPYC 7443, load ~12), binaries `ov11-fix-*`. Every default run bitwise = its both-fortran run (A, also on the AMD host, probe 2) and run 1 = run 2. "n.d." = ranges overlap: **not distinguishable**; the routines are < 1% of wall (placement note §2): this port is for residency, not speed. Superseded jobs (binaries before the nacelle fix, results not used): 2735295 (sys), 2735406 (perfmed), 2735549 (perfgpu); their R6 runs with `OFK_RO=fortran` were already 61/63.
+
+### System mutations (`tests/mhk-loads/mutate_sys.py`, copy `u11-mutsys-root`, tree `u11-mutsys`, `OFK_SYS_FULLPREC=1`: text output ES25.16E3; the shipped ES15.8E2 text and the compressed `.outb` hid last-bit changes in the first run, job 2735143)
+| # | Mutation | Result |
+|---|---|---|
+| 0 | S6 ADD vs SET: blade buoyancy SET | caught (admhk admhkflt) |
+| 1 | S6 tower rule inverted (TwrAero on: SET) | caught (mhkfix) |
+| 2 | S6 hub ADD | caught (mhkfix) |
+| 3 | S6 nacelle SET | missed: **equivalent at system level** by the audit #9 order (nacelle load zeroed `:2486-2487` just before buoyancy, drag added after), L0 mutation 40 caught |
+| 4 | S6 blade index: positions of blade 1 for every blade | caught (admhk) |
+| 5 | S6 error sequencing: no return after a blade fails the seabed check | missed: **unobservable at system level** (the fatal error aborts and discards the partial outputs; same message, same step); observable at L0 only (`l0_mhk_err_blade2_mid` and the other check cases compare the partial outputs; not run as an L0 mutation) |
+| 6 | S6 probe forced 0 (Intel probe 1) | caught (admhk mhkfix mhkflt) |
+| 7 | S5 `BEM_Mod` branch swapped | caught (admhk mhkpolar mhkfix) |
+| 8 | S5 blade index: `cl` of blade 1 for every blade | caught (mhkpolar; equivalent for BEM_Mod 1, where `cl` does not enter the loads) |
+| 9 | S5 cavitation: failing node counted as checked | missed: **equivalent by construction** (the kernel never sets the warning of the zero-Vrel node, so its `iwn` equals `iw0`) |
+| 10 | S5 cavitation: old warnings printed again every step | missed in `mhkcavwarn` (every node warns at the first step only, so no old warning is set again later in this case); L0 mutation 41 caught |
+| 11 | S5 tower drag: Cd and diameter swapped | caught (mhkfix; job 2737157; missed in job 2736128 on admhk/nacdrag: no output reads the tower drag in the AD driver case, and `5MW_Land_DLL_WTurb_wNacDrag` has `TwrAero` off) |
+| 12 | S5 probe forced 0 in the nacelle drag | caught (nacdrag) |
+| 13 | S5 FVW blade index (MHK none) | caught (quad) |
+
+### S6 L0 changes in this phase
+- Probe: `mhk_shim_l0.f90` includes `common/ofk_matmul_t_fma.inc` (3 modes); `l0_mhk.f90` prints it (`matmul_t_fma 1` Intel, `2` AMD).
+- New fixed case `l0_mhk_sp_fused_matmul` (built from a float/double emulation search: `InflowAcc = (a1,0,0)`, `O(:,1) = (c1,c2,0)`, `BlIT ~ -BlIN (c1/c2)^2`, so `BlFI(1)` cancels to ~1e-6 of its terms): **closes the SP misses of mutations 4 and 44** (Q4).
+- L0 mutations 47-51 (job 2723928 Intel DP/SP; job 2735144 AMD DP):
+| # | Mutation | Intel DP | Intel SP | AMD DP |
+|---|---|---|---|---|
+| 4, 44 | never fused; probe forced 0 | caught | **caught** (`_sp_fused_matmul`) | - |
+| 5 | always fused | missed (equivalent, probe 1) | missed | **caught** |
+| 8 | `T**4` as `T**3*T` | caught | **missed** (still open: an emulation says S differs in 25% of random inputs, something downstream absorbs it; not found) | - |
+| 47 | probe forced 2 | caught | caught | - |
+| 48 | probe forced 1 | missed (equivalent on Intel) | missed | **caught** |
+| 49 | mode 2 computed as plain | missed | missed | missed: **equivalent** (literal 0 terms) |
+| 50 | probe mode 2 never reported | missed | missed | missed: **equivalent** (same reason) |
+| 51 | kernel rejects `libFma` 2 | missed (Intel never passes 2) | missed | **caught** |
+
 ## Open issues (questions)
 - **Q1 (audit M1):** the pin's added-mass loads depend on the CPU through libgfortran's fused `matmul` (Intel: fused, AMD EPYC 7443: not). The port follows the process's libgfortran by a per-call probe (one 3×3 product, ~0.1 µs). Accept the probe? Report upstream (results of `RotCalcAddedMassInertiaLoads` differ between CPU vendors at the last bit)?
 - **Q2:** NaN sign/payload excluded from claim 1 (L0 counts them; positions must match). Accept, as a lane-wide rule?
@@ -160,6 +246,13 @@ Random cases (`OFK_L0_SEED`, `OFK_L0_CASES`, default 300): 2/5 at `MHK_RM1_Fixed
 - **Q4:** mutations 4, 8, 44 are caught in DP and missed in SP (fused vs plain double sums and `T**4` forms that rarely survive the rounding to float). Search for an SP fixed case, or accept DP coverage?
 - **Q5:** strict calls libm `fma()` (baseline ISA): added mass strict is 7× slower than fast (5.5 vs 0.8 µs per call, still 1.7× faster than the pin). Compile the fused chain with a target attribute (`fma`) and a CPU check, or keep strict simple?
 - **Q6:** the blade kernel returns -2 for `NumBlNds < 2` (the pin reads the uninitialised `BlforceBroot` in the hub; unreachable: the init requires 2, `:4669`). Acceptable as a fatal error in the shim?
+
+- **Q7 (new):** S6 mutation 8 (`T**4` form) is still missed in SP (Q4 rest). Keep searching, or accept DP coverage?
+- **Q8 (new):** audit A-alloc (above): the L0 driver allocated `m` fields that the real `AD_Init` leaves unallocated, which hid a crash until R6. Make every L0 driver start from the init's allocation state (lane rule)?
+- Q1 answered by decision: the shared 3-mode probe. Q4: mutations 4/44 closed.
+
+## Resume
+Shim phase done (both units). Left: Q7 (SP case for mutation 8), the open questions above (the AMD-host L0 of both units after the S5 allocation fix: done, job 2737189).
 
 ## Cost / status
 Jobs: 2722375, 2722431 (med, mutations), 2722376 (med, timing + L0 seed 11), 2722395 (interactive_gpu, failed: OpenBLAS on the AMD host), 2722410 (interactive_gpu, CUDA L0). Interactive login-node runs: builds of the three trees, ctest DP/SP. No commits, no ledger row (orchestrator).
