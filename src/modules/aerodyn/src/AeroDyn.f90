@@ -2069,6 +2069,7 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    logical                                       :: ofkADW            ! unit 5 S1 (ad-wind) W1-W3 on (OFK_ADW /= fortran)
    logical                                       :: ofkUOut           ! W3: m%u_perturb%rotors is lent to uInterp
    integer(IntKi)                                :: ofkK              ! W3: m%Inflow(ofkK) lends its storage to InflowInterp (0: none)
+   logical                                       :: ofkWS             ! S1 second item (b): u(i>=2) wake wind on LL + panels only
 #endif
 
    ErrStat = ErrID_None
@@ -2079,11 +2080,23 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    ofkADW = ofk_adw_enabled()
    ofkUOut = .false.
    ofkK = 0
+   ofkWS = .false.
+   if (ofkADW) ofkWS = ofk_adw_wake_sliceable(p)
    ! Set wind -- NOTE: this is inneficient since the previous input value resides at m%Inflow(2)
    do i=1,size(u)
       ! unit 5 S1 W1: m%Inflow(i>=2) is read only by SetInputsForFVW(u(i), i) (FVW); the glue (FAST_Funcs.f90:1084-1096)
       ! recomputes the slot it reads. Without FVW nothing reads it: skip i >= 2.
       if (ofkADW .and. i > 1 .and. p%Wake_Mod /= WakeMod_FVW) exit
+      if (ofkWS .and. i > 1) then
+         ! unit 5 S1 second item (b): the wake wind of u(i>=2) reaches FVW only through uInterp (FVW_Input_ExtrapInterp),
+         ! read on LL (FVW.f90:1378) and source panels (FVW_Subs.f90:2105); NW/FW come from u(1) only (FVW.f90:645) and
+         ! the grids from m%FVW_u(1) only (FVW.f90:516, :1543-1545). Rotor and GS wind as the pin; wake on LL + panels.
+         call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2, ofkSkipWake=.true.)
+         if (Failed()) return
+         call ofk_adw_wake_read(utimes(i), p, m, OtherState, m%Inflow(i), 'U2', ErrStat2, ErrMsg2)
+         if (Failed()) return
+         cycle
+      endif
       call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2)
       if (Failed()) return
    enddo
@@ -2366,13 +2379,23 @@ subroutine ofk_adw_dump(p, m, nU)
    integer,                 intent(in)  :: nU
    character(len=1024)                  :: fn
    integer                              :: lf, st, iu, i, nI, iR, k
+   integer(IntKi)                       :: iLL_end, iWake_end
+   integer(IntKi), allocatable          :: gs(:)
    call get_environment_variable('OFK_ADW_DUMP', fn, lf, st)
    if (st /= 0 .or. lf == 0) return
    open(newunit=iu, file=fn(1:lf), access='stream', form='unformatted', position='append', status='unknown')
    nI = 1
    if (p%Wake_Mod == WakeMod_FVW) nI = min(nU, size(m%Inflow))
    do i = 1, nI
-      if (allocated(m%Inflow(i)%InflowWakeVel)) write(iu) m%Inflow(i)%InflowWakeVel
+      if (allocated(m%Inflow(i)%InflowWakeVel)) then
+         if (i == 1) then
+            write(iu) m%Inflow(i)%InflowWakeVel
+         else  ! S1 second item (b): u(i>=2) is read on LL and source panels only
+            allocate(gs(p%FVW%nGridOut+1)); call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+            write(iu) m%Inflow(i)%InflowWakeVel(:,1:iLL_end), m%Inflow(i)%InflowWakeVel(:,gs(p%FVW%nGridOut+1):)
+            deallocate(gs)
+         endif
+      endif
       call wElem(m%Inflow(i)%GSInflow)
       if (allocated(m%Inflow(i)%RotInflow)) then
          do iR = lbound(m%Inflow(i)%RotInflow,1), ubound(m%Inflow(i)%RotInflow,1)
@@ -2418,6 +2441,151 @@ contains
       if (allocated(e%InflowAcc)) write(iu) e%InflowAcc
    end subroutine wElem
 end subroutine ofk_adw_dump
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 second item: .true. when the OLAF wake wind may be evaluated by slices: Wake_Mod = FVW, and the field that
+!! AD_CalcWind's wake call samples is not of the Points type, the only one that reads IStart (IfW_FlowField.f90:298-315;
+!! also through WaveField_GetWaveVelAcc_AD's current field, SeaSt_WaveField.f90:792-794). Every other type is point-wise.
+logical function ofk_adw_wake_sliceable(p) result(ok)
+   type(AD_ParameterType),  intent(in)  :: p
+   ok = .false.
+   if (p%Wake_Mod /= WakeMod_FVW) return
+   if (.not. associated(p%FlowField)) return
+   if (p%FVW%MHK /= MHK_None .and. p%CompSeaSt) then
+      if (.not. associated(p%WaveField)) return
+      if (p%WaveField%hasCurrField) then
+         if (.not. associated(p%WaveField%CurrField)) return
+         if (p%WaveField%CurrField%FieldType == Point_FieldType) return
+      endif
+   else
+      if (p%FlowField%FieldType == Point_FieldType) return
+   endif
+   ok = .true.
+end function ofk_adw_wake_sliceable
+!> unit 5 S1 second item (a): grid iGrid of m%FVW_u(1)%V_wind may be read after an AD_CalcOutput at t: by FVW_CalcOutput at t
+!! (bDoGrid, FVW.f90:1621-1625) or by FVW_FinalWrite at (iStep+1) DTaero (FVW.f90:512-516) if no AD_UpdateStates follows.
+!! ofk_ww_gridLive's window [tStart-2 DTaero, tEnd+DTaero] holds bDoGrid's [tStart-DTaero/2, tEnd+DTaero/2].
+logical function ofk_adw_grid_read(p, m, iGrid, t)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer(IntKi),          intent(in)  :: iGrid
+   real(DbKi),              intent(in)  :: t
+   ofk_adw_grid_read = ofk_ww_gridLive(p%FVW, m%FVW, iGrid, t) .or. &
+                       ofk_ww_gridLive(p%FVW, m%FVW, iGrid, real(m%FVW%iStep+1, DbKi)*p%FVW%DTaero)
+end function ofk_adw_grid_read
+!> unit 5 S1 second item: the wake part of AD_CalcWind (pin :2093-2121) on the read slices of the packed points only
+!! (ofk_ww_slices: [LL | NW | FW | grids | panels]): which = 'U2' (u(i>=2) at :1977): LL and source panels;
+!! which = 'CO' (AD_CalcOutput): the grids of ofk_adw_grid_read. One call per slice; the field is point-wise
+!! (ofk_adw_wake_sliceable), so the values are the pin's. IStart (= first column) is read by no sliceable field type.
+subroutine ofk_adw_wake_read(t, p, m, o, Inflow, which, ErrStat, ErrMsg)
+   real(DbKi),               intent(in   )  :: t
+   type(AD_ParameterType),   intent(in   )  :: p
+   type(AD_MiscVarType),     intent(inout)  :: m
+   type(AD_OtherStateType),  intent(in   )  :: o
+   type(AD_InflowType),      intent(inout)  :: Inflow
+   character(2),             intent(in   )  :: which
+   integer(IntKi),           intent(  out)  :: ErrStat
+   character(*),             intent(  out)  :: ErrMsg
+   integer(IntKi)                           :: iLL_end, iWake_end, iGrid, nG
+   integer(IntKi), allocatable              :: gs(:)
+   real(ReKi)                               :: PosOffset(3)
+   real(ReKi), allocatable                  :: NoAcc(:,:)
+   integer(IntKi)                           :: ErrStat2
+   character(ErrMsgLen)                     :: ErrMsg2
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   if (.not. associated(p%FlowField)) return  ! as AD_CalcWind (:2076)
+   if (.not. (allocated(o%WakeLocationPoints) .and. allocated(Inflow%InflowWakeVel))) return
+   if (p%FVW%MHK /= MHK_None) then
+      PosOffset = [0.0_ReKi, 0.0_ReKi, p%FVW%WtrDpth]
+   else
+      PosOffset = 0.0_ReKi
+   end if
+   nG = p%FVW%nGridOut
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   if (which == 'U2') then
+      call slice(1, iLL_end)
+      call slice(gs(nG+1), size(o%WakeLocationPoints,2))
+   else
+      do iGrid = 1, nG
+         if (ofk_adw_grid_read(p, m, iGrid, t)) call slice(gs(iGrid), gs(iGrid+1)-1)
+      enddo
+   endif
+contains
+   subroutine slice(a, b)
+      integer(IntKi), intent(in) :: a, b
+      if (b < a .or. ErrStat >= AbortErrLev) return
+      if (p%FVW%MHK /= MHK_None .and. p%CompSeaSt) then
+         call WaveField_GetWaveVelAcc_AD(p%WaveField, m%WaveField_m, a, t, o%WakeLocationPoints(:,a:b), &
+                                         Inflow%InflowWakeVel(:,a:b), NoAcc, ErrStat2, ErrMsg2, BoxExceedAllow=.true.)
+      else
+         call IfW_FlowField_GetVelAcc(p%FlowField, a, t, o%WakeLocationPoints(:,a:b), Inflow%InflowWakeVel(:,a:b), &
+                                      NoAcc, ErrStat2, ErrMsg2, BoxExceedAllow=.true., PosOffset=PosOffset)
+      end if
+      call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ofk_adw_wake_read')
+   end subroutine slice
+end subroutine ofk_adw_wake_read
+!> unit 5 S1 second item (a): SetInputsForFVW's copy + tower block (pin :4219-4237) on the grids of ofk_adw_grid_read only.
+!! Same order per point (copy, then rotor by rotor); TwrInflArray is point-wise (4b H3, ofk_ww_TwrInflSlices).
+subroutine ofk_adw_vwind_co(t, p, u, m, ErrStat, ErrMsg)
+   real(DbKi),               intent(in   )  :: t
+   type(AD_ParameterType),   intent(in   )  :: p
+   type(AD_InputType),       intent(in   )  :: u
+   type(AD_MiscVarType),     intent(inout)  :: m
+   integer(IntKi),           intent(  out)  :: ErrStat
+   character(*),             intent(  out)  :: ErrMsg
+   integer(IntKi)                           :: iLL_end, iWake_end, iGrid, nG, iR
+   integer(IntKi), allocatable              :: gs(:)
+   integer(IntKi)                           :: ErrStat2
+   character(ErrMsgLen)                     :: ErrMsg2
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   if (.not. allocated(m%FVW_u(1)%V_wind)) return
+   nG = p%FVW%nGridOut
+   if (nG <= 0) return
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   do iGrid = 1, nG
+      if (ofk_adw_grid_read(p, m, iGrid, t)) &
+         m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1) = m%Inflow(1)%InflowWakeVel(:, gs(iGrid):gs(iGrid+1)-1)
+   enddo
+   if (.not. p%FVW%TwrShadowOnWake) return
+   do iR = 1, size(p%rotors)
+      if (p%rotors(iR)%TwrPotent /= TwrPotent_none .or. p%rotors(iR)%TwrShadow /= TwrShadow_none) then
+         do iGrid = 1, nG
+            if (.not. ofk_adw_grid_read(p, m, iGrid, t)) cycle
+            if (gs(iGrid+1)-1 < gs(iGrid)) cycle
+            call TwrInflArray( p%rotors(iR), u%rotors(iR), m%Inflow(1)%RotInflow(iR), m%rotors(iR), &
+                               m%FVW%r_wind(:, gs(iGrid):gs(iGrid+1)-1), m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1), ErrStat2, ErrMsg2 )
+            call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ofk_adw_vwind_co')
+            if (ErrStat >= AbortErrLev) return
+         enddo
+      endif
+   enddo
+end subroutine ofk_adw_vwind_co
+!> unit 5 S1 L0 hook: with OFK_ADW_DUMP=<file> and FVW, append after every AD_CalcOutput's SetInputsForFVW the grid slices of
+!! m%FVW_u(1)%V_wind that FVW may read (ofk_adw_grid_read); the other slices are rewritten by the next AD_UpdateStates.
+subroutine ofk_adw_dump_co(t, p, m)
+   real(DbKi),               intent(in)  :: t
+   type(AD_ParameterType),   intent(in)  :: p
+   type(AD_MiscVarType),     intent(in)  :: m
+   character(len=1024)                   :: fn
+   integer                               :: lf, st, iu
+   integer(IntKi)                        :: iLL_end, iWake_end, iGrid, nG
+   integer(IntKi), allocatable           :: gs(:)
+   call get_environment_variable('OFK_ADW_DUMP', fn, lf, st)
+   if (st /= 0 .or. lf == 0) return
+   if (p%Wake_Mod /= WakeMod_FVW .or. .not. allocated(m%FVW_u(1)%V_wind)) return
+   nG = p%FVW%nGridOut
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   open(newunit=iu, file=fn(1:lf), access='stream', form='unformatted', position='append', status='unknown')
+   write(iu) t
+   do iGrid = 1, nG
+      if (ofk_adw_grid_read(p, m, iGrid, t)) write(iu) m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1)
+   enddo
+   close(iu)
+end subroutine ofk_adw_dump_co
 #endif
 
 #ifdef OPENFAST_KOKKOS
@@ -2728,6 +2896,10 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
    character(*), parameter                      :: RoutineName = 'AD_CalcOutput'
    LOGICAL                                      :: CalcWriteOutput
    integer(intKi)                               :: iR ! Loop on rotors
+#ifdef OPENFAST_KOKKOS
+   logical                                      :: ofkWS   ! unit 5 S1 second item (a): wake wind on the read grids only
+   real(ReKi), allocatable                      :: ofkV(:,:)
+#endif
    
    ErrStat = ErrID_None
    ErrMsg  = ""
@@ -2739,8 +2911,25 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
    end if
 
    ! Calculate wind based on current positions
+#ifdef OPENFAST_KOKKOS
+   ofkWS = ofk_adw_enabled()
+   if (ofkWS) ofkWS = ofk_adw_wake_sliceable(p)
+   if (ofkWS) then
+      ! unit 5 S1 second item (a): the wake wind of this call reaches only m%FVW_u(1)%V_wind (SetInputsForFVW below), which
+      ! FVW reads only on the grids (WriteVTKOutputs: FVW_CalcOutput here, FVW_FinalWrite at (iStep+1) DTaero); the next
+      ! AD_UpdateStates rewrites all of it (:1977, SetInputsForFVW) first. Rotor and GS wind as the pin.
+      call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=.true.)
+      if(Failed()) return
+      call ofk_adw_wake_read(t, p, m, OtherState, m%Inflow(1), 'CO', ErrStat2, ErrMsg2)
+      if(Failed()) return
+   else
+      call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
+      if(Failed()) return
+   endif
+#else
    call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
    if(Failed()) return
+#endif
 
    ! SetInputs, Calc BEM Outputs and Twr Outputs 
    do iR=1,size(p%rotors)
@@ -2752,8 +2941,25 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
 
    if (p%Wake_Mod == WakeMod_FVW) then
          ! This needs to extract the inputs from the AD data types (mesh) and copy pieces for the FVW module
+#ifdef OPENFAST_KOKKOS
+      if (ofkWS) then
+         ! (a): V_wind is lent out, so SetInputsForFVW skips its copy + tower block (`allocated` test) and runs the rest as
+         ! the pin; then copy + tower on the read grids only.
+         call move_alloc(m%FVW_u(1)%V_wind, ofkV)
+         call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
+         call move_alloc(ofkV, m%FVW_u(1)%V_wind)
+         if(Failed()) return
+         call ofk_adw_vwind_co(t, p, u, m, errStat2, errMsg2)
+         if(Failed()) return
+      else
+         call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
+         if(Failed()) return
+      endif
+      call ofk_adw_dump_co(t, p, m)  ! unit 5 S1 L0 only (OFK_ADW_DUMP): the grid slices FVW may read
+#else
       call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
       if(Failed()) return
+#endif
          ! Calculate Outputs at time t
       CALL FVW_CalcOutput( t, m%FVW_u(1), p%FVW, x%FVW, xd%FVW, z%FVW, OtherState%FVW, m%FVW_y, m%FVW, ErrStat2, ErrMsg2 )
       if(Failed()) return

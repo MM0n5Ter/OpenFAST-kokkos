@@ -105,13 +105,16 @@ for c in $CASES; do
   db=$(stat -c %s $A/adw.dump 2>/dev/null || echo 0)
   # all pin paths: OFK_ADW=fortran / OFK_WW=fortran fill m%Inflow slots that no caller reads (S1, 4b), which the adw dump
   # records, so that dump is left out of this comparison only (as sys_gs.sh)
-  mv $D/adw.dump $D.adw.dump 2>/dev/null; mv $B/adw.dump $B.adw.dump 2>/dev/null
+  # S1 second item (b): OFK_ADW=fortran also fills the NW/FW part of m%Inflow(2)%InflowWakeVel, which nothing reads
+  # (poison proof, tests/ad-wind/unit.md) and which the ww dump records: the ww dump is left out here too
+  # (tests/ad-wind/wwdump_diff.py: all differing floats lie in that part)
+  for x in adw ww; do mv $D/$x.dump $D.$x.dump 2>/dev/null; mv $B/$x.dump $B.$x.dump 2>/dev/null; done
   read n1 b1 m1 < <(python3 -I $H/cmpdir.py $D $B --log $LOG)
-  mv $D.adw.dump $D/adw.dump 2>/dev/null
+  for x in adw ww; do mv $D.$x.dump $D/$x.dump 2>/dev/null; done
   nb=$(find $A -name '*.out*' -newer $A/.start | wc -l)
   bik=$(grep -c '^\[ofk_bi\]' $D/stdout.log); bir=$(grep -c '^\[ofk_bi\]' $A/stdout.log)
   r="$(cat $A/rc)/$(cat $B/rc)/$(cat $D/rc)"
   if [ "$r" = "0/0/0" ] && [ $b1 = 0 ] && [ $b2 = 0 ] && [ $db -gt 0 ] && [ $nb -gt 0 ] && [ $bik -ge 1 ] && [ $bir = 0 ]; then v=PASS; else v=FAIL; rc=1; fi
-  echo "SYS $c: $v (rc $r; OFK_BI=fortran vs default $b2 diff of $n2 files ($m2 equal after date mask); all-pin-paths vs default $b1 diff of $n1 (adw dump excluded); $nb out files; adw dump $db B; [ofk_bi] banner lines default $bik, OFK_BI=fortran $bir)"
+  echo "SYS $c: $v (rc $r; OFK_BI=fortran vs default $b2 diff of $n2 files ($m2 equal after date mask); all-pin-paths vs default $b1 diff of $n1 (adw and ww dumps excluded); $nb out files; adw dump $db B; [ofk_bi] banner lines default $bik, OFK_BI=fortran $bir)"
 done
 exit $rc

@@ -157,6 +157,12 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - Park-Miller with consecutive seeds gives correlated first draws: discard a few draws per case, or the case mix (e.g. which `Wake_Mod`) collapses.
   - A routine that never calls ModMesh can be tested on reduced mesh types holding only the fields it indexes (no `MeshCreate`).
 
+- **Unit 5/S1 second item lessons (dead-work skips proven by poison, tests/ad-wind/poison.sh):**
+  - Prove a "nobody reads it" skip by poisoning, not by reading: fill exactly the values to be skipped with NaN in an instrumented copy (env-selected sets in one binary), require byte-identical outputs on every case, and run controls that poison a read slice and must change outputs; explain every control that does not change (e.g. prescribed circulation never reads the LL wind).
+  - A skip changes every debugging dump that records the skipped storage, including other units' dumps: sibling harnesses comparing "all pin paths vs default" will flag it. Locate the differing bytes (layout-aware script) before excluding a dump, and exclude only that comparison.
+  - A/B switches that cover two items of one unit (`OFK_ADW` = W1-W3 + wake skip) do not time either item alone: time against a tree built from the previous commit, and use a no-feature control case.
+  - Jobs that cross midnight change "Date:" lines in stdout: mask them in stdout comparisons.
+
 ## Never
 - Edit `deps/openfast`.
 - Edit a caller to make a port fit (that fails A2).

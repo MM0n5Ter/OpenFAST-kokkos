@@ -2,7 +2,8 @@
 # Unit 5 S1 (ad-wind) L0: aerodyn_driver and openfast on r-test cases (some trimmed or varied), each run three times in ONE
 # binary: OFK_ADW=fortran (the pin's code path for W1-W3) twice (reproducibility) and the default (W1-W3 on).
 # Every output file must be byte-identical (tests/wake-wind/cmpdir.py: run date/time text masked in place), including
-# OFK_ADW_DUMP = m%Inflow(1) (+ m%Inflow(2:size(u)) with FVW), BEMT_u(1:2) and DisturbedInflow after every AD_UpdateStates.
+# OFK_ADW_DUMP = m%Inflow(1) (+ the read slices of m%Inflow(2:size(u)) with FVW: LL and panels), BEMT_u(1:2) and
+# DisturbedInflow after every AD_UpdateStates, and with FVW m%FVW_u(1)%V_wind on the live grids after every AD_CalcOutput.
 # One verdict line per case; details in <work>/l0_adw.log.
 #   tests/ad-wind/l0_adw.sh <build tree> <work dir> [case ...]
 # Glue cases need <build tree>/reg_tests/glue-codes/openfast/5MW_Baseline with the DISCON controllers (run ctest once).
@@ -16,6 +17,9 @@ ln -sfn r/modules/aerodyn $W/ad; ln -sfn r/glue-codes/openfast $W/glue
 for x in $RT/modules/aerodyn/*; do ln -sfn $x $W/ad/; done
 for x in $RT/glue-codes/openfast/*; do ln -sfn $x $W/glue/; done
 ln -sfn ${OFK_BASELINE:-$KO/reg_tests/glue-codes/openfast/5MW_Baseline} $W/glue/5MW_Baseline
+# second item (OLAF wake slices): 4b's BAR variants, built by l0_ww.sh with a no-op driver, linked as ad/ww_<name>
+bash $H/l0_ww.sh /bin/true $W/ww g2 gedge gend srcpnl grid3d fwlive > /dev/null 2>&1
+for x in $W/ww/cases/*; do [ -d $x ] && [ ! -L $x ] && ln -sfn $x $W/ad/ww_$(basename $x); done
 module load gcc/12.3.0 openblas/0.3.28 >/dev/null 2>&1 || true
 export OFK_MODE=strict OMP_NUM_THREADS=1
 NP=${OFK_NP:-1}
@@ -28,11 +32,16 @@ declare -A C=(
  [multi]="ad ad_MultipleHAWT -"            [quad]="ad ad_QuadRotor_OLAF t2"            [olaf]="ad ad_BAR_OLAF t2"
  [b1n2]="ad ad_B1n2_OLAF -"
  [glue5mw]="glue 5MW_Land_DLL_WTurb t10"   [gluemhk]="glue MHK_RM1_Floating t10"       [gluequad]="glue 5MW_Land_QuadRotor_DLL_WSt_OLAF t2"
- [glueaa]="glue IEA_LB_RWT-AeroAcoustics t2" [aeromap]="glue 5MW_Land_AeroMap -"       [gluelin]="glue 5MW_Land_Linear_Aero -")
+ [glueaa]="glue IEA_LB_RWT-AeroAcoustics t2" [aeromap]="glue 5MW_Land_AeroMap -"       [gluelin]="glue 5MW_Land_Linear_Aero -"
+ [olafgrid]="ad ww_g2 -"  [olafgedge]="ad ww_gedge -"  [olafgend]="ad ww_gend -"  [olafsrc]="ad ww_srcpnl -"
+ [olafturb]="ad ww_grid3d -"  [olaffw]="ad ww_fwlive -"  [gluemhkmr]="glue MHK_RM1_Floating_MR t2"
+ [gluemrsemi]="glue 5MW_MRSemi_DLL_WSt_WavesIrr t2")
 declare -A ID=([bem]=l0_wind_bem [dbemt]=l0_wind_bem [combined]=l0_wind_bem [turb]=l0_wind_bem [shutdown]=l0_wind_bem [glue5mw]=l0_wind_bem
  [gs]=l0_wind_gs [gsshadow]=l0_wind_gs [mhkfix]=l0_wind_mhk [mhkflt]=l0_wind_mhk [gluemhk]=l0_wind_mhk
  [multi]=l0_wind_multirotor [quad]=l0_wind_multirotor [gluequad]=l0_wind_multirotor [glueaa]=l0_wind_aa
- [olaf]=l0_wind_olaf [b1n2]=l0_wind_olaf [aeromap]=l0_wind_constr_resid [gluelin]=l0_wind_lin)
+ [olaf]=l0_wind_olaf [b1n2]=l0_wind_olaf [aeromap]=l0_wind_constr_resid [gluelin]=l0_wind_lin
+ [olafgrid]=l0_wake_grid [olafgedge]=l0_wake_grid [olafgend]=l0_wake_grid [olafsrc]=l0_wake_panels [olafturb]=l0_wake_slices
+ [olaffw]=l0_wake_slices [gluemhkmr]=l0_wake_mhk [gluemrsemi]=l0_wake_slices)
 build_case() {  # -> prints the case dir
   local c=$1; set -- ${C[$c]}; local k=$1 src=$2 var=$3 d=$W/$1/$c
   rm -rf $d; cp -rL $W/$k/$src $d
@@ -54,7 +63,8 @@ run() {  # run <case dir> <tag> [env...]
   ( cd $o && env "$@" OFK_ADW_DUMP=$o/adw.dump "$exe" $in > stdout.log 2>&1; echo $? > rc )
 }
 throttle() { while [ $(jobs -rp | wc -l) -ge $NP ]; do wait -n; done; }
-CASES=${*:-bem dbemt combined turb shutdown gs gsshadow mhkfix mhkflt multi quad olaf b1n2 glue5mw gluemhk gluequad glueaa aeromap gluelin}
+CASES=${*:-bem dbemt combined turb shutdown gs gsshadow mhkfix mhkflt multi quad olaf b1n2 glue5mw gluemhk gluequad glueaa aeromap gluelin
+  olafgrid olafgedge olafgend olafsrc olafturb olaffw gluemhkmr gluemrsemi}
 for c in $CASES; do [ -n "${C[$c]:-}" ] || { echo "unknown case $c"; exit 2; }; build_case $c > /dev/null; done
 for c in $CASES; do
   set -- ${C[$c]}; d=$W/$1/$c

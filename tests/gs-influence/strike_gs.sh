@@ -32,7 +32,7 @@ for v in gs fortran fortran2; do
   rm -rf $W/r/modules/aerodyn/$v; cp -r $W/r/modules/aerodyn/case $W/r/modules/aerodyn/$v; ln -sfn r/modules/aerodyn/$v $W/$v
   e="OFK_MODE=${OFK_SYS_MODE:-strict} OMP_NUM_THREADS=1"; [ $v != gs ] && e="$e OFK_GS=fortran"
   ( cd $W/$v && env $e $EXE ad_driver.dvr > stdout.log 2>&1; echo $? > rc )
-  grep -vE 'Time|Ratio|CPU|[0-9]{2}:[0-9]{2}:[0-9]{2}|^Kokkos::|^  In general|^  For (best|unit)|^\[ofk|^ *$' $W/$v/stdout.log > $W/$v.stdout.masked
+  grep -vE 'Date:|Time|Ratio|CPU|[0-9]{2}:[0-9]{2}:[0-9]{2}|^Kokkos::|^  In general|^  For (best|unit)|^\[ofk|^ *$' $W/$v/stdout.log > $W/$v.stdout.masked
 done
 H=$R/tests/wake-wind
 s1=$(grep -c 'Generalized support structure strike' $W/gs/stdout.log); s2=$(grep -c 'Generalized support structure strike' $W/fortran/stdout.log)

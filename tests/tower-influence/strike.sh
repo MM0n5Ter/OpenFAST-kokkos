@@ -38,7 +38,7 @@ for v in twr fortran fortran2; do
   rm -rf $W/$v; cp -r $W/case $W/$v
   e="OFK_MODE=strict OMP_NUM_THREADS=1"; [ $v != twr ] && e="$e OFK_TWR=fortran"
   ( cd $W/$v && env $e $EXE ad_driver.dvr > stdout.log 2>&1; echo $? > rc )
-  grep -vE 'Time|Ratio|CPU|[0-9]{2}:[0-9]{2}:[0-9]{2}|^Kokkos::|^  In general|^  For (best|unit)|^\[ofk|^ *$' $W/$v/stdout.log > $W/$v.stdout.masked
+  grep -vE 'Date:|Time|Ratio|CPU|[0-9]{2}:[0-9]{2}:[0-9]{2}|^Kokkos::|^  In general|^  For (best|unit)|^\[ofk|^ *$' $W/$v/stdout.log > $W/$v.stdout.masked
 done
 H=$R/tests/wake-wind
 s1=$(grep -c 'Tower strike' $W/twr/stdout.log); s2=$(grep -c 'Tower strike' $W/fortran/stdout.log)
