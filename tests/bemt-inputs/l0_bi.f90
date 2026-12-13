@@ -1,7 +1,8 @@
 ! Unit bemt-inputs, L0 (claim 1 + fast vs strict + A6/A7/P6): the pin's StorePitchAndAzimuth,
 ! Calculate_MeshOrientation_{NoSweepPitchTwist,LiftingLine,Rel2Hub}, TwistToeCant_FromLocalPolar and
-! SetSectAvgInflow (oracle AeroDyn_BI_ref, OPENMP=OFF) against the shim bodies of bi_shim_l0.f90 over
-! ofk_bi_*. Every output compared bit for bit (whole arrays), plus ErrStat and ErrMsg.
+! SetSectAvgInflow, DiskAvgValues (K3) and SetInputsForBEMT (K4) (oracle AeroDyn_BI_ref, OPENMP=OFF) against the
+! shim bodies of bi_shim_l0.f90 over ofk_bi_*. Every output compared bit for bit (whole arrays; allocatable fields by
+! allocation status and shape first), plus ErrStat and ErrMsg.
 !   OFK_L0_SEED (1), OFK_L0_CASES (300), OFK_L0_ONLY (one fixed case), OFK_L0_INFO=1, OFK_L0_DUMP (file: every
 !   port output of the strict variant, for R7), OFK_L0_PERF=1 (timing instead).
 module l0_bi_mod
@@ -30,6 +31,7 @@ module l0_bi_mod
    character(64) :: only
    character(256) :: dumpfile
    character(48) :: cname
+   logical :: apm_on(3) = .true.     ! AeroProjMod values run_case runs SetInputsForBEMT with
 
    type(RotParameterType) :: p
    type(AD_ParameterType) :: pAD
@@ -143,6 +145,82 @@ contains
       end if
    end subroutine
 
+   ! allocatable fields (audit A-alloc): allocation status and shape first, then the values
+   subroutine cmpa2(iv, what, a, b, skip)
+      integer, intent(in) :: iv
+      character(*), intent(in) :: what
+      real(ReKi), allocatable, intent(in) :: a(:,:), b(:,:)
+      logical, intent(in), optional :: skip
+      if (allocated(a) .neqv. allocated(b)) then
+         nfail = nfail + 1; write(*,'(5a)') 'FAIL ', trim(cname), ' [', trim(VNAME(iv)), '] allocation status ' // what; return
+      end if
+      if (.not. allocated(a)) return
+      if (any(shape(a) /= shape(b))) then
+         nfail = nfail + 1; write(*,'(5a)') 'FAIL ', trim(cname), ' [', trim(VNAME(iv)), '] shape ' // what; return
+      end if
+      if (present(skip)) then
+         if (skip) return
+      end if
+      call cmpr(iv, what, reshape(a, [size(a)]), reshape(b, [size(b)]))
+   end subroutine
+   subroutine cmpa1(iv, what, a, b)
+      integer, intent(in) :: iv
+      character(*), intent(in) :: what
+      real(ReKi), allocatable, intent(in) :: a(:), b(:)
+      if (allocated(a) .neqv. allocated(b)) then
+         nfail = nfail + 1; write(*,'(5a)') 'FAIL ', trim(cname), ' [', trim(VNAME(iv)), '] allocation status ' // what; return
+      end if
+      if (.not. allocated(a)) return
+      if (size(a) /= size(b)) then
+         nfail = nfail + 1; write(*,'(5a)') 'FAIL ', trim(cname), ' [', trim(VNAME(iv)), '] size ' // what; return
+      end if
+      call cmpr(iv, what, a, b)
+   end subroutine
+   subroutine cmp_disk(iv, what, a, b)       ! the misc fields DiskAvgValues writes
+      integer, intent(in) :: iv
+      character(*), intent(in) :: what
+      type(RotMiscVarType), intent(in) :: a, b
+      call cmpr(iv, what // ':AvgDiskVel', a%AvgDiskVel, b%AvgDiskVel)
+      call cmpr(iv, what // ':AvgDiskVelDist', a%AvgDiskVelDist, b%AvgDiskVelDist)
+      call cmpr(iv, what // ':V_diskAvg', a%V_diskAvg, b%V_diskAvg)
+      call cmpr(iv, what // ':V_dot_x', [a%V_dot_x], [b%V_dot_x])
+   end subroutine
+   ! everything SetInputsForBEMT can write: the misc fields and both levels of m%BEMT_u
+   subroutine cmp_bemt(iv, what, a, b, skipDrdz)
+      integer, intent(in) :: iv
+      character(*), intent(in) :: what
+      type(RotMiscVarType), intent(in) :: a, b
+      logical, intent(in) :: skipDrdz    ! polar with 1 node: the pin reads drdz(2,k) past the column (undefined)
+      integer :: i
+      character(2) :: lv
+      call cmp_disk(iv, what, a, b)
+      call cmpr(iv, what // ':yaw', [a%yaw], [b%yaw]); call cmpr(iv, what // ':tilt', [a%tilt], [b%tilt])
+      call cmp8(iv, what // ':oriAnn', reshape(a%orientationAnnulus, [size(a%orientationAnnulus)]), &
+                reshape(b%orientationAnnulus, [size(b%orientationAnnulus)]))
+      call cmpa2(iv, what // ':Toe', a%Toe, b%Toe); call cmpa2(iv, what // ':Cant', a%Cant, b%Cant)
+      call cmpr(iv, what // ':AllOuts', a%AllOuts, b%AllOuts)
+      call cmpr(iv, what // ':hub_theta_x_root', a%hub_theta_x_root, b%hub_theta_x_root)
+      do i = 1, 2
+         write(lv, '(a,i1)') 'u', i
+         associate (p1 => a%BEMT_u(i), p2 => b%BEMT_u(i))
+            call cmpa2(iv, what // ':' // lv // ':theta', p1%theta, p2%theta)
+            call cmpr(iv, what // ':' // lv // ':scalars', [p1%chi0, p1%psiSkewOffset, p1%omega, p1%TSR, p1%Un_disk], &
+                      [p2%chi0, p2%psiSkewOffset, p2%omega, p2%TSR, p2%Un_disk])
+            call cmpa1(iv, what // ':' // lv // ':psi_s', p1%psi_s, p2%psi_s)
+            call cmpa2(iv, what // ':' // lv // ':Vx', p1%Vx, p2%Vx); call cmpa2(iv, what // ':' // lv // ':Vy', p1%Vy, p2%Vy)
+            call cmpa2(iv, what // ':' // lv // ':Vz', p1%Vz, p2%Vz)
+            call cmpa2(iv, what // ':' // lv // ':omega_z', p1%omega_z, p2%omega_z)
+            call cmpa2(iv, what // ':' // lv // ':xVelCorr', p1%xVelCorr, p2%xVelCorr)
+            call cmpa2(iv, what // ':' // lv // ':rLocal', p1%rLocal, p2%rLocal)
+            call cmpr(iv, what // ':' // lv // ':V0', p1%V0, p2%V0); call cmp8(iv, what // ':' // lv // ':x_hat_disk', p1%x_hat_disk, p2%x_hat_disk)
+            call cmpa2(iv, what // ':' // lv // ':UserProp', p1%UserProp, p2%UserProp)
+            call cmpa2(iv, what // ':' // lv // ':CantAngle', p1%CantAngle, p2%CantAngle)
+            call cmpa2(iv, what // ':' // lv // ':drdz', p1%drdz, p2%drdz, skipDrdz)
+            call cmpa2(iv, what // ':' // lv // ':toeAngle', p1%toeAngle, p2%toeAngle)
+         end associate
+      end do
+   end subroutine
+
    ! ---------------------------------------------------------------- case construction
    subroutine dcm(th, M)           ! a DCM from three angles (NWTC EulerConstruct), optionally perturbed
       real(R8Ki), intent(in) :: th(3)
@@ -175,7 +253,7 @@ contains
       integer(IntKi) :: es, j
       character(ErrMsgLen) :: em
       call MeshCreate(BlankMesh=Mh, IOS=COMPONENT_INPUT, Nnodes=n, ErrStat=es, ErrMess=em, &
-                      Orientation=.true., TranslationDisp=.true., TranslationVel=.true.)
+                      Orientation=.true., TranslationDisp=.true., TranslationVel=.true., RotationVel=.true.)
       do j = 1, n
          call MeshPositionNode(Mh, j, real(j, ReKi)*[0.0_ReKi, 0.0_ReKi, 1.0_ReKi], es, em)
          if (j > 1) call MeshConstructElement(Mh, ELEMENT_LINE2, es, em, P1=j-1, P2=j)
@@ -222,10 +300,40 @@ contains
          allocate(ri%Blade(k)%InflowVel(3, nN))
          ri%Blade(k)%InflowVel = 8.0_ReKi
       end do
+      ! K3/K4 inputs (drawn after everything above, so that the K1/K2 geometry of a seed is as before)
+      u%HubMotion%RotationVel(:,1) = [(real(urand(-1.5d0, 1.5d0), ReKi), i = 1, 3)]
+      do k = 1, nB
+         do j = 1, nN
+            u%BladeMotion(k)%RotationVel(:,j) = [(real(urand(-1.5d0, 1.5d0), ReKi), i = 1, 3)]
+            ri%Blade(k)%InflowVel(:,j) = real([urand(5d0, 11d0), urand(-2d0, 2d0), urand(-1d0, 1d0)], ReKi)
+         end do
+         u%BladeRootMotion(k)%TranslationVel(:,1) = 0.0_ReKi
+      end do
       allocate(m0%orientationAnnulus(3,3,nN,nB), m0%Toe(nN,nB), m0%Cant(nN,nB), m0%AllOuts(200), &
                m0%hub_theta_x_root(nHubTheta), m0%SectAvgInflow(3,nN,nB), m0%DisturbedInflow(3,nN,nB))
       m0%orientationAnnulus = -7.0_R8Ki; m0%Toe = -7.0_ReKi; m0%Cant = -7.0_ReKi; m0%AllOuts = -7.0_ReKi
       m0%hub_theta_x_root = -7.0_ReKi; m0%SectAvgInflow = -7.0_ReKi; m0%DisturbedInflow = 8.0_ReKi
+      do k = 1, nB
+         do j = 1, nN
+            m0%DisturbedInflow(:,j,k) = real([urand(5d0, 11d0), urand(-2d0, 2d0), urand(-1d0, 1d0)], ReKi)
+            m0%SectAvgInflow(:,j,k)   = real([urand(5d0, 11d0), urand(-2d0, 2d0), urand(-1d0, 1d0)], ReKi)
+         end do
+      end do
+      ! m%BEMT_u as BEMT_Init allocates it (BEMT.f90:405-473), sentinels in every field; u%UserProp (nN, nB)
+      do i = 1, 2
+         allocate(m0%BEMT_u(i)%theta(nN,nB), m0%BEMT_u(i)%psi_s(nB), m0%BEMT_u(i)%Vx(nN,nB), m0%BEMT_u(i)%Vy(nN,nB), &
+                  m0%BEMT_u(i)%Vz(nN,nB), m0%BEMT_u(i)%omega_z(nN,nB), m0%BEMT_u(i)%xVelCorr(nN,nB), &
+                  m0%BEMT_u(i)%rLocal(nN,nB), m0%BEMT_u(i)%UserProp(nN,nB), m0%BEMT_u(i)%CantAngle(nN,nB), &
+                  m0%BEMT_u(i)%drdz(nN,nB), m0%BEMT_u(i)%toeAngle(nN,nB))
+         m0%BEMT_u(i)%theta = -7; m0%BEMT_u(i)%psi_s = -7; m0%BEMT_u(i)%Vx = -7; m0%BEMT_u(i)%Vy = -7
+         m0%BEMT_u(i)%Vz = -7; m0%BEMT_u(i)%omega_z = -7; m0%BEMT_u(i)%xVelCorr = -7; m0%BEMT_u(i)%rLocal = -7
+         m0%BEMT_u(i)%UserProp = -7; m0%BEMT_u(i)%CantAngle = -7; m0%BEMT_u(i)%drdz = -7; m0%BEMT_u(i)%toeAngle = -7
+         m0%BEMT_u(i)%chi0 = -7; m0%BEMT_u(i)%psiSkewOffset = -7; m0%BEMT_u(i)%omega = -7; m0%BEMT_u(i)%TSR = -7
+         m0%BEMT_u(i)%Un_disk = -7; m0%BEMT_u(i)%V0 = -7; m0%BEMT_u(i)%x_hat_disk = -7
+      end do
+      m0%yaw = -7; m0%tilt = -7; m0%V_diskAvg = -7; m0%V_dot_x = -7; m0%AvgDiskVel = -7; m0%AvgDiskVelDist = -7
+      allocate(u%UserProp(nN, nB))
+      u%UserProp = reshape([(real(urand(0d0, 1d0), ReKi), i = 1, nN*nB)], [nN, nB])
    end subroutine
    subroutine destroy()
       integer(IntKi) :: es, k
@@ -240,6 +348,8 @@ contains
       if (allocated(ri%Blade)) deallocate(ri%Blade)
       if (allocated(m0%orientationAnnulus)) deallocate(m0%orientationAnnulus, m0%Toe, m0%Cant, m0%AllOuts, &
                                                        m0%hub_theta_x_root, m0%SectAvgInflow, m0%DisturbedInflow)
+      m0%BEMT_u(1) = BEMT_InputType(); m0%BEMT_u(2) = BEMT_InputType()
+      if (allocated(u%UserProp)) deallocate(u%UserProp)
    end subroutine
 
    ! ---------------------------------------------------------------- one case: every routine, every variant
@@ -251,7 +361,10 @@ contains
       integer(IntKi) :: es1, es2
       character(ErrMsgLen) :: em1, em2
       real(R8Ki), allocatable :: tw1(:,:), tw2(:,:), oa1(:,:), oa2(:,:), s1(:,:), s2(:,:), q1(:,:), q2(:,:)
-      real(R8Ki) :: xh(3)
+      real(R8Ki) :: xh(3), x1(3), x2(3), y1(3), y2(3), z1(3), z2(3)
+      real(R8Ki), allocatable :: az1(:), az2(:)
+      integer :: apm, indx
+      logical :: sa
       if (.not. want(name)) return
       cname = name; ncase = ncase + 1
       nB = p%NumBlades; nN = p%NumBlNds
@@ -336,6 +449,37 @@ contains
             call cmpr(iv, 'SectAvgInflow', reshape(mp%SectAvgInflow, [size(mp%SectAvgInflow)]), &
                       reshape(mr%SectAvgInflow, [size(mr%SectAvgInflow)]))
             call cmpr(iv, 'WaveField_m', mp%WaveField_m%last, mr%WaveField_m%last)
+         end if
+         ! DiskAvgValues (K3): all optionals (SetInputsForBEMT's form) and none (SetInputsForFVW's). With no blades the
+         ! pin returns before x_hat_disk is set (an undefined output): the shim takes the pin's body, not compared.
+         if (nB > 0) then
+            allocate(az1(nB), az2(nB)); az1 = -7; az2 = -7; x1 = -7; x2 = -7; y1 = -7; y2 = -7; z1 = -7; z2 = -7
+            mr = m0; mp = m0
+            call DiskAvgValues_ref(p, u, ri, mr, x2, y2, z2, az2)
+            call DiskAvgValues_ofk(p, u, ri, mp, x1, y1, z1, az1)
+            call cmp_disk(iv, 'disk', mp, mr)
+            call cmp8(iv, 'disk:x', x1, x2); call cmp8(iv, 'disk:y', y1, y2); call cmp8(iv, 'disk:z', z1, z2)
+            call cmp8(iv, 'disk:Azimuth', az1, az2)
+            mr = m0; mp = m0; x1 = -7; x2 = -7
+            call DiskAvgValues_ref(p, u, ri, mr, x2)
+            call DiskAvgValues_ofk(p, u, ri, mp, x1)
+            call cmp_disk(iv, 'disk0', mp, mr); call cmp8(iv, 'disk0:x', x1, x2)
+            deallocate(az1, az2)
+            ! SetInputsForBEMT (K4): AeroProjMod 1, 2, 3; BEM_Mod 2D or not; SectAvg on and off; indx 1 and 2 (#17)
+            sa = pAD%SectAvg
+            do apm = 1, 3
+               if (.not. apm_on(apm)) cycle
+               if (apm == APM_BEM_Polar .and. nN < 1) cycle   ! the pin writes drdz(1,k) = drdz(2,k) out of bounds
+               p%AeroProjMod = apm; p%BEM_Mod = merge(BEMMod_2D, 2, mod(apm + iv + ncase, 2) == 0)
+               pAD%SectAvg = mod(apm + iv, 2) == 0
+               indx = 1 + mod(apm + iv + ncase, 2)
+               mr = m0; mp = m0
+               call SetInputsForBEMT_ref(p, pAD, u, ri, mr, indx, es2, em2)
+               call SetInputsForBEMT_ofk(p, pAD, u, ri, mp, indx, es1, em1)
+               call cmpstat(iv, 'bemt', es1, em1, es2, em2)
+               call cmp_bemt(iv, 'bemt', mp, mr, apm == APM_BEM_Polar .and. nN < 2)
+            end do
+            pAD%SectAvg = sa; p%AeroProjMod = 1; p%BEM_Mod = -1
          end if
       end do
       call ofk_bi_set_variant(-1_c_int, -1_c_int)
@@ -446,6 +590,143 @@ contains
       call sect_setup(5, -60d0, 60d0, 0, .false., .true.); pAD%SA_Weighting = 2; call run_case('l0_bi_sect_weighting2', .true.)
       call sect_setup(5, -60d0, 60d0, 0, .false., .true.); pAD%FlowField => null(); call run_case('l0_bi_sect_no_flowfield', .true.)
       twr_fail = .false.
+      call k34_cases()
+   end subroutine
+
+   ! ---------------------------------------------------------------- K3/K4 fixed cases (card, "K3/K4 audit")
+   subroutine set_wind(v, tvel0)        ! every node: DisturbedInflow = SectAvgInflow = v; TranslationVel = 0 if tvel0
+      real(ReKi), intent(in) :: v(3)
+      logical, intent(in) :: tvel0
+      integer :: j, k
+      do k = 1, p%NumBlades
+         do j = 1, p%NumBlNds
+            m0%DisturbedInflow(:,j,k) = v; m0%SectAvgInflow(:,j,k) = v
+            if (tvel0) u%BladeMotion(k)%TranslationVel(:,j) = 0.0_ReKi
+         end do
+      end do
+   end subroutine
+   subroutine k34_cases()
+      integer :: j, k, i
+      real(R8Ki) :: xh(3), t, a, tb
+      real(R8Ki), parameter :: CTH(3) = [1.4393914484395847d0, 1.7711613933941797d0, -1.5722122374486518d0]
+      real(R8Ki), parameter :: CPH(3) = [1.1825099906631675d0, 1.2388607945757406d0, 0.12384183082866529d0]
+      real(R8Ki), parameter :: FR(7) = [-1d-3, -1d-6, -1d-12, 0d0, 1d-12, 1d-6, 1d-3], FQ(5) = [0.5d0, 1d0, 1.5d0, 2d0, 3d0]
+      real(ReKi) :: v(3)
+      character(48) :: nm
+      ! rotor sizes of the r-tests: 5MW 3 x 19 (l0_bi_random3x19), AWT_YFix and MHK_RM1 2 x 32
+      call build(2, 32, 0, 2); call sect_setup(5, -60d0, 60d0, 0, .false., .true.); call run_case('l0_bi_k4_size_2x32', .true.)
+      ! Skew_Mod = orthogonal: SetDisturbedInflow projects the inflow on x_hat_disk (:3390-3397): wind || disk normal,
+      ! windCrossDisk ~ 0 (psiSkewOffset = PiBy2 branch), chi0 ~ 0
+      call build(3, 19, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      xh = u%HubMotion%Orientation(1,:,1)
+      do k = 1, 3
+         do j = 1, 19
+            m0%DisturbedInflow(:,j,k) = real(dot_product(m0%DisturbedInflow(:,j,k), xh) * xh, ReKi)
+         end do
+      end do
+      call run_case('l0_bi_k4_skew_orth', .false.)
+      ! zero relative wind (DisturbedInflow = TranslationVel node by node: V_diskAvg = 0 exactly): x_hat_wind = 0,
+      ! yaw = tilt = chi0 = 0 branches, TSR = 0 branch, DiskAvgValues tmp_sz = 0 branch (y/z_hat_disk = hub rows)
+      call build(3, 7, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      do k = 1, 3
+         do j = 1, 7
+            m0%DisturbedInflow(:,j,k) = u%BladeMotion(k)%TranslationVel(:,j)
+         end do
+      end do
+      call run_case('l0_bi_k4_zero_wind', .false.)
+      ! signed zeros: x_hat_disk = (1, -0, 0) and wind (8, 0, 0): tmp_skewVec(3) = -0, yaw = SIGN(0, -0) = -0;
+      ! SkewVec(3) = -0: chi0 = SIGN(0, -1) = -0 (BEM_Mod /= 2D); psiSkewOffset = PiBy2 (no cross wind)
+      call build(3, 5, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      u%HubMotion%Orientation(:,:,1) = reshape([1d0,-0d0,0d0, -0d0,1d0,0d0, 0d0,0d0,1d0], [3,3])
+      call set_wind([8.0_ReKi, 0.0_ReKi, 0.0_ReKi], .true.)
+      call run_case('l0_bi_k4_negzero_yaw', .false.)
+      ! x_hat_disk = (-1, 0, 0) (half turn about z): tmp_skewVec(2) = 0*(-1) - 1*0 = -0, tilt = SIGN(pi, -0) = -pi
+      u%HubMotion%Orientation(:,:,1) = reshape([-1d0,0d0,0d0, 0d0,-1d0,0d0, 0d0,0d0,1d0], [3,3])
+      call run_case('l0_bi_k4_negzero_tilt', .false.)
+      ! DiskAvgValues Azimuth = 0 branch: hub identity, wind (8, 3, 0): y_hat_disk = (0,-1,0), z_hat_disk = (0,0,-1)
+      ! exactly; root DCM row 3 = (1, 0, 0) is orthogonal to both
+      u%HubMotion%Orientation(:,:,1) = reshape([1d0,0d0,0d0, 0d0,1d0,0d0, 0d0,0d0,1d0], [3,3])
+      call set_wind([8.0_ReKi, 3.0_ReKi, 0.0_ReKi], .true.)
+      do k = 1, 3
+         u%BladeRootMotion(k)%Orientation(:,:,1) = reshape([0d0,0d0,1d0, 1d0,0d0,0d0, 0d0,1d0,0d0], [3,3])
+      end do
+      ! one zero dot product only (blade 2: sy = -0, s = -1: atan2 = -pi; blade 3: sy ~ 1e-17 within Tol, s = -1: ~pi)
+      u%BladeRootMotion(2)%Orientation(:,:,1) = reshape([0d0,0d0,0d0, 1d0,0d0,0d0, 0d0,1d0,1d0], [3,3])
+      u%BladeRootMotion(3)%Orientation(:,:,1) = reshape([0d0,0d0,0d0, 1d0,0d0,1d-17, 0d0,1d0,-1d0], [3,3])
+      call run_case('l0_bi_k4_azimuth_zero', .false.)
+      ! the acos clamps act: |ratio| = 1 + 2^-52 after rounding (found by a double emulation of the pin's chain, scratch
+      ! script): x_hat_disk = (cos ph cos th, cos ph sin th, sin ph), wind = 8 x_hat_disk on 15 nodes; 1, 2 for DP (yaw/tilt,
+      ! chi0), 3 for SP (yaw)
+      do i = 1, 3
+         t = CTH(i); a = CPH(i)
+         call build(3, 5, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+         u%HubMotion%Orientation(:,:,1) = transpose(reshape([cos(a)*cos(t), cos(a)*sin(t), sin(a), -sin(t), cos(t), 0d0, &
+                                                             -sin(a)*cos(t), -sin(a)*sin(t), cos(a)], [3,3]))
+         call set_wind(real(8.0_R8Ki * u%HubMotion%Orientation(1,:,1), ReKi), .true.)
+         write(nm, '(a,i0)') 'l0_bi_k4_clamp_', i
+         call run_case(nm, .false.)
+      end do
+      ! windCrossDiskMag <= 0.01_ReKi (an R8Ki compared with a ReKi literal): hub identity, wind at an angle whose sine is
+      ! near real(0.01_ReKi, R8Ki), both sides
+      tb = real(0.01_ReKi, R8Ki)
+      do i = 1, 7
+         t = tb * (1.0_R8Ki + FR(i))
+         a = asin(t)
+         v = real(8.0_R8Ki * [cos(a), sin(a), 0.0_R8Ki], ReKi)
+         call set_wind(v, .true.)
+         write(nm, '(a,i0)') 'l0_bi_k4_crossdisk_threshold_', i
+         call run_case(nm, .false.)
+      end do
+      ! windCrossDiskMag exactly at the threshold (1 blade, 2 equal nodes, hub identity: mag = |x_hat_wind(2)| exactly):
+      ! DP 0.01d0, SP real(0.01_ReKi, R8Ki); and (SP) a mag strictly between real(0.01_ReKi, R8Ki) and 0.01d0 (the
+      ! literal's kind decides). Inputs found by an emulation of the pin's chain in float/double (scratch script).
+      call build(1, 2, 0, 1); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      u%HubMotion%Orientation(:,:,1) = reshape([1d0,0d0,0d0, 0d0,1d0,0d0, 0d0,0d0,1d0], [3,3])
+      call set_wind([8.0_ReKi, real(merge(0.080004000300025d0, 0.08000399172306061d0, ReKi == 8), ReKi), 0.0_ReKi], .true.)
+      call run_case('l0_bi_k4_crossdisk_exact', .false.)
+      call set_wind(real([8.0d0, -0.006832838524132967d0, 0.0797116756439209d0], ReKi), .true.)
+      call run_case('l0_bi_k4_crossdisk_gap', .false.)
+      ! EqualRealNos boundaries: V_dot_x = t (TSR branch), t = Tol*{0.5, 1, 1.5, 2, 3}; |V_diskAvg| stays O(1)
+      do i = 1, 5
+         t = real(TOLR, R8Ki) * FQ(i)
+         call set_wind([real(t, ReKi), 5.0_ReKi, 0.0_ReKi], .true.)
+         write(nm, '(a,i0)') 'l0_bi_k4_eqr_vdotx_', i
+         call run_case(nm, .false.)
+      end do
+      ! allocation state (audit A-alloc): m%BEMT_u(1) psi_s and UserProp unallocated, BEMT_u(2) psi_s and UserProp of
+      ! other sizes: the pin's whole-array assignments (psi_s = Azimuth, UserProp = u%UserProp) reallocate them; the
+      ! shim then keeps the pin's body (psi_s) or the same assignment (UserProp). Polar writes psi_s(k): not run there.
+      call build(3, 9, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      deallocate(m0%BEMT_u(1)%psi_s, m0%BEMT_u(1)%UserProp, m0%BEMT_u(2)%psi_s, m0%BEMT_u(2)%UserProp)
+      allocate(m0%BEMT_u(2)%psi_s(5), m0%BEMT_u(2)%UserProp(2, 2)); m0%BEMT_u(2)%psi_s = -7; m0%BEMT_u(2)%UserProp = -7
+      apm_on = [.true., .false., .true.]
+      call run_case('l0_bi_k4_alloc_unalloc_badsize', .false.)
+      apm_on = .true.
+      ! polar with 2 nodes (smallest the kernel takes), 1 node (the pin's body: drdz(2,k) read past the column)
+      call build(2, 2, 0, 2); call sect_setup(3, -30d0, 30d0, 0, .false., .false.); call run_case('l0_bi_k4_2nodes', .true.)
+      ! node at the hub, polar: dz = 0 between coincident nodes (drdz = 0 branch), NaN orientationAnnulus
+      call build(3, 6, 0, 3)
+      do k = 1, 3
+         u%BladeMotion(k)%Position(:,2) = u%BladeMotion(k)%Position(:,1)
+         u%BladeMotion(k)%TranslationDisp(:,2) = u%BladeMotion(k)%TranslationDisp(:,1)
+         u%BladeRootMotion(k)%Position(:,1) = u%HubMotion%Position(:,1)
+         u%BladeRootMotion(k)%TranslationDisp(:,1) = u%HubMotion%TranslationDisp(:,1)
+      end do
+      call sect_setup(5, -60d0, 60d0, 0, .false., .false.); call run_case('l0_bi_k4_coincident_nodes', .false.)
+   end subroutine
+
+   ! AeroProjMod not 1..3: the pin writes 'AeroProjMod not supported - should never happen' and STOPs; the shim keeps
+   ! that body (ctest l0_bi_apm_invalid expects the message). Run only on request (it ends the process).
+   subroutine apm_invalid_case()
+      integer(IntKi) :: es
+      character(ErrMsgLen) :: em
+      type(RotMiscVarType) :: mp
+      if (trim(only) /= 'l0_bi_apm_invalid') return
+      call build(3, 5, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .false.)
+      p%AeroProjMod = 4; mp = m0
+      write(*,'(a)') 'l0_bi_apm_invalid: port path'
+      call SetInputsForBEMT_ofk(p, pAD, u, ri, mp, 1, es, em)
+      write(*,'(a)') 'l0_bi_apm_invalid: FAIL (no STOP)'
    end subroutine
 
    ! ---------------------------------------------------------------- A6/A7/P6: two instances interleaved
@@ -513,6 +794,7 @@ contains
       if (dump) open(newunit=iu, file=trim(dumpfile), access='stream', form='unformatted', status='replace')
       rng = seed; nfail = 0; ncase = 0
       write(*,'(a,i0,a,i0,a,i0)') 'l0_bi: seed ', seed, ' random cases ', ncases, ' ReKi ', ReKi
+      call apm_invalid_case()
       call fixed_cases()
       call handles_case()
       call random_cases()
@@ -540,12 +822,13 @@ contains
       real(R8Ki), allocatable :: tw(:,:)
       integer(IntKi) :: es
       character(ErrMsgLen) :: em
-      character(16) :: what(3) = [character(16) :: 'NSPT+pitch', 'Polar R2H+TTC', 'SectAvg n5 twr']
+      character(16) :: what(5) = [character(16) :: 'NSPT+pitch', 'Polar R2H+TTC', 'SectAvg n5 twr', 'SetInpBEMT apm1', &
+                                  'SetInpBEMT apm2']
       integer :: iw, k
       rng = 1
       write(*,'(a)') 'perf: us per call (one rotor, 3 blades x nN nodes), best of 5; pin = the extracted pin routines'
       write(*,'(a16,a6,5a13)') 'routine', 'nN', 'pin', (VNAME(iv), iv = 1, NV)
-      do iw = 1, 3
+      do iw = 1, 5
          do in = 1, size(NS)
             nN = NS(in)
             call build(3, nN, 0, 3); call sect_setup(5, -60d0, 60d0, 0, .false., .true.)
@@ -585,6 +868,13 @@ contains
                            call SetSectAvgInflow_ref(1.0_DbKi, p, pAD, u, ri, mm, es, em)
                         else
                            call SetSectAvgInflow_ofk(1.0_DbKi, p, pAD, u, ri, mm, es, em)
+                        end if
+                     case (4, 5)   ! SetInputsForBEMT (K3 + K4 + StorePitchAndAzimuth), SectAvg off, BEM_Mod 2
+                        p%AeroProjMod = iw - 3; p%BEM_Mod = 2; pAD%SectAvg = .false.
+                        if (iv == 0) then
+                           call SetInputsForBEMT_ref(p, pAD, u, ri, mm, 1, es, em)
+                        else
+                           call SetInputsForBEMT_ofk(p, pAD, u, ri, mm, 1, es, em)
                         end if
                      end select
                   end do

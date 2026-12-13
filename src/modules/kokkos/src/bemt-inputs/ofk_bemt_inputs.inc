@@ -117,6 +117,74 @@
          integer(c_int), value       :: nPts, nNodes
          type(c_ptr),    intent(out) :: sectPos, sectVel, rA, avg
       end function
+      integer(c_int) function ofk_bi_blade_r8(k, nB, inflowVel, tvel, rootOri, pos, disp, ori, rvel, rootPos, rootDisp) &
+            bind(C, name='ofk_bi_blade_r8')
+         import :: c_int, c_double
+         integer(c_int), value                :: k, nB
+         real(c_double), intent(in)           :: inflowVel(*), tvel(*)
+         real(c_double), intent(in)           :: rootOri(*)
+         real(c_double), intent(in), optional :: pos(*), rvel(*), rootPos(*)
+         real(c_double), intent(in), optional :: disp(*), ori(*), rootDisp(*)
+      end function
+      integer(c_int) function ofk_bi_disk_avg_r8(nB, nN, hubOri, dist, avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, &
+            xhat, yhat, zhat, az) bind(C, name='ofk_bi_disk_avg_r8')
+         import :: c_int, c_double
+         integer(c_int), value                   :: nB, nN
+         real(c_double), intent(in)              :: hubOri(9)
+         real(c_double), intent(in)              :: dist(*)
+         real(c_double), intent(inout)           :: avgDiskVel(3), avgDiskVelDist(3), vDiskAvg(3), vDotX
+         real(c_double), intent(inout)           :: xhat(3)
+         real(c_double), intent(inout), optional :: yhat(3), zhat(3), az(*)
+      end function
+      integer(c_int) function ofk_bi_bemt_r8(nB, nN, apm, bemMod, piBy2, hubOri, hubPos, hubDisp, hubRotVel, dist, vin, &
+            avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, yaw, tilt, oa, toe, cant, V0, xhat, unDisk, omega, chi0, &
+            psiSkewOffset, psi_s, rLocal, drdz, theta, toeAngle, cantAngle, Vx, Vy, Vz, xVelCorr, omega_z, TSR) &
+            bind(C, name='ofk_bi_bemt_r8')
+         import :: c_int, c_double
+         integer(c_int), value         :: nB, nN, apm, bemMod
+         real(c_double), value         :: piBy2
+         real(c_double), intent(in)    :: hubOri(9), hubDisp(3)
+         real(c_double), intent(in)    :: hubPos(3), hubRotVel(3), dist(*), vin(*)
+         real(c_double), intent(inout) :: avgDiskVel(3), avgDiskVelDist(3), vDiskAvg(3), vDotX, yaw, tilt, toe(*), cant(*)
+         real(c_double), intent(inout) :: oa(*), xhat(3)
+         real(c_double), intent(inout) :: V0(3), unDisk, omega, chi0, psiSkewOffset, psi_s(*), rLocal(*), drdz(*), &
+                                          theta(*), toeAngle(*), cantAngle(*), Vx(*), Vy(*), Vz(*), xVelCorr(*), &
+                                          omega_z(*), TSR
+      end function
+      integer(c_int) function ofk_bi_blade_r4(k, nB, inflowVel, tvel, rootOri, pos, disp, ori, rvel, rootPos, rootDisp) &
+            bind(C, name='ofk_bi_blade_r4')
+         import :: c_int, c_double, c_float
+         integer(c_int), value                :: k, nB
+         real(c_float),  intent(in)           :: inflowVel(*), tvel(*)
+         real(c_double), intent(in)           :: rootOri(*)
+         real(c_float),  intent(in), optional :: pos(*), rvel(*), rootPos(*)
+         real(c_double), intent(in), optional :: disp(*), ori(*), rootDisp(*)
+      end function
+      integer(c_int) function ofk_bi_disk_avg_r4(nB, nN, hubOri, dist, avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, &
+            xhat, yhat, zhat, az) bind(C, name='ofk_bi_disk_avg_r4')
+         import :: c_int, c_double, c_float
+         integer(c_int), value                   :: nB, nN
+         real(c_double), intent(in)              :: hubOri(9)
+         real(c_float),  intent(in)              :: dist(*)
+         real(c_float),  intent(inout)           :: avgDiskVel(3), avgDiskVelDist(3), vDiskAvg(3), vDotX
+         real(c_double), intent(inout)           :: xhat(3)
+         real(c_double), intent(inout), optional :: yhat(3), zhat(3), az(*)
+      end function
+      integer(c_int) function ofk_bi_bemt_r4(nB, nN, apm, bemMod, piBy2, hubOri, hubPos, hubDisp, hubRotVel, dist, vin, &
+            avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, yaw, tilt, oa, toe, cant, V0, xhat, unDisk, omega, chi0, &
+            psiSkewOffset, psi_s, rLocal, drdz, theta, toeAngle, cantAngle, Vx, Vy, Vz, xVelCorr, omega_z, TSR) &
+            bind(C, name='ofk_bi_bemt_r4')
+         import :: c_int, c_double, c_float
+         integer(c_int), value         :: nB, nN, apm, bemMod
+         real(c_float),  value         :: piBy2
+         real(c_double), intent(in)    :: hubOri(9), hubDisp(3)
+         real(c_float),  intent(in)    :: hubPos(3), hubRotVel(3), dist(*), vin(*)
+         real(c_float),  intent(inout) :: avgDiskVel(3), avgDiskVelDist(3), vDiskAvg(3), vDotX, yaw, tilt, toe(*), cant(*)
+         real(c_double), intent(inout) :: oa(*), xhat(3)
+         real(c_float),  intent(inout) :: V0(3), unDisk, omega, chi0, psiSkewOffset, psi_s(*), rLocal(*), drdz(*), &
+                                          theta(*), toeAngle(*), cantAngle(*), Vx(*), Vy(*), Vz(*), xVelCorr(*), &
+                                          omega_z(*), TSR
+      end function
       subroutine ofk_bi_free(key) bind(C, name='ofk_bi_free')
          type(*), intent(in) :: key
       end subroutine

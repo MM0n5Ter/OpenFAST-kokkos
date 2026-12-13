@@ -1,14 +1,14 @@
 #!/bin/bash
 # System gates of unit 5 S4 bemt-inputs, shim phase (med partition, 8 cores), adapted from tests/gs-influence/cpu_sys.sbatch.
 #   sbatch -J ofk-bemt-inputs-sys tests/bemt-inputs/cpu_sys.sbatch sys
-#     R6 on ov10-omp (ctest 'aerodyn_utest|ad_|5MW_Land|MHK_RM1|AWT_YFix|UAE|OLAF|Linear'): default and OFK_BI=fortran,
+#     R6 on ov12-omp (K3/K4 phase; ov10 in the shim phase) (ctest 'aerodyn_utest|ad_|5MW_Land|MHK_RM1|AWT_YFix|UAE|OLAF|Linear'): default and OFK_BI=fortran,
 #     strict and fast, 1 thread -j 8; all pin paths (OFK_BI=fortran OFK_GS=fortran OFK_TWR=fortran OFK_ADW=fortran
 #     OFK_WW=fortran) strict; default strict at 8 threads -j 1 (R7). Every output file of each run kept and compared
 #     bitwise (class B, A). Fast vs strict of the default on the whole set (fast_vs_strict.py, gate 3).
 #     Then sys_bi.sh (11 cases, 3 paths, per-step dumps) strict 1 thread, strict 8 threads (R7) and fast 1 thread (gate 3
 #     per case), and the sibling harnesses sys_gs.sh (S3), sys_twr.sh (S2), l0_adw.sh (S1), l0_ww.sh (4b) on the same tree.
 #   sbatch -J ofk-bemt-inputs-sp tests/bemt-inputs/cpu_sys.sbatch sp
-#     sys_bi.sh driver cases on ov10-sp (DOUBLE_PRECISION=OFF), strict 1 thread.
+#     sys_bi.sh driver cases on ov12-sp (DOUBLE_PRECISION=OFF), strict 1 thread.
 # Output dir: opt/build/u10-<what>-<job>.
 #SBATCH -p med
 #SBATCH -c 8
@@ -24,10 +24,10 @@ T=$R/tests/bemt-inputs; TG=$R/tests/gs-influence; TT=$R/tests/tower-influence; T
 LIB=$R/deps/openfast/reg_tests/lib
 export PATH=/weka/scratch/jhu/zli426/zzhan381/Transformation/opt/venv-rtest/bin:$PATH PYTHONDONTWRITEBYTECODE=1
 OUT=$B/u10-$what-$SLURM_JOB_ID; H=$OUT/h; mkdir -p $H
-cp $TW/cmpdir.py $T/fast_vs_strict.py $T/sys_bi.sh $H/   # record of what ran (do not edit the repo copies while queued)
+cp $TW/cmpdir.py $T/fast_vs_strict.py $T/sys_bi.sh $R/tests/mhk-loads/sys_mhk_ro.sh $H/   # record of what ran (do not edit the repo copies while queued)
 hostname; lscpu | grep "Model name"; date; echo "$(grep Cpus_allowed_list /proc/self/status), load $(cut -d' ' -f1-3 /proc/loadavg)"
-KO=${OFK_TREE:-$B/ov10-omp}; export OFK_REPO=$R   # sys_bi.sh runs from the copy in $H
-export OFK_BASELINE=$B/ov10-omp/reg_tests/glue-codes/openfast/5MW_Baseline
+KO=${OFK_TREE:-$B/ov12-omp}; export OFK_REPO=$R   # sys_bi.sh runs from the copy in $H
+export OFK_BASELINE=$B/ov12-omp/reg_tests/glue-codes/openfast/5MW_Baseline
 case $what in
 sys)
   RX='aerodyn_utest|ad_|5MW_Land|MHK_RM1|AWT_YFix|UAE|OLAF|Linear'
@@ -37,7 +37,7 @@ sys)
         mkdir -p $OUT/out.$1/$(dirname $f); cp -p $f $OUT/out.$1/$f; done ) ; }
   for v in bi-strict pin-strict bi-fast pin-fast all-strict bi-strict-t8; do
     m=${v#*-}; m=${m%-t8}; e="OFK_MODE=$m OMP_NUM_THREADS=1"; j=8
-    case $v in pin-*) e="$e OFK_BI=fortran";; all-*) e="$e OFK_BI=fortran OFK_GS=fortran OFK_TWR=fortran OFK_ADW=fortran OFK_WW=fortran";; esac
+    case $v in pin-*) e="$e OFK_BI=fortran";; all-*) e="$e OFK_BI=fortran OFK_GS=fortran OFK_TWR=fortran OFK_ADW=fortran OFK_WW=fortran OFK_MHK=fortran OFK_RO=fortran";; esac
     case $v in *-t8) e="${e/OMP_NUM_THREADS=1/OMP_NUM_THREADS=8}"; j=1;; esac
     touch $OUT/stamp; sleep 1
     ( cd $KO && env $e ctest -j $j -R "$RX" --timeout 3000 > $OUT/ctest.$v.log 2>&1 )
@@ -69,9 +69,10 @@ sys)
   OFK_NP=8 bash $TT/sys_twr.sh $KO $OUT/systwr > $OUT/systwr.verdicts 2>&1; echo "sys_twr.sh rc=$? $(grep -c ': PASS' $OUT/systwr.verdicts) PASS, $(grep -c ': FAIL' $OUT/systwr.verdicts) FAIL"; grep FAIL $OUT/systwr.verdicts
   OFK_NP=8 bash $TA/l0_adw.sh $KO $OUT/l0adw > $OUT/l0adw.verdicts 2>&1; echo "l0_adw.sh rc=$? $(grep -c PASS $OUT/l0adw.verdicts) PASS, $(grep -c FAIL $OUT/l0adw.verdicts) FAIL"
   bash $TW/l0_ww.sh $KO/modules/aerodyn/aerodyn_driver $OUT/l0ww > $OUT/l0ww.verdicts 2>&1; echo "l0_ww.sh rc=$? $(grep -c PASS $OUT/l0ww.verdicts)/11 PASS"
+  OFK_NP=8 bash $H/sys_mhk_ro.sh $KO $OUT/sysmhkro > $OUT/sysmhkro.verdicts 2>&1; echo "sys_mhk_ro.sh rc=$? $(grep -c ': PASS' $OUT/sysmhkro.verdicts) PASS, $(grep -c ': FAIL' $OUT/sysmhkro.verdicts) FAIL"; grep FAIL $OUT/sysmhkro.verdicts
   ;;
 sp)
-  OFK_NP=8 bash $H/sys_bi.sh $B/ov10-sp $OUT/sysbisp awtsa mhk mhksa mhkpolar kite vawt b1n2 combined > $OUT/sysbisp.verdicts 2>&1
+  OFK_NP=8 bash $H/sys_bi.sh $B/ov12-sp $OUT/sysbisp awtsa mhk mhksa mhkpolar kite vawt b1n2 combined mhkll mhkskew mhksa0 > $OUT/sysbisp.verdicts 2>&1
   echo "sys_bi.sh SP strict 1 thread rc=$?"; cat $OUT/sysbisp.verdicts
   ;;
 esac

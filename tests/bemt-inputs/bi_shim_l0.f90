@@ -12,7 +12,7 @@ module bi_shim_l0
    private
    public :: StorePitchAndAzimuth_ofk, Calculate_MeshOrientation_NoSweepPitchTwist_ofk, &
              Calculate_MeshOrientation_LiftingLine_ofk, Calculate_MeshOrientation_Rel2Hub_ofk, &
-             TwistToeCant_FromLocalPolar_ofk, SetSectAvgInflow_ofk
+             TwistToeCant_FromLocalPolar_ofk, SetSectAvgInflow_ofk, DiskAvgValues_ofk, SetInputsForBEMT_ofk
    public :: ofk_bi_set_variant, ofk_bi_free, ofk_bi_stats
 #include "bemt-inputs/ofk_bemt_inputs.inc"
 #ifdef OPENFAST_DOUBLE_PRECISION
@@ -23,6 +23,9 @@ module bi_shim_l0
 #define OFK_BI_SECT_POINTS ofk_bi_sect_points_r8
 #define OFK_BI_SECT_AVG ofk_bi_sect_avg_r8
 #define OFK_BI_SECT_BUFFERS ofk_bi_sect_buffers_r8
+#define OFK_BI_BLADE ofk_bi_blade_r8
+#define OFK_BI_DISK_AVG ofk_bi_disk_avg_r8
+#define OFK_BI_BEMT ofk_bi_bemt_r8
 #else
 #define OFK_BI_NSPT ofk_bi_nspt_r4
 #define OFK_BI_LL ofk_bi_ll_r4
@@ -31,6 +34,9 @@ module bi_shim_l0
 #define OFK_BI_SECT_POINTS ofk_bi_sect_points_r4
 #define OFK_BI_SECT_AVG ofk_bi_sect_avg_r4
 #define OFK_BI_SECT_BUFFERS ofk_bi_sect_buffers_r4
+#define OFK_BI_BLADE ofk_bi_blade_r4
+#define OFK_BI_DISK_AVG ofk_bi_disk_avg_r4
+#define OFK_BI_BEMT ofk_bi_bemt_r4
 #endif
 contains
 
@@ -214,5 +220,174 @@ logical function SectAvgInflow_batched(t, p, p_AD, u, RotInflow, m, errStat, err
    SectAvgInflow_batched = .true.
 end function SectAvgInflow_batched
 ! OFK-BI-BATCHED-END
+
+! ---- DiskAvgValues (pin :3867-3945): K3, else the pin's body
+subroutine DiskAvgValues_ofk(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   real(R8Ki),              intent(  out)  :: x_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: y_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: z_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: Azimuth(p%NumBlades)
+   if (.not. DiskAvgValues_kernel(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)) &
+      call DiskAvgValues_ref(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)
+end subroutine
+
+! ---- SetInputsForBEMT (pin :3548-3865): K4, else the pin's body
+subroutine SetInputsForBEMT_ofk(p, p_AD, u, RotInflow, m, indx, errStat, errMsg)
+   type(RotParameterType),  intent(in   )  :: p
+   type(AD_ParameterType),  intent(in   )  :: p_AD
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   integer,                 intent(in   )  :: indx
+   integer(IntKi),          intent(  out)  :: ErrStat
+   character(*),            intent(  out)  :: ErrMsg
+   if (.not. SetInputsForBEMT_kernel(p, p_AD, u, RotInflow, m, indx, ErrStat, ErrMsg)) &
+      call SetInputsForBEMT_ref(p, p_AD, u, RotInflow, m, indx, ErrStat, ErrMsg)
+end subroutine
+
+! In the overlay the K4 kernel path calls the (shimmed) StorePitchAndAzimuth; here that is the _ofk routine.
+#define StorePitchAndAzimuth StorePitchAndAzimuth_ofk
+! OFK-BI-K34-BEGIN (these three functions are inserted verbatim in the AeroDyn.f90 overlay)
+!> OpenFAST-kokkos unit 5 S4 (bemt-inputs, tests/bemt-inputs/unit.md): the arrays K3/K4 read and write are allocated
+!! with the shapes the kernels index (as AD_Init leaves them). Anything else: .false., the pin's body.
+logical function BEMTInputs_ok(p, u, RotInflow, m, geom)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(in   )  :: m
+   logical,                 intent(in   )  :: geom   ! K4 (SetInputsForBEMT) also reads the blade meshes' geometry
+   integer(intKi)                          :: k, nB, nN
+   BEMTInputs_ok = .false.
+   nB = p%NumBlades; nN = p%NumBlNds
+   if (nB < 1 .or. nN < 1) return
+   if (.not. allocated(m%DisturbedInflow) .or. .not. allocated(u%BladeMotion) .or. .not. allocated(u%BladeRootMotion)) return
+   if (.not. allocated(RotInflow%Blade) .or. .not. allocated(u%HubMotion%Orientation)) return
+   if (size(m%DisturbedInflow,1) /= 3 .or. size(m%DisturbedInflow,2) /= nN .or. size(m%DisturbedInflow,3) < nB) return
+   if (size(u%BladeMotion) < nB .or. size(u%BladeRootMotion) < nB .or. size(RotInflow%Blade) < nB) return
+   if (size(u%HubMotion%Orientation,3) < 1) return
+   do k = 1, nB
+      if (.not. allocated(RotInflow%Blade(k)%InflowVel) .or. .not. allocated(u%BladeMotion(k)%TranslationVel)) return
+      if (.not. allocated(u%BladeRootMotion(k)%Orientation)) return
+      if (size(RotInflow%Blade(k)%InflowVel,1) /= 3 .or. size(RotInflow%Blade(k)%InflowVel,2) < nN) return
+      if (size(u%BladeMotion(k)%TranslationVel,1) /= 3 .or. size(u%BladeMotion(k)%TranslationVel,2) < nN) return
+      if (size(u%BladeRootMotion(k)%Orientation,3) < 1) return
+      if (geom) then
+         if (u%BladeMotion(k)%NNodes /= nN .or. u%BladeRootMotion(k)%NNodes < 1) return
+         if (.not. allocated(u%BladeMotion(k)%TranslationDisp)) return   ! (Position: every committed mesh has it)
+         if (.not. allocated(u%BladeMotion(k)%Orientation) .or. .not. allocated(u%BladeMotion(k)%RotationVel)) return
+         if (.not. allocated(u%BladeRootMotion(k)%TranslationDisp)) return
+         if (size(u%BladeMotion(k)%RotationVel,2) < nN .or. size(u%BladeMotion(k)%Orientation,3) < nN) return
+      end if
+   end do
+   BEMTInputs_ok = .true.
+end function BEMTInputs_ok
+
+!> OpenFAST-kokkos unit 5 S4: DiskAvgValues through the K3 kernel. .false. (nothing written): the pin's body.
+logical function DiskAvgValues_kernel(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   real(R8Ki),              intent(  out)  :: x_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: y_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: z_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: Azimuth(p%NumBlades)
+   integer(intKi)                          :: k
+   DiskAvgValues_kernel = .false.
+   if (ofk_bi_enabled() == 0) return
+   if ((present(y_hat_disk) .neqv. present(z_hat_disk)) .or. (present(y_hat_disk) .neqv. present(Azimuth))) return
+   if (.not. BEMTInputs_ok(p, u, RotInflow, m, .false.)) return
+   do k = 1, p%NumBlades
+      if (OFK_BI_BLADE(int(k-1, c_int), int(p%NumBlades, c_int), RotInflow%Blade(k)%InflowVel, &
+                       u%BladeMotion(k)%TranslationVel, u%BladeRootMotion(k)%Orientation) /= 0) return
+   end do
+   DiskAvgValues_kernel = OFK_BI_DISK_AVG(int(p%NumBlades, c_int), int(p%NumBlNds, c_int), u%HubMotion%Orientation(:,:,1), &
+                             m%DisturbedInflow, m%AvgDiskVel, m%AvgDiskVelDist, m%V_diskAvg, m%V_dot_x, x_hat_disk, &
+                             y_hat_disk, z_hat_disk, Azimuth) == 0
+end function DiskAvgValues_kernel
+
+!> OpenFAST-kokkos unit 5 S4: SetInputsForBEMT through the K4 kernel (one call per rotor; K4 runs K3 and the K1 bodies),
+!! with StorePitchAndAzimuth (K1 shim) first and the UserProp copy last, as in the pin. .false.: the pin's body, from
+!! scratch (it overwrites everything written here): an AeroProjMod other than 1..3 (WrScr + STOP), polar with fewer than
+!! 2 nodes (the pin reads drdz(2,k)), arrays not as AD_Init leaves them, any status from StorePitchAndAzimuth.
+logical function SetInputsForBEMT_kernel(p, p_AD, u, RotInflow, m, indx, ErrStat, ErrMsg)
+   type(RotParameterType),  intent(in   )  :: p
+   type(AD_ParameterType),  intent(in   )  :: p_AD
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   integer,                 intent(in   )  :: indx
+   integer(IntKi),          intent(  out)  :: ErrStat
+   character(*),            intent(  out)  :: ErrMsg
+   integer(intKi)                          :: k, nB, nN, rc
+   integer(IntKi)                          :: ErrStat2
+   character(ErrMsgLen)                    :: ErrMsg2
+   SetInputsForBEMT_kernel = .false.
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   nB = p%NumBlades; nN = p%NumBlNds
+   if (ofk_bi_enabled() == 0) return
+   if (p%AeroProjMod /= APM_BEM_NoSweepPitchTwist .and. p%AeroProjMod /= APM_BEM_Polar .and. p%AeroProjMod /= APM_LiftingLine) return
+   if (p%AeroProjMod == APM_BEM_Polar .and. nN < 2) return
+   if (.not. BEMTInputs_ok(p, u, RotInflow, m, .true.)) return
+   if (.not. allocated(u%HubMotion%TranslationDisp)) return
+   if (.not. allocated(u%HubMotion%RotationVel)) return
+   if (.not. allocated(m%orientationAnnulus) .or. .not. allocated(m%Toe) .or. .not. allocated(m%Cant)) return
+   if (any(shape(m%orientationAnnulus) /= [3, 3, nN, nB]) .or. any(shape(m%Toe) /= [nN, nB]) .or. any(shape(m%Cant) /= [nN, nB])) return
+   if (p_AD%SectAvg) then
+      if (.not. allocated(m%SectAvgInflow)) return
+      if (any(shape(m%SectAvgInflow) /= [3, nN, nB])) return
+   end if
+   if (.not. allocated(m%BEMT_u(indx)%psi_s) .or. .not. allocated(m%BEMT_u(indx)%rLocal)) return
+   if (.not. allocated(m%BEMT_u(indx)%drdz) .or. .not. allocated(m%BEMT_u(indx)%theta)) return
+   if (.not. allocated(m%BEMT_u(indx)%toeAngle) .or. .not. allocated(m%BEMT_u(indx)%cantAngle)) return
+   if (.not. allocated(m%BEMT_u(indx)%Vx) .or. .not. allocated(m%BEMT_u(indx)%Vy) .or. .not. allocated(m%BEMT_u(indx)%Vz)) return
+   if (.not. allocated(m%BEMT_u(indx)%xVelCorr) .or. .not. allocated(m%BEMT_u(indx)%omega_z)) return
+   if (size(m%BEMT_u(indx)%psi_s) /= nB) return
+   if (any(shape(m%BEMT_u(indx)%rLocal) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%drdz) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%theta) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%toeAngle) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%cantAngle) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%Vx) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%Vy) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%Vz) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%xVelCorr) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%omega_z) /= [nN, nB])) return
+
+   call StorePitchAndAzimuth(p, u, m, ErrStat2, ErrMsg2)
+   if (ErrStat2 /= ErrID_None) return
+   do k = 1, nB
+      if (OFK_BI_BLADE(int(k-1, c_int), int(nB, c_int), RotInflow%Blade(k)%InflowVel, u%BladeMotion(k)%TranslationVel, &
+                       u%BladeRootMotion(k)%Orientation, u%BladeMotion(k)%Position, u%BladeMotion(k)%TranslationDisp, &
+                       u%BladeMotion(k)%Orientation, u%BladeMotion(k)%RotationVel, u%BladeRootMotion(k)%Position, &
+                       u%BladeRootMotion(k)%TranslationDisp) /= 0) return
+   end do
+   associate (b => m%BEMT_u(indx))
+      if (p_AD%SectAvg) then
+         rc = OFK_BI_BEMT(int(nB, c_int), int(nN, c_int), int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int), PiBy2, &
+                 u%HubMotion%Orientation(:,:,1), u%HubMotion%Position(:,1), u%HubMotion%TranslationDisp(:,1), &
+                 u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%SectAvgInflow, m%AvgDiskVel, m%AvgDiskVelDist, &
+                 m%V_diskAvg, m%V_dot_x, m%Yaw, m%tilt, m%orientationAnnulus, m%Toe, m%Cant, b%V0, b%x_hat_disk, &
+                 b%Un_disk, b%omega, b%chi0, b%psiSkewOffset, b%psi_s, b%rLocal, b%drdz, b%theta, b%toeAngle, &
+                 b%cantAngle, b%Vx, b%Vy, b%Vz, b%xVelCorr, b%omega_z, b%TSR)
+      else
+         rc = OFK_BI_BEMT(int(nB, c_int), int(nN, c_int), int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int), PiBy2, &
+                 u%HubMotion%Orientation(:,:,1), u%HubMotion%Position(:,1), u%HubMotion%TranslationDisp(:,1), &
+                 u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%DisturbedInflow, m%AvgDiskVel, m%AvgDiskVelDist, &
+                 m%V_diskAvg, m%V_dot_x, m%Yaw, m%tilt, m%orientationAnnulus, m%Toe, m%Cant, b%V0, b%x_hat_disk, &
+                 b%Un_disk, b%omega, b%chi0, b%psiSkewOffset, b%psi_s, b%rLocal, b%drdz, b%theta, b%toeAngle, &
+                 b%cantAngle, b%Vx, b%Vy, b%Vz, b%xVelCorr, b%omega_z, b%TSR)
+      end if
+   end associate
+   if (rc /= 0) return
+
+   !..........................
+   ! User/Control property for AFI
+   !..........................
+   m%BEMT_u(indx)%UserProp = u%UserProp
+   SetInputsForBEMT_kernel = .true.
+end function SetInputsForBEMT_kernel
+! OFK-BI-K34-END
+#undef StorePitchAndAzimuth
 
 end module bi_shim_l0

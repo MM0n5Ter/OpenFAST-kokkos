@@ -40,6 +40,19 @@ M = [  # name, old, new, cases
   "            m%AllOuts( BPitch(  k) ) = -theta(3)*R2D\n         endif\n         if (k<=size(m%hub_theta_x_root)) then\n             m%hub_theta_x_root(k) = theta(1)\n         end if\n      end do\n      if (k > p%NumBlades) return",
   "            m%AllOuts( BPitch(  k) ) = -theta(1)*R2D\n         endif\n         if (k<=size(m%hub_theta_x_root)) then\n             m%hub_theta_x_root(k) = theta(1)\n         end if\n      end do\n      if (k > p%NumBlades) return",
   'combined mhk awt'),
+ # ---- K3/K4 (DiskAvgValues_kernel, SetInputsForBEMT_kernel); a text that occurs in both OFK_BI_BEMT calls is replaced in both
+ ('K4: the SectAvg branch passes DisturbedInflow (sector average ignored)',
+  "u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%SectAvgInflow,", "u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%DisturbedInflow,",
+  'awtsa mhksa0 wturbsa'),
+ ('K4: every call writes m%BEMT_u(1) (indx ignored)',
+  "   associate (b => m%BEMT_u(indx))\n      if (p_AD%SectAvg) then", "   associate (b => m%BEMT_u(1))\n      if (p_AD%SectAvg) then", 'mhk awt'),
+ ('K4: AeroProjMod passed as 1',
+  "int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int)", "1_c_int, int(p%BEM_Mod, c_int)", 'mhkpolar mhkll'),
+ ('K4: BEM_Mod passed as BEMMod_2D (chi0 sign dropped)',
+  "int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int)", "int(p%AeroProjMod, c_int), 1_c_int", 'mhkpolar'),
+ ('K3: every blade registered with blade 1 inflow (SetInputsForFVW path)',
+  "   do k = 1, p%NumBlades\n      if (OFK_BI_BLADE(int(k-1, c_int), int(p%NumBlades, c_int), RotInflow%Blade(k)%InflowVel, &",
+  "   do k = 1, p%NumBlades\n      if (OFK_BI_BLADE(int(k-1, c_int), int(p%NumBlades, c_int), RotInflow%Blade(1)%InflowVel, &", 'kite vawt'),
 ]
 os.makedirs(work, exist_ok=True)
 for t in ('src', 'tools'):
@@ -50,7 +63,7 @@ sel = [int(x) for x in sys.argv[4:]] or range(len(M))
 for k, (name, old, new, cases) in enumerate(M):
     if k not in sel: continue
     p = os.path.join(root, AD); orig = open(os.path.join(repo, AD)).read()
-    assert orig.count(old) == 1, (k, name, orig.count(old))
+    assert orig.count(old) >= 1, (k, name, orig.count(old))
     open(p, 'w').write(orig.replace(old, new))
     b = subprocess.run(['bash', os.path.join(root, 'tools/openfast-build.sh'), 'omp', build],
                        env=dict(os.environ, OFK_TARGETS='aerodyn_driver openfast', OFK_JOBS=os.environ.get('OFK_JOBS', '12')),

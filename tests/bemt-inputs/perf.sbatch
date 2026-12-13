@@ -3,7 +3,9 @@
 # OFK_BI=fortran ("pin") vs the default ("new"), same binary, on AWT_YFix_WSt (openfast, the SectAvg r-test: Uniform field,
 # TwrShadow), ad_AWT_SectAvg (ad_AWT_GSShadow + SectAvg 7 points [-45, 30] deg, TwrPotent 1 + TwrShadow 2, as sys_bi.sh's
 # awtsa), 5MW_Land_DLL_WTurb (openfast, NSPT), ad_MHK_RM1_Fixed (aerodyn_driver, NSPT, MHK) and
-# 5MW_Land_QuadRotor_DLL_WSt_OLAF (openfast, polar + OLAF, 4 rotors), all as shipped otherwise. Each run's wall time, the node load go to <out>/times.tsv; the tower's hp_summary.py prints
+# 5MW_Land_QuadRotor_DLL_WSt_OLAF (openfast, polar + OLAF, 4 rotors), all as shipped otherwise. Since K3/K4 (ov12 trees):
+# default cases AWT_YFix_WSt 5MW_Land_DLL_WTurb ad_MHK_RM1_Fixed 5MW_Land_QuadRotor_DLL_WSt_OLAF 5MW_Land_Linear_Aero
+# (linearization); ad_AWT_SectAvg through OFK_CASES. Each run's wall time, the node load go to <out>/times.tsv; the tower's hp_summary.py prints
 # median [min-max] per case and variant and whether the ranges overlap.
 #   sbatch -p med -c 8 -J ofk-bemt-inputs-perfmed tests/bemt-inputs/perf.sbatch med
 #        omp config (Fortran OPENMP=OFF) at 1 thread, fomp config at 8 threads
@@ -29,7 +31,7 @@ echo "host: nproc $(nproc), $(grep Cpus_allowed_list /proc/self/status), physica
 RT=$R/deps/openfast/reg_tests/r-test
 mkdir -p $OUT/r/modules/aerodyn $OUT/r/glue-codes/openfast
 for x in $RT/glue-codes/openfast/*; do ln -sfn $x $OUT/r/glue-codes/openfast/; done
-ln -sfn $B/ov10-omp/reg_tests/glue-codes/openfast/5MW_Baseline $OUT/r/glue-codes/openfast/5MW_Baseline
+ln -sfn $B/ov12-omp/reg_tests/glue-codes/openfast/5MW_Baseline $OUT/r/glue-codes/openfast/5MW_Baseline
 for c in ad_MHK_RM1_Fixed; do cp -rL $RT/modules/aerodyn/$c $OUT/r/modules/aerodyn/$c; rm -f $OUT/r/modules/aerodyn/$c/*.outb; done
 c=ad_AWT_SectAvg; cp -rL $RT/modules/aerodyn/ad_AWT_GSShadow $OUT/r/modules/aerodyn/$c; rm -f $OUT/r/modules/aerodyn/$c/*.outb
 python3 -I - $OUT/r/modules/aerodyn/$c/AeroDyn.dat <<'EOF'
@@ -50,12 +52,12 @@ esac
 dir() { case $1 in ad_*) echo "$OUT/r/modules/aerodyn/$1.$2";; *) echo "$OUT/r/glue-codes/openfast/$1.$2";; esac; }
 one() {  # one <case> <tag> <cfg> [env...]
   local c=$1 t=$2 k=$3 o exe in; shift 3
-  case $c in ad_*) exe=$B/ov10-$k/modules/aerodyn/aerodyn_driver; in=ad_driver.dvr;; *) exe=$B/ov10-$k/glue-codes/openfast/openfast; in=$c.fst;; esac
+  case $c in ad_*) exe=$B/ov12-$k/modules/aerodyn/aerodyn_driver; in=ad_driver.dvr;; *) exe=$B/ov12-$k/glue-codes/openfast/openfast; in=$c.fst;; esac
   o=$(dir $c $t); rm -rf $o; cp -rL $(dirname $o)/$c $o
   ( cd $o && s=$(date +%s%N) && env "$@" $exe $in > stdout.log 2>&1; echo $? > rc; e=$(date +%s%N); python3 -c "print('%.3f'%(($e-$s)/1e9))" > time.txt )
   printf '%s\t%s\t%s\t%s\t%s\n' $c ${t%.*} ${t##*.} $(cat $o/time.txt) "$(cut -d' ' -f1 /proc/loadavg)" >> $OUT/times.tsv
 }
-CS=${OFK_CASES:-"AWT_YFix_WSt ad_AWT_SectAvg 5MW_Land_DLL_WTurb ad_MHK_RM1_Fixed 5MW_Land_QuadRotor_DLL_WSt_OLAF"}
+CS=${OFK_CASES:-"AWT_YFix_WSt 5MW_Land_DLL_WTurb ad_MHK_RM1_Fixed 5MW_Land_QuadRotor_DLL_WSt_OLAF 5MW_Land_Linear_Aero"}
 for rep in $(seq 1 $REPS); do for c in $CS; do for v in "${V[@]}"; do
   set -- $v; tag=$1 k=$2; shift 2; one $c $tag.$rep $k OFK_MODE=fast "$@"
 done; done; echo "rep $rep done $(date +%T) load $(cut -d' ' -f1-3 /proc/loadavg)"; done

@@ -98,4 +98,8 @@ ofk_l0_test(l0_bi        "OFK_L0_SEED=1")
 ofk_l0_test(l0_bi_fma    "OFK_L0_SEED=3;OFK_L0_FMA_BITWISE=1")
 ofk_l0_test(l0_bi_seed7  "OFK_L0_SEED=7;OFK_L0_CASES=500")
 ofk_l0_test(l0_bi_seed11 "OFK_L0_SEED=11;OFK_L0_CASES=500")
+# AeroProjMod not 1..3: the shim keeps the pin's WrScr + STOP (the process ends there)
+add_test(NAME l0_bi_apm_invalid COMMAND l0_bi)
+set_tests_properties(l0_bi_apm_invalid PROPERTIES ENVIRONMENT "OFK_L0_ONLY=l0_bi_apm_invalid"
+  PASS_REGULAR_EXPRESSION "AeroProjMod not supported - should never happen" FAIL_REGULAR_EXPRESSION "FAIL")
 add_test(NAME l0_bi_r7 COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/r7.sh $<TARGET_FILE:l0_bi> ${CMAKE_BINARY_DIR}/r7)

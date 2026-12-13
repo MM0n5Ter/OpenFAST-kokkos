@@ -126,6 +126,48 @@ int sect_buffers(int nPts, int nNodes, R** sp, R** sv, R** ra, R** av) {
   return -1;
 }
 
+// K3/K4: the registered blades (ofk_bi_blade_*) and K4's scratch, per thread, grow-only (P6). A shim registers its
+// rotor's blades and calls its kernel in the same routine, on the same thread, so rotors share the table.
+template <class R>
+struct RotorTable {
+  std::vector<BladePtrs<R>> bl;
+  std::vector<double> work;
+};
+template <class R>
+RotorTable<R>& rotor_table() {
+  thread_local RotorTable<R> t;
+  return t;
+}
+
+template <class R>
+int blade(int k, int nB, const R* inflowVel, const R* tvel, const double* rootOri, const R* pos, const double* disp,
+          const double* ori, const R* rvel, const R* rootPos, const double* rootDisp) {
+  try {
+    if (k < 0 || k >= nB) return -1;
+    RotorTable<R>& t = rotor_table<R>();
+    if (t.bl.size() < static_cast<std::size_t>(nB)) t.bl.resize(nB);
+    if (k == 0)  // a new rotor: forget the previous registration (no stale pointer reaches a kernel)
+      for (BladePtrs<R>& b : t.bl) b = BladePtrs<R>{};
+    t.bl[k] = BladePtrs<R>{inflowVel, tvel, rootOri, pos, disp, ori, rvel, rootPos, rootDisp};
+    return 0;
+  } catch (...) {
+    std::fprintf(stderr, "[ofk_bi] internal error\n");
+  }
+  return -1;
+}
+// the first nB entries are registered and carry the fields the kernel reads
+template <class R>
+bool blades_ok(int nB, bool geom) {
+  const RotorTable<R>& t = rotor_table<R>();
+  if (nB < 1 || t.bl.size() < static_cast<std::size_t>(nB)) return false;
+  for (int k = 0; k < nB; ++k) {
+    const BladePtrs<R>& b = t.bl[k];
+    if (!b.inflowVel || !b.tvel || !b.rootOri) return false;
+    if (geom && (!b.pos || !b.disp || !b.ori || !b.rvel || !b.rootPos || !b.rootDisp)) return false;
+  }
+  return true;
+}
+
 }  // namespace
 }  // namespace ofk_bi
 
@@ -174,6 +216,44 @@ int ofk_bi_pitch_azimuth(int nB, const double* hub, const double* root, double* 
 OFK_BI_ENTRIES(r8, double)
 OFK_BI_ENTRIES(r4, float)
 
+#define OFK_BI_K34_ENTRIES(SFX, R)                                                                                  \
+  int ofk_bi_blade_##SFX(int k, int nB, const R* inflowVel, const R* tvel, const double* rootOri, const R* pos,     \
+                         const double* disp, const double* ori, const R* rvel, const R* rootPos,                   \
+                         const double* rootDisp) {                                                                 \
+    return blade<R>(k, nB, inflowVel, tvel, rootOri, pos, disp, ori, rvel, rootPos, rootDisp);                     \
+  }                                                                                                                \
+  int ofk_bi_disk_avg_##SFX(int nB, int nN, const double* hubOri, const R* dist, R* avgDiskVel, R* avgDiskVelDist,  \
+                            R* vDiskAvg, R* vDotX, double* xhat, double* yhat, double* zhat, double* az) {         \
+    if (nB < 1 || nN < 1 || !blades_ok<R>(nB, false) || (yhat && (!zhat || !az))) return -1;                    \
+    const BladePtrs<R>* bl = rotor_table<R>().bl.data();                                                           \
+    return dispatch(false, [&](bool strict, int) {                                                                 \
+      OFK_BI_CALL(disk_avg<R>, nB, nN, hubOri, dist, bl, avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, xhat, yhat,  \
+                  zhat, az);                                                                                       \
+    });                                                                                                            \
+  }                                                                                                                \
+  int ofk_bi_bemt_##SFX(int nB, int nN, int apm, int bemMod, R piBy2, const double* hubOri, const R* hubPos,        \
+                        const double* hubDisp, const R* hubRotVel, const R* dist, const R* vin, R* avgDiskVel,     \
+                        R* avgDiskVelDist, R* vDiskAvg, R* vDotX, R* yaw, R* tilt, double* oa, R* toe, R* cant,    \
+                        R* V0, double* xhat, R* unDisk, R* omega, R* chi0, R* psiSkewOffset, R* psi_s, R* rLocal,  \
+                        R* drdz, R* theta, R* toeAngle, R* cantAngle, R* Vx, R* Vy, R* Vz, R* xVelCorr,            \
+                        R* omega_z, R* TSR) {                                                                      \
+    if (nB < 1 || nN < 1 || apm < 1 || apm > 3 || (apm == 2 && nN < 2) || !blades_ok<R>(nB, true)) return -1;   \
+    RotorTable<R>& t = rotor_table<R>();                                                                           \
+    const std::size_t nw = static_cast<std::size_t>(nN) * nB + nB + 6 * static_cast<std::size_t>(nN);             \
+    try {                                                                                                          \
+      if (t.work.size() < nw) t.work.resize(nw);                                                                   \
+    } catch (...) {                                                                                                \
+      return -1;                                                                                                   \
+    }                                                                                                              \
+    const BemtArgs<R> a{nB, nN, apm, bemMod, piBy2, hubOri, hubPos, hubDisp, hubRotVel, dist, vin, t.bl.data(),     \
+                        avgDiskVel, avgDiskVelDist, vDiskAvg, vDotX, yaw, tilt, oa, toe, cant, V0, xhat, unDisk,   \
+                        omega, chi0, psiSkewOffset, psi_s, rLocal, drdz, theta, toeAngle, cantAngle, Vx, Vy, Vz,   \
+                        xVelCorr, omega_z, TSR, t.work.data()};                                                    \
+    return dispatch(apm == 1, [&](bool strict, int gm) { OFK_BI_CALL(bemt<R>, gm, a); });                          \
+  }
+OFK_BI_K34_ENTRIES(r8, double)
+OFK_BI_K34_ENTRIES(r4, float)
+
 int ofk_bi_sect_buffers_r8(const void*, int nPts, int nNodes, double** sp, double** sv, double** ra, double** av) {
   return sect_buffers(nPts, nNodes, sp, sv, ra, av);
 }
@@ -183,6 +263,8 @@ int ofk_bi_sect_buffers_r4(const void*, int nPts, int nNodes, float** sp, float*
 void ofk_bi_free(const void*) {
   scratch<double>() = Buffers<double>();
   scratch<float>() = Buffers<float>();
+  rotor_table<double>() = RotorTable<double>();
+  rotor_table<float>() = RotorTable<float>();
 }
 long long ofk_bi_stats(const void*, int rk) { return rk == 4 ? scratch<float>().nAlloc : scratch<double>().nAlloc; }
 
