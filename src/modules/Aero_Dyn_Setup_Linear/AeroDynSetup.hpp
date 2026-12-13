@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "HostFrame.hpp"
+namespace openfast::aerodyn::setup {
+void AeroDyn_AD_SetInitOut(Frame&);
+void AeroDyn_AD_Init(Frame&);
+void AeroDyn_AD_ReInit(Frame&);
+void AeroDyn_Init_MiscVars(Frame&);
+void AeroDyn_Init_States(Frame&);
+void AeroDyn_Init_y(Frame&);
+void AeroDyn_Init_u(Frame&);
+void AeroDyn_Init_RotInflow(Frame&);
+void AeroDyn_SetParameters(Frame&);
+void AeroDyn_SetBuoyancyParameters(Frame&);
+void AeroDyn_SetAddedMassInertiaParameters(Frame&);
+void AeroDyn_AD_End(Frame&);
+void AeroDyn_ValidateNumBlades(Frame&);
+void AeroDyn_ValidateInputData(Frame&);
+void AeroDyn_Init_AFIparams(Frame&);
+void AeroDyn_Init_AAmodule(Frame&);
+void AeroDyn_Init_BEMTmodule(Frame&);
+void AeroDyn_Init_OLAF(Frame&);
+void AeroDyn_AD_InitVars(Frame&);
+void AeroDyn_AD_JacobianPInput(Frame&);
+void AeroDyn_AD_JacobianPContState(Frame&);
+void AeroDyn_RotJacobianPContState(Frame&);
+void AeroDyn_AD_JacobianPDiscState(Frame&);
+void AeroDyn_AD_JacobianPConstrState(Frame&);
+void AeroDyn_RotJacobianPConstrState(Frame&);
+void AeroDyn_AD_VarsPackExtInput(Frame&);
+void AeroDyn_Compute_dY(Frame&);
+void AeroDyn_Compute_dX(Frame&);
+void AeroDyn_IO_ReadInputFiles(Frame&);
+void AeroDyn_IO_ParsePrimaryFileInfo(Frame&);
+void AeroDyn_IO_ReadBladeInputs(Frame&);
+void AeroDyn_IO_ConvertLineToCols(Frame&);
+void AeroDyn_IO_ReadTailFinInputs(Frame&);
+void AeroDyn_IO_AD_PrintSum(Frame&);
+void AeroDyn_IO_setCantAngle(Frame&);
+void AeroDyn_IO_dfdxOfLagrangeInterpolant(Frame&);
+}

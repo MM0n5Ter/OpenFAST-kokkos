@@ -37,7 +37,10 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/circulation-solve/circulation_fastfma.cpp
   ${_ofk_dir}/src/tower-influence/tower_influence.cpp
   ${_ofk_dir}/src/tower-influence/tower_influence_strict.cpp
-  ${_ofk_dir}/src/tower-influence/tower_influence_fast.cpp)
+  ${_ofk_dir}/src/tower-influence/tower_influence_fast.cpp
+  ${_ofk_dir}/src/dbemt/dbemt_step.cpp
+  ${_ofk_dir}/src/bemt/bemt_projection.cpp
+  ${_ofk_dir}/src/aerodyn-setoutparam/setoutparam.cpp)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
 set_target_properties(ofk_kernels PROPERTIES
