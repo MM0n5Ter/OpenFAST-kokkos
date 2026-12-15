@@ -17,8 +17,12 @@
 ! limitations under the License.
 !
 !**********************************************************************************************************************************
-#if defined(OPENFAST_KOKKOS) && defined(OPENFAST_DOUBLE_PRECISION) && defined(OFK_AFI_ENABLED)
+#ifdef OPENFAST_KOKKOS
+#ifdef OPENFAST_DOUBLE_PRECISION
+#ifdef OFK_AFI_ENABLED
 #define OFK_AFI_PORT
+! Nested #ifdef, not one "#if defined(..) && ..": CMake's Fortran dependency scanner does not
+! evaluate compound conditions and would expect ofk_afi_bridge.mod from every build.
 ! Only interoperable views and scalar records cross the language boundary.
 ! The caller owns p and keeps it alive for the duration of each host lookup.
 module ofk_afi_bridge
@@ -181,6 +185,8 @@ contains
          v%values(41), v%values(42), v%values(43), v%values(44))
    end function
 end module ofk_afi_bridge
+#endif
+#endif
 #endif
 MODULE AirfoilInfo
 #ifdef OFK_AFI_PORT
