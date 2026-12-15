@@ -37,6 +37,12 @@ module AeroDyn
    use IfW_FlowField_Types
    use IfW_FlowField, only: IfW_FlowField_GetVelAcc, IfW_FlowField_CopyFlowFieldType
    use SeaSt_WaveField, only: WaveField_GetWaveVelAcc_AD
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_int, c_float, c_double, c_long_long  ! OpenFAST-kokkos unit 5 S2 (tower-influence)
+#endif
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_ptr, c_f_pointer  ! OpenFAST-kokkos unit 5 S4 (bemt-inputs)
+#endif
    
    implicit none
    private
@@ -67,6 +73,93 @@ module AeroDyn
    PUBLIC :: AD_VarsPackExtInput                !< Routine pack extended inputs
    public :: AD_CalcWind_Rotor                 !< Routine to calculate rotor wind inputs
    public :: AD_CalcWind_GS                    !< Routine to calculate general support structure wind inputs
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit 5 S2 (tower-influence): the C API of the tower-influence kernel (tests/tower-influence/unit.md)
+#include "tower-influence/ofk_tower_influence.inc"
+#ifdef OPENFAST_DOUBLE_PRECISION
+#define OFK_TWR_INFL ofk_twr_infl_r8
+#else
+#define OFK_TWR_INFL ofk_twr_infl_r4
+#endif
+#endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit 5 S3 (gs-influence): the C API of the gs-influence kernel (tests/gs-influence/unit.md)
+#include "gs-influence/ofk_gs_influence.inc"
+#ifdef OPENFAST_DOUBLE_PRECISION
+#define OFK_GS_INFL ofk_gs_infl_r8
+#define OFK_GS_LOAD ofk_gs_load_r8
+#else
+#define OFK_GS_INFL ofk_gs_infl_r4
+#define OFK_GS_LOAD ofk_gs_load_r4
+#endif
+#endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit 5 S4 (bemt-inputs): the C API of the bemt-inputs kernel (tests/bemt-inputs/unit.md)
+#include "bemt-inputs/ofk_bemt_inputs.inc"
+#ifdef OPENFAST_DOUBLE_PRECISION
+#define OFK_BI_NSPT ofk_bi_nspt_r8
+#define OFK_BI_LL ofk_bi_ll_r8
+#define OFK_BI_REL2HUB ofk_bi_rel2hub_r8
+#define OFK_BI_TTC ofk_bi_ttc_r8
+#define OFK_BI_SECT_POINTS ofk_bi_sect_points_r8
+#define OFK_BI_SECT_AVG ofk_bi_sect_avg_r8
+#define OFK_BI_SECT_BUFFERS ofk_bi_sect_buffers_r8
+#define OFK_BI_BLADE ofk_bi_blade_r8
+#define OFK_BI_DISK_AVG ofk_bi_disk_avg_r8
+#define OFK_BI_BEMT ofk_bi_bemt_r8
+#else
+#define OFK_BI_NSPT ofk_bi_nspt_r4
+#define OFK_BI_LL ofk_bi_ll_r4
+#define OFK_BI_REL2HUB ofk_bi_rel2hub_r4
+#define OFK_BI_TTC ofk_bi_ttc_r4
+#define OFK_BI_SECT_POINTS ofk_bi_sect_points_r4
+#define OFK_BI_SECT_AVG ofk_bi_sect_avg_r4
+#define OFK_BI_SECT_BUFFERS ofk_bi_sect_buffers_r4
+#define OFK_BI_BLADE ofk_bi_blade_r4
+#define OFK_BI_DISK_AVG ofk_bi_disk_avg_r4
+#define OFK_BI_BEMT ofk_bi_bemt_r4
+#endif
+#endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit 5 S6 (mhk-loads): the C API of the mhk-loads kernels (tests/mhk-loads/unit.md)
+#include "mhk-loads/ofk_mhk_loads.inc"
+#ifdef OPENFAST_DOUBLE_PRECISION
+#define OFK_MHK_CHECK ofk_mhk_check_r8
+#define OFK_MHK_BLADE ofk_mhk_buoy_blade_r8
+#define OFK_MHK_TOWER ofk_mhk_buoy_tower_r8
+#define OFK_MHK_HUB ofk_mhk_buoy_hub_r8
+#define OFK_MHK_NACELLE ofk_mhk_buoy_nacelle_r8
+#define OFK_MHK_STORE ofk_mhk_store_r8
+#define OFK_MHK_AM_BLADE ofk_mhk_am_blade_r8
+#define OFK_MHK_AM_TOWER ofk_mhk_am_tower_r8
+#else
+#define OFK_MHK_CHECK ofk_mhk_check_r4
+#define OFK_MHK_BLADE ofk_mhk_buoy_blade_r4
+#define OFK_MHK_TOWER ofk_mhk_buoy_tower_r4
+#define OFK_MHK_HUB ofk_mhk_buoy_hub_r4
+#define OFK_MHK_NACELLE ofk_mhk_buoy_nacelle_r4
+#define OFK_MHK_STORE ofk_mhk_store_r4
+#define OFK_MHK_AM_BLADE ofk_mhk_am_blade_r4
+#define OFK_MHK_AM_TOWER ofk_mhk_am_tower_r4
+#endif
+#endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit 5 S5 (rotor-outputs): the C API of the rotor-outputs kernels (tests/rotor-outputs/unit.md)
+#include "rotor-outputs/ofk_rotor_outputs.inc"
+#ifdef OPENFAST_DOUBLE_PRECISION
+#define OFK_RO_BEMT ofk_ro_bemt_r8
+#define OFK_RO_FVW ofk_ro_fvw_r8
+#define OFK_RO_TWR ofk_ro_twr_r8
+#define OFK_RO_NACDRAG ofk_ro_nacdrag_r8
+#define OFK_RO_CAVIT ofk_ro_cavit_r8
+#else
+#define OFK_RO_BEMT ofk_ro_bemt_r4
+#define OFK_RO_FVW ofk_ro_fvw_r4
+#define OFK_RO_TWR ofk_ro_twr_r4
+#define OFK_RO_NACDRAG ofk_ro_nacdrag_r4
+#define OFK_RO_CAVIT ofk_ro_cavit_r4
+#endif
+#endif
   
 contains    
 !----------------------------------------------------------------------------------------------------------------------------------   
@@ -1973,14 +2066,67 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    character(*), parameter                       :: RoutineName = 'AD_UpdateStates'
 #ifdef OPENFAST_KOKKOS
    logical                                       :: ofkWW             ! unit 4b (wake-wind) H2-H4 on (OFK_WW /= fortran, OLAF)
+   logical                                       :: ofkADW            ! unit 5 S1 (ad-wind) W1-W3 on (OFK_ADW /= fortran)
+   logical                                       :: ofkUOut           ! W3: m%u_perturb%rotors is lent to uInterp
+   integer(IntKi)                                :: ofkK              ! W3: m%Inflow(ofkK) lends its storage to InflowInterp (0: none)
+   logical                                       :: ofkWS             ! S1 second item (b): u(i>=2) wake wind on LL + panels only
 #endif
-      
+
    ErrStat = ErrID_None
    ErrMsg  = ""
 
 #ifdef OPENFAST_KOKKOS
    ofkWW = ofk_ww_enabled() .and. p%Wake_Mod == WakeMod_FVW
-#endif
+   ofkADW = ofk_adw_enabled()
+   ofkUOut = .false.
+   ofkK = 0
+   ofkWS = .false.
+   if (ofkADW) ofkWS = ofk_adw_wake_sliceable(p)
+   ! Set wind -- NOTE: this is inneficient since the previous input value resides at m%Inflow(2)
+   do i=1,size(u)
+      ! unit 5 S1 W1: m%Inflow(i>=2) is read only by SetInputsForFVW(u(i), i) (FVW); the glue (FAST_Funcs.f90:1084-1096)
+      ! recomputes the slot it reads. Without FVW nothing reads it: skip i >= 2.
+      if (ofkADW .and. i > 1 .and. p%Wake_Mod /= WakeMod_FVW) exit
+      if (ofkWS .and. i > 1) then
+         ! unit 5 S1 second item (b): the wake wind of u(i>=2) reaches FVW only through uInterp (FVW_Input_ExtrapInterp),
+         ! read on LL (FVW.f90:1378) and source panels (FVW_Subs.f90:2105); NW/FW come from u(1) only (FVW.f90:645) and
+         ! the grids from m%FVW_u(1) only (FVW.f90:516, :1543-1545). Rotor and GS wind as the pin; wake on LL + panels.
+         call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2, ofkSkipWake=.true.)
+         if (Failed()) return
+         call ofk_adw_wake_read(utimes(i), p, m, OtherState, m%Inflow(i), 'U2', ErrStat2, ErrMsg2)
+         if (Failed()) return
+         cycle
+      endif
+      call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2)
+      if (Failed()) return
+   enddo
+
+   if (ofkADW) then
+      ! unit 5 S1 W3: uInterp borrows the per-instance storage of m%u_perturb (AD_Init :628; read only by the Jacobian
+      ! routines, which refresh it first, :7590/:7601) and is refreshed in place: no mesh allocation per step.
+      call move_alloc(m%u_perturb%rotors, uInterp%rotors)
+      ofkUOut = .true.
+      call ofk_adw_refresh_input(u(1), uInterp, errStat2, errMsg2)
+      if (Failed()) return
+      ! InflowInterp borrows the storage of an m%Inflow slot this call never reads: 2 without FVW (W1), size(u)+1 with FVW.
+      ofkK = ofk_adw_spare_inflow(p, m, size(u))
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%RotInflow, InflowInterp%RotInflow)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%InflowWakeVel, InflowInterp%InflowWakeVel)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%GSInflow%InflowVel, InflowInterp%GSInflow%InflowVel)
+      if (ofkK > 0) call move_alloc(m%Inflow(ofkK)%GSInflow%InflowAcc, InflowInterp%GSInflow%InflowAcc)
+      if (ofkK > 0) then
+         call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_UPDATECOPY, errStat2, errMsg2)
+      else
+         call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      endif
+      if (Failed()) return
+   else
+      call AD_CopyInput( u(1), uInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      if (Failed()) return
+      call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
+      if (Failed()) return
+   endif
+#else
    ! Set wind -- NOTE: this is inneficient since the previous input value resides at m%Inflow(2)
    do i=1,size(u)
       call AD_CalcWind(utimes(i), u(i), p%FLowField, p, m, OtherState, m%Inflow(i), ErrStat2, ErrMsg2)
@@ -1991,6 +2137,7 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
    if (Failed()) return
    call AD_CopyInflowType( m%Inflow(1), InflowInterp, MESH_NEWCOPY, errStat2, errMsg2)
    if (Failed()) return
+#endif
 
       ! set values of m%BEMT_u(2) from inputs interpolated at t+dt;
       ! set values of m%BEMT_u(1) from inputs (uInterp) interpolated at t 
@@ -2005,17 +2152,25 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
 #ifdef OPENFAST_KOKKOS
       ! unit 4b H2: skip the OLAF wake points. The last pass (i=1) rewrites m%Inflow(1)%InflowWakeVel with the
       ! call made above (same utimes(1), same OtherState%WakeLocationPoints); nothing reads it in between.
-      call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=ofkWW)
+      ! unit 5 S1 W2: the i=2 pass is skipped whole. SetInputs reads InflowInterp, not m%Inflow(1), and the i=1 pass
+      ! rewrites every element the i=2 pass writes (same routine, same uInterp structure, same flags) before any reader.
+      if (.not. (ofkADW .and. i == 2)) then
+         call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=ofkWW)
+         if (Failed()) return
+      endif
 #else
       call AD_CalcWind(utimes(i),uInterp, p%FLowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
-#endif
       if (Failed()) return
+#endif
 
       do iR = 1,size(p%rotors)
          call SetInputs(t, p%rotors(iR), p, uInterp%rotors(iR), InflowInterp%RotInflow(iR), InflowInterp%GSInflow, m%rotors(iR), i, errStat2, errMsg2)
          if (Failed()) return
       enddo
    end do
+#ifdef OPENFAST_KOKKOS
+   call ofk_adw_return()  ! unit 5 S1 W3: give the borrowed storage back (uInterp and InflowInterp are not read below)
+#endif
 
 
    if (p%Wake_Mod /= WakeMod_FVW) then
@@ -2068,20 +2223,370 @@ subroutine AD_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, m, errStat
       !call UA_UpdateState_Wrapper(p%AFI, n, p%FVW, x%FVW, xd%FVW, OtherState%FVW, m%FVW, ErrStat2, ErrMsg2)
       !   if (Failed()) return
    endif
-           
+#ifdef OPENFAST_KOKKOS
+   call ofk_adw_dump(p, m, size(u))  ! unit 5 S1 L0 only: OFK_ADW_DUMP=<file> appends what callers can read after this call
+#endif
+
    call Cleanup()
-   
+
 contains
    subroutine Cleanup()
+#ifdef OPENFAST_KOKKOS
+      call ofk_adw_return()
+#endif
       call AD_DestroyInput( uInterp, errStat2, errMsg2)
       call AD_DestroyInflowType( InflowInterp, ErrStat2, ErrMsg2)
    end subroutine Cleanup
+#ifdef OPENFAST_KOKKOS
+   !> unit 5 S1 W3: move the borrowed storage back to m (no copy). Called after the BEMT-input loop and from Cleanup.
+   subroutine ofk_adw_return()
+      if (ofkUOut) call move_alloc(uInterp%rotors, m%u_perturb%rotors)
+      ofkUOut = .false.
+      if (ofkK > 0) then
+         call move_alloc(InflowInterp%RotInflow, m%Inflow(ofkK)%RotInflow)
+         call move_alloc(InflowInterp%InflowWakeVel, m%Inflow(ofkK)%InflowWakeVel)
+         call move_alloc(InflowInterp%GSInflow%InflowVel, m%Inflow(ofkK)%GSInflow%InflowVel)
+         call move_alloc(InflowInterp%GSInflow%InflowAcc, m%Inflow(ofkK)%GSInflow%InflowAcc)
+      endif
+      ofkK = 0
+   end subroutine ofk_adw_return
+#endif
    logical function Failed()
       call SetErrStat(errStat2, errMsg2, errStat, errMsg, 'AD_UpdateStates')
       Failed = errStat >= AbortErrLev
       if (Failed) call Cleanup()
    end function Failed
 end subroutine AD_UpdateStates
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+!> OpenFAST-kokkos unit 5 S1 (ad-wind): .false. when the environment variable OFK_ADW is "fortran" (the pin's code path).
+!! Read on every AD_UpdateStates call: no module state (several AeroDyn instances may run in one process).
+logical function ofk_adw_enabled()
+   character(len=16) :: v
+   integer           :: lv, st
+   call get_environment_variable('OFK_ADW', v, lv, st)
+   ofk_adw_enabled = .not. (st == 0 .and. lv == 7 .and. v(1:7) == 'fortran')
+end function ofk_adw_enabled
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 W3: make uDst what AD_CopyInput(uSrc, uDst, MESH_NEWCOPY) makes of a fresh uDst, without allocating when the
+!! structure already matches. MESH_UPDATEREFERENCE copies every field, Position, RefOrientation, RemapFlag and the flags
+!! (ModMesh.f90:1989-2021); the rest of a mesh (connectivity, field mask) is fixed at commit and compared below.
+!! Position is read through the source's pointer and stored by value in uDst's own array (audit #22b).
+subroutine ofk_adw_refresh_input(uSrc, uDst, ErrStat, ErrMsg)
+   type(AD_InputType),  intent(inout)  :: uSrc   ! inout only because AD_CopyInput declares it so (not changed)
+   type(AD_InputType),  intent(inout)  :: uDst
+   integer(IntKi),      intent(  out)  :: ErrStat
+   character(*),        intent(  out)  :: ErrMsg
+   if (ofk_adw_same_input(uSrc, uDst)) then
+      call AD_CopyInput(uSrc, uDst, MESH_UPDATEREFERENCE, ErrStat, ErrMsg)
+   else
+      call AD_DestroyInput(uDst, ErrStat, ErrMsg)
+      call AD_CopyInput(uSrc, uDst, MESH_NEWCOPY, ErrStat, ErrMsg)
+   endif
+end subroutine ofk_adw_refresh_input
+!> unit 5 S1 W3: .true. when a and b have the same rotors, meshes (initialized, nodes, elements, fields) and UserProp shape.
+logical function ofk_adw_same_input(a, b) result(same)
+   type(AD_InputType),  intent(in)  :: a, b
+   integer(IntKi)                   :: iR, k
+   same = .false.
+   if (.not. (allocated(a%rotors) .and. allocated(b%rotors))) return
+   if (any(lbound(a%rotors) /= lbound(b%rotors)) .or. any(ubound(a%rotors) /= ubound(b%rotors))) return
+   do iR = lbound(a%rotors,1), ubound(a%rotors,1)
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%NacelleMotion, b%rotors(iR)%NacelleMotion)) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%TowerMotion,   b%rotors(iR)%TowerMotion  )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%HubMotion,     b%rotors(iR)%HubMotion    )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%TFinMotion,    b%rotors(iR)%TFinMotion   )) return
+      if (.not. ofk_adw_same_mesh(a%rotors(iR)%GSMotion,      b%rotors(iR)%GSMotion     )) return
+      if (allocated(a%rotors(iR)%BladeRootMotion) .neqv. allocated(b%rotors(iR)%BladeRootMotion)) return
+      if (allocated(a%rotors(iR)%BladeRootMotion)) then
+         if (any(lbound(a%rotors(iR)%BladeRootMotion) /= lbound(b%rotors(iR)%BladeRootMotion)) .or. &
+             any(ubound(a%rotors(iR)%BladeRootMotion) /= ubound(b%rotors(iR)%BladeRootMotion))) return
+         do k = lbound(a%rotors(iR)%BladeRootMotion,1), ubound(a%rotors(iR)%BladeRootMotion,1)
+            if (.not. ofk_adw_same_mesh(a%rotors(iR)%BladeRootMotion(k), b%rotors(iR)%BladeRootMotion(k))) return
+         enddo
+      endif
+      if (allocated(a%rotors(iR)%BladeMotion) .neqv. allocated(b%rotors(iR)%BladeMotion)) return
+      if (allocated(a%rotors(iR)%BladeMotion)) then
+         if (any(lbound(a%rotors(iR)%BladeMotion) /= lbound(b%rotors(iR)%BladeMotion)) .or. &
+             any(ubound(a%rotors(iR)%BladeMotion) /= ubound(b%rotors(iR)%BladeMotion))) return
+         do k = lbound(a%rotors(iR)%BladeMotion,1), ubound(a%rotors(iR)%BladeMotion,1)
+            if (.not. ofk_adw_same_mesh(a%rotors(iR)%BladeMotion(k), b%rotors(iR)%BladeMotion(k))) return
+         enddo
+      endif
+      if (allocated(a%rotors(iR)%UserProp) .neqv. allocated(b%rotors(iR)%UserProp)) return
+      if (allocated(a%rotors(iR)%UserProp)) then
+         if (any(lbound(a%rotors(iR)%UserProp) /= lbound(b%rotors(iR)%UserProp)) .or. &
+             any(ubound(a%rotors(iR)%UserProp) /= ubound(b%rotors(iR)%UserProp))) return
+      endif
+   enddo
+   same = .true.
+end function ofk_adw_same_input
+logical function ofk_adw_same_mesh(a, b) result(same)
+   type(MeshType),  intent(in)  :: a, b
+   integer                      :: j
+   same = (a%initialized .eqv. b%initialized)
+   if (.not. same .or. .not. a%initialized) return
+   same = .false.
+   if (a%Nnodes /= b%Nnodes .or. (a%committed .neqv. b%committed) .or. a%nScalars /= b%nScalars .or. &
+       a%nelemlist /= b%nelemlist .or. a%ios /= b%ios .or. any(a%fieldmask .neqv. b%fieldmask)) return
+   if (associated(a%ElemTable) .neqv. associated(b%ElemTable)) return
+   if (associated(a%ElemTable)) then
+      if (size(a%ElemTable) /= size(b%ElemTable)) return
+      do j = 1, size(a%ElemTable)
+         if (a%ElemTable(j)%nelem /= b%ElemTable(j)%nelem) return
+      enddo
+   endif
+   same = .true.
+end function ofk_adw_same_mesh
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 W3: the m%Inflow slot whose storage InflowInterp may borrow during one AD_UpdateStates (0: none, use the pin's copy).
+!! Without FVW, slot 2 (W1: never written nor read). With FVW, slot size(u)+1 (SetInputsForFVW reads 1..size(u) only).
+!! Rejected when its rotor/blade counts differ from slot 1's (AD_CopyInflowType does not reallocate those).
+integer(IntKi) function ofk_adw_spare_inflow(p, m, nU) result(K)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer,                 intent(in)  :: nU
+   integer(IntKi)                       :: iR
+   K = 2
+   if (p%Wake_Mod == WakeMod_FVW) K = nU + 1
+   if (K < 2 .or. K > size(m%Inflow)) then
+      K = 0; return
+   endif
+   if (.not. allocated(m%Inflow(K)%RotInflow)) return  ! AD_CopyInflowType allocates it once
+   if (.not. allocated(m%Inflow(1)%RotInflow)) then
+      K = 0; return
+   endif
+   if (any(lbound(m%Inflow(K)%RotInflow) /= lbound(m%Inflow(1)%RotInflow)) .or. &
+       any(ubound(m%Inflow(K)%RotInflow) /= ubound(m%Inflow(1)%RotInflow))) then
+      K = 0; return
+   endif
+   do iR = lbound(m%Inflow(1)%RotInflow,1), ubound(m%Inflow(1)%RotInflow,1)
+      if (allocated(m%Inflow(1)%RotInflow(iR)%Blade) .and. allocated(m%Inflow(K)%RotInflow(iR)%Blade)) then
+         if (any(lbound(m%Inflow(1)%RotInflow(iR)%Blade) /= lbound(m%Inflow(K)%RotInflow(iR)%Blade)) .or. &
+             any(ubound(m%Inflow(1)%RotInflow(iR)%Blade) /= ubound(m%Inflow(K)%RotInflow(iR)%Blade))) then
+            K = 0; return
+         endif
+      endif
+   enddo
+end function ofk_adw_spare_inflow
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 L0 hook: with OFK_ADW_DUMP=<file>, append after every AD_UpdateStates what a caller or the next call can read:
+!! m%Inflow(1) (AD_CalcConstrStateResidual :3230, SetInputsForAA, SetInputsForFVW), m%Inflow(2:size(u)) with FVW, and
+!! per rotor BEMT_u(1:2) and DisturbedInflow (written by SetInputs from uInterp and InflowInterp).
+subroutine ofk_adw_dump(p, m, nU)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer,                 intent(in)  :: nU
+   character(len=1024)                  :: fn
+   integer                              :: lf, st, iu, i, nI, iR, k
+   integer(IntKi)                       :: iLL_end, iWake_end
+   integer(IntKi), allocatable          :: gs(:)
+   call get_environment_variable('OFK_ADW_DUMP', fn, lf, st)
+   if (st /= 0 .or. lf == 0) return
+   open(newunit=iu, file=fn(1:lf), access='stream', form='unformatted', position='append', status='unknown')
+   nI = 1
+   if (p%Wake_Mod == WakeMod_FVW) nI = min(nU, size(m%Inflow))
+   do i = 1, nI
+      if (allocated(m%Inflow(i)%InflowWakeVel)) then
+         if (i == 1) then
+            write(iu) m%Inflow(i)%InflowWakeVel
+         else  ! S1 second item (b): u(i>=2) is read on LL and source panels only
+            allocate(gs(p%FVW%nGridOut+1)); call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+            write(iu) m%Inflow(i)%InflowWakeVel(:,1:iLL_end), m%Inflow(i)%InflowWakeVel(:,gs(p%FVW%nGridOut+1):)
+            deallocate(gs)
+         endif
+      endif
+      call wElem(m%Inflow(i)%GSInflow)
+      if (allocated(m%Inflow(i)%RotInflow)) then
+         do iR = lbound(m%Inflow(i)%RotInflow,1), ubound(m%Inflow(i)%RotInflow,1)
+            associate (r => m%Inflow(i)%RotInflow(iR))
+            if (allocated(r%Blade)) then
+               do k = lbound(r%Blade,1), ubound(r%Blade,1)
+                  call wElem(r%Blade(k))
+               enddo
+            endif
+            call wElem(r%Tower)
+            write(iu) r%InflowOnHub, r%InflowOnNacelle, r%InflowOnTailFin, r%AvgDiskVel
+            end associate
+         enddo
+      endif
+   enddo
+   if (allocated(m%rotors)) then
+      do iR = lbound(m%rotors,1), ubound(m%rotors,1)
+         do k = 1, 2
+            associate (b => m%rotors(iR)%BEMT_u(k))
+            if (allocated(b%theta))     write(iu) b%theta
+            if (allocated(b%psi_s))     write(iu) b%psi_s
+            if (allocated(b%Vx))        write(iu) b%Vx
+            if (allocated(b%Vy))        write(iu) b%Vy
+            if (allocated(b%Vz))        write(iu) b%Vz
+            if (allocated(b%omega_z))   write(iu) b%omega_z
+            if (allocated(b%xVelCorr))  write(iu) b%xVelCorr
+            if (allocated(b%rLocal))    write(iu) b%rLocal
+            if (allocated(b%UserProp))  write(iu) b%UserProp
+            if (allocated(b%CantAngle)) write(iu) b%CantAngle
+            if (allocated(b%drdz))      write(iu) b%drdz
+            if (allocated(b%toeAngle))  write(iu) b%toeAngle
+            write(iu) b%chi0, b%psiSkewOffset, b%omega, b%TSR, b%Un_disk, b%V0, b%x_hat_disk
+            end associate
+         enddo
+         if (allocated(m%rotors(iR)%DisturbedInflow)) write(iu) m%rotors(iR)%DisturbedInflow
+      enddo
+   endif
+   close(iu)
+contains
+   subroutine wElem(e)
+      type(ElemInflowType), intent(in) :: e
+      if (allocated(e%InflowVel)) write(iu) e%InflowVel
+      if (allocated(e%InflowAcc)) write(iu) e%InflowAcc
+   end subroutine wElem
+end subroutine ofk_adw_dump
+!----------------------------------------------------------------------------------------------------------------------------------
+!> unit 5 S1 second item: .true. when the OLAF wake wind may be evaluated by slices: Wake_Mod = FVW, and the field that
+!! AD_CalcWind's wake call samples is not of the Points type, the only one that reads IStart (IfW_FlowField.f90:298-315;
+!! also through WaveField_GetWaveVelAcc_AD's current field, SeaSt_WaveField.f90:792-794). Every other type is point-wise.
+logical function ofk_adw_wake_sliceable(p) result(ok)
+   type(AD_ParameterType),  intent(in)  :: p
+   ok = .false.
+   if (p%Wake_Mod /= WakeMod_FVW) return
+   if (.not. associated(p%FlowField)) return
+   if (p%FVW%MHK /= MHK_None .and. p%CompSeaSt) then
+      if (.not. associated(p%WaveField)) return
+      if (p%WaveField%hasCurrField) then
+         if (.not. associated(p%WaveField%CurrField)) return
+         if (p%WaveField%CurrField%FieldType == Point_FieldType) return
+      endif
+   else
+      if (p%FlowField%FieldType == Point_FieldType) return
+   endif
+   ok = .true.
+end function ofk_adw_wake_sliceable
+!> unit 5 S1 second item (a): grid iGrid of m%FVW_u(1)%V_wind may be read after an AD_CalcOutput at t: by FVW_CalcOutput at t
+!! (bDoGrid, FVW.f90:1621-1625) or by FVW_FinalWrite at (iStep+1) DTaero (FVW.f90:512-516) if no AD_UpdateStates follows.
+!! ofk_ww_gridLive's window [tStart-2 DTaero, tEnd+DTaero] holds bDoGrid's [tStart-DTaero/2, tEnd+DTaero/2].
+logical function ofk_adw_grid_read(p, m, iGrid, t)
+   type(AD_ParameterType),  intent(in)  :: p
+   type(AD_MiscVarType),    intent(in)  :: m
+   integer(IntKi),          intent(in)  :: iGrid
+   real(DbKi),              intent(in)  :: t
+   ofk_adw_grid_read = ofk_ww_gridLive(p%FVW, m%FVW, iGrid, t) .or. &
+                       ofk_ww_gridLive(p%FVW, m%FVW, iGrid, real(m%FVW%iStep+1, DbKi)*p%FVW%DTaero)
+end function ofk_adw_grid_read
+!> unit 5 S1 second item: the wake part of AD_CalcWind (pin :2093-2121) on the read slices of the packed points only
+!! (ofk_ww_slices: [LL | NW | FW | grids | panels]): which = 'U2' (u(i>=2) at :1977): LL and source panels;
+!! which = 'CO' (AD_CalcOutput): the grids of ofk_adw_grid_read. One call per slice; the field is point-wise
+!! (ofk_adw_wake_sliceable), so the values are the pin's. IStart (= first column) is read by no sliceable field type.
+subroutine ofk_adw_wake_read(t, p, m, o, Inflow, which, ErrStat, ErrMsg)
+   real(DbKi),               intent(in   )  :: t
+   type(AD_ParameterType),   intent(in   )  :: p
+   type(AD_MiscVarType),     intent(inout)  :: m
+   type(AD_OtherStateType),  intent(in   )  :: o
+   type(AD_InflowType),      intent(inout)  :: Inflow
+   character(2),             intent(in   )  :: which
+   integer(IntKi),           intent(  out)  :: ErrStat
+   character(*),             intent(  out)  :: ErrMsg
+   integer(IntKi)                           :: iLL_end, iWake_end, iGrid, nG
+   integer(IntKi), allocatable              :: gs(:)
+   real(ReKi)                               :: PosOffset(3)
+   real(ReKi), allocatable                  :: NoAcc(:,:)
+   integer(IntKi)                           :: ErrStat2
+   character(ErrMsgLen)                     :: ErrMsg2
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   if (.not. associated(p%FlowField)) return  ! as AD_CalcWind (:2076)
+   if (.not. (allocated(o%WakeLocationPoints) .and. allocated(Inflow%InflowWakeVel))) return
+   if (p%FVW%MHK /= MHK_None) then
+      PosOffset = [0.0_ReKi, 0.0_ReKi, p%FVW%WtrDpth]
+   else
+      PosOffset = 0.0_ReKi
+   end if
+   nG = p%FVW%nGridOut
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   if (which == 'U2') then
+      call slice(1, iLL_end)
+      call slice(gs(nG+1), size(o%WakeLocationPoints,2))
+   else
+      do iGrid = 1, nG
+         if (ofk_adw_grid_read(p, m, iGrid, t)) call slice(gs(iGrid), gs(iGrid+1)-1)
+      enddo
+   endif
+contains
+   subroutine slice(a, b)
+      integer(IntKi), intent(in) :: a, b
+      if (b < a .or. ErrStat >= AbortErrLev) return
+      if (p%FVW%MHK /= MHK_None .and. p%CompSeaSt) then
+         call WaveField_GetWaveVelAcc_AD(p%WaveField, m%WaveField_m, a, t, o%WakeLocationPoints(:,a:b), &
+                                         Inflow%InflowWakeVel(:,a:b), NoAcc, ErrStat2, ErrMsg2, BoxExceedAllow=.true.)
+      else
+         call IfW_FlowField_GetVelAcc(p%FlowField, a, t, o%WakeLocationPoints(:,a:b), Inflow%InflowWakeVel(:,a:b), &
+                                      NoAcc, ErrStat2, ErrMsg2, BoxExceedAllow=.true., PosOffset=PosOffset)
+      end if
+      call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ofk_adw_wake_read')
+   end subroutine slice
+end subroutine ofk_adw_wake_read
+!> unit 5 S1 second item (a): SetInputsForFVW's copy + tower block (pin :4219-4237) on the grids of ofk_adw_grid_read only.
+!! Same order per point (copy, then rotor by rotor); TwrInflArray is point-wise (4b H3, ofk_ww_TwrInflSlices).
+subroutine ofk_adw_vwind_co(t, p, u, m, ErrStat, ErrMsg)
+   real(DbKi),               intent(in   )  :: t
+   type(AD_ParameterType),   intent(in   )  :: p
+   type(AD_InputType),       intent(in   )  :: u
+   type(AD_MiscVarType),     intent(inout)  :: m
+   integer(IntKi),           intent(  out)  :: ErrStat
+   character(*),             intent(  out)  :: ErrMsg
+   integer(IntKi)                           :: iLL_end, iWake_end, iGrid, nG, iR
+   integer(IntKi), allocatable              :: gs(:)
+   integer(IntKi)                           :: ErrStat2
+   character(ErrMsgLen)                     :: ErrMsg2
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   if (.not. allocated(m%FVW_u(1)%V_wind)) return
+   nG = p%FVW%nGridOut
+   if (nG <= 0) return
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   do iGrid = 1, nG
+      if (ofk_adw_grid_read(p, m, iGrid, t)) &
+         m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1) = m%Inflow(1)%InflowWakeVel(:, gs(iGrid):gs(iGrid+1)-1)
+   enddo
+   if (.not. p%FVW%TwrShadowOnWake) return
+   do iR = 1, size(p%rotors)
+      if (p%rotors(iR)%TwrPotent /= TwrPotent_none .or. p%rotors(iR)%TwrShadow /= TwrShadow_none) then
+         do iGrid = 1, nG
+            if (.not. ofk_adw_grid_read(p, m, iGrid, t)) cycle
+            if (gs(iGrid+1)-1 < gs(iGrid)) cycle
+            call TwrInflArray( p%rotors(iR), u%rotors(iR), m%Inflow(1)%RotInflow(iR), m%rotors(iR), &
+                               m%FVW%r_wind(:, gs(iGrid):gs(iGrid+1)-1), m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1), ErrStat2, ErrMsg2 )
+            call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ofk_adw_vwind_co')
+            if (ErrStat >= AbortErrLev) return
+         enddo
+      endif
+   enddo
+end subroutine ofk_adw_vwind_co
+!> unit 5 S1 L0 hook: with OFK_ADW_DUMP=<file> and FVW, append after every AD_CalcOutput's SetInputsForFVW the grid slices of
+!! m%FVW_u(1)%V_wind that FVW may read (ofk_adw_grid_read); the other slices are rewritten by the next AD_UpdateStates.
+subroutine ofk_adw_dump_co(t, p, m)
+   real(DbKi),               intent(in)  :: t
+   type(AD_ParameterType),   intent(in)  :: p
+   type(AD_MiscVarType),     intent(in)  :: m
+   character(len=1024)                   :: fn
+   integer                               :: lf, st, iu
+   integer(IntKi)                        :: iLL_end, iWake_end, iGrid, nG
+   integer(IntKi), allocatable           :: gs(:)
+   call get_environment_variable('OFK_ADW_DUMP', fn, lf, st)
+   if (st /= 0 .or. lf == 0) return
+   if (p%Wake_Mod /= WakeMod_FVW .or. .not. allocated(m%FVW_u(1)%V_wind)) return
+   nG = p%FVW%nGridOut
+   allocate(gs(nG+1))
+   call ofk_ww_slices(p%FVW, m%FVW, iLL_end, iWake_end, gs)
+   open(newunit=iu, file=fn(1:lf), access='stream', form='unformatted', position='append', status='unknown')
+   write(iu) t
+   do iGrid = 1, nG
+      if (ofk_adw_grid_read(p, m, iGrid, t)) write(iu) m%FVW_u(1)%V_wind(:, gs(iGrid):gs(iGrid+1)-1)
+   enddo
+   close(iu)
+end subroutine ofk_adw_dump_co
+#endif
 
 #ifdef OPENFAST_KOKKOS
 subroutine AD_CalcWind(t, u, FLowField, p, m, o, Inflow, ErrStat, ErrMsg, ofkSkipWake)
@@ -2391,6 +2896,10 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
    character(*), parameter                      :: RoutineName = 'AD_CalcOutput'
    LOGICAL                                      :: CalcWriteOutput
    integer(intKi)                               :: iR ! Loop on rotors
+#ifdef OPENFAST_KOKKOS
+   logical                                      :: ofkWS   ! unit 5 S1 second item (a): wake wind on the read grids only
+   real(ReKi), allocatable                      :: ofkV(:,:)
+#endif
    
    ErrStat = ErrID_None
    ErrMsg  = ""
@@ -2402,8 +2911,25 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
    end if
 
    ! Calculate wind based on current positions
+#ifdef OPENFAST_KOKKOS
+   ofkWS = ofk_adw_enabled()
+   if (ofkWS) ofkWS = ofk_adw_wake_sliceable(p)
+   if (ofkWS) then
+      ! unit 5 S1 second item (a): the wake wind of this call reaches only m%FVW_u(1)%V_wind (SetInputsForFVW below), which
+      ! FVW reads only on the grids (WriteVTKOutputs: FVW_CalcOutput here, FVW_FinalWrite at (iStep+1) DTaero); the next
+      ! AD_UpdateStates rewrites all of it (:1977, SetInputsForFVW) first. Rotor and GS wind as the pin.
+      call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2, ofkSkipWake=.true.)
+      if(Failed()) return
+      call ofk_adw_wake_read(t, p, m, OtherState, m%Inflow(1), 'CO', ErrStat2, ErrMsg2)
+      if(Failed()) return
+   else
+      call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
+      if(Failed()) return
+   endif
+#else
    call AD_CalcWind(t, u, p%FlowField, p, m, OtherState, m%Inflow(1), ErrStat2, ErrMsg2)
    if(Failed()) return
+#endif
 
    ! SetInputs, Calc BEM Outputs and Twr Outputs 
    do iR=1,size(p%rotors)
@@ -2415,8 +2941,25 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
 
    if (p%Wake_Mod == WakeMod_FVW) then
          ! This needs to extract the inputs from the AD data types (mesh) and copy pieces for the FVW module
+#ifdef OPENFAST_KOKKOS
+      if (ofkWS) then
+         ! (a): V_wind is lent out, so SetInputsForFVW skips its copy + tower block (`allocated` test) and runs the rest as
+         ! the pin; then copy + tower on the read grids only.
+         call move_alloc(m%FVW_u(1)%V_wind, ofkV)
+         call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
+         call move_alloc(ofkV, m%FVW_u(1)%V_wind)
+         if(Failed()) return
+         call ofk_adw_vwind_co(t, p, u, m, errStat2, errMsg2)
+         if(Failed()) return
+      else
+         call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
+         if(Failed()) return
+      endif
+      call ofk_adw_dump_co(t, p, m)  ! unit 5 S1 L0 only (OFK_ADW_DUMP): the grid slices FVW may read
+#else
       call SetInputsForFVW(p, u, 1, m, errStat2, errMsg2)
       if(Failed()) return
+#endif
          ! Calculate Outputs at time t
       CALL FVW_CalcOutput( t, m%FVW_u(1), p%FVW, x%FVW, xd%FVW, z%FVW, OtherState%FVW, m%FVW_y, m%FVW, ErrStat2, ErrMsg2 )
       if(Failed()) return
@@ -2668,6 +3211,14 @@ subroutine RotCavtCrit(u, p, m, errStat, errMsg)
    real(ReKi)                                    :: Vreltemp
    real(ReKi)                                    :: Cpmintemp
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_ro_enabled() /= 0) then   ! OFK_RO=fortran (or a Wake_Mod the shim does not take): the pin's body below
+      if (p%Wake_Mod == WakeMod_none .or. p%Wake_Mod == WakeMod_BEMT .or. p%Wake_Mod == WakeMod_FVW) then
+         call RotCavtCrit_ofk(u, p, m, errStat, errMsg)
+         return
+      end if
+   end if
+#endif
    errStat = ErrID_None
    errMsg  = ''
 
@@ -2782,6 +3333,12 @@ subroutine RotCalcBuoyantLoads( u, p, m, y, ErrStat, ErrMsg )
    CHARACTER(*), PARAMETER                          :: RoutineName = 'RotCalcBuoyantLoads'
 
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_mhk_enabled() /= 0) then   ! OFK_MHK=fortran: the pin's body below
+      call RotCalcBuoyantLoads_ofk( u, p, m, y, ErrStat, ErrMsg )
+      return
+   end if
+#endif
       ! Initialize variables for this routine
    ErrStat  = ErrID_None
    ErrMsg   = ""
@@ -3149,6 +3706,12 @@ subroutine RotCalcAddedMassInertiaLoads( u, p, m, y, RotInflow, ErrStat, ErrMsg 
    CHARACTER(*), PARAMETER                          :: RoutineName = 'RotCalcAddedMassInertiaLoads'
 
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_mhk_enabled() /= 0) then   ! OFK_MHK=fortran: the pin's body below
+      call RotCalcAddedMassInertiaLoads_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
+      return
+   end if
+#endif
       ! Initialize variables for this routine
    ErrStat     = ErrID_None
    ErrMsg      = ""
@@ -3236,6 +3799,150 @@ subroutine RotCalcAddedMassInertiaLoads( u, p, m, y, RotInflow, ErrStat, ErrMsg 
    end do ! j = nodes
 
 end subroutine RotCalcAddedMassInertiaLoads
+#ifdef OPENFAST_KOKKOS
+!> OpenFAST-kokkos unit 5 S6 (mhk-loads): the shim routines, verbatim from tests/mhk-loads/mhk_shim_l0.f90 (L0 runs them)
+!----------------------------------------------------------------------------------------------------------------------------------
+!> RotCalcBuoyantLoads (pin AeroDyn.f90:2672-3083): node loops in ofk_mhk_*, ModMesh mapping and errors here.
+subroutine RotCalcBuoyantLoads_ofk( u, p, m, y, ErrStat, ErrMsg )
+   TYPE(RotInputType),                             INTENT(IN   )  :: u
+   TYPE(RotParameterType),                         INTENT(IN   )  :: p
+   TYPE(RotMiscVarType),                           INTENT(INOUT)  :: m
+   TYPE(RotOutputType),                            INTENT(INOUT)  :: y
+   INTEGER(IntKi),                                 INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                                   INTENT(  OUT)  :: ErrMsg
+   INTEGER(IntKi)                                   :: k
+   INTEGER(c_int)                                   :: rc
+   REAL(ReKi)                                       :: c(5), top(9), fm(6)
+   REAL(ReKi), DIMENSION(9,p%NumBlades)             :: root   ! BlforceBroot, BlmomentBroot, Blposroot per blade
+   CHARACTER(*), PARAMETER                          :: RoutineName = 'RotCalcBuoyantLoads'
+
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   c    = [p%MSL2SWL, p%WtrDpth, p%AirDens, p%Gravity, pi]
+   root = 0.0_ReKi
+   top  = 0.0_ReKi                                             ! TwrforceBtop, TwrmomentBtop, Twrpostop (:2756-2758)
+
+      ! Blades (:2761-2866). Blade k-1's Transfer overwrites ErrStat; the pin's node loop then returns at node 1
+      ! of blade k, after node 1's own check (:2765-2767: the return is outside the IF).
+   do k = 1,p%NumBlades
+      if ( p%NumBlNds > 0 .and. ErrStat >= AbortErrLev ) then
+         if ( OFK_MHK_CHECK(1_c_int, 1_c_int, int(p%MHK, c_int), u%BladeMotion(k)%Position, &
+                            u%BladeMotion(k)%TranslationDisp, c) /= 0 ) &
+            call SetErrStat( ErrID_Fatal, 'Blades cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )
+         return
+      end if
+      rc = OFK_MHK_BLADE( int(p%NumBlNds, c_int), u%BladeMotion(k)%Position, u%BladeMotion(k)%TranslationDisp, &
+                          u%BladeMotion(k)%Orientation, p%BlCenBn(:,k), p%BlCenBt(:,k), p%BlTaper(:,k), p%BlRad(:,k), &
+                          p%BlDL(:,k), p%BlAxCent(:,k), c, m%BladeBuoyLoadPoint(k)%Force, &
+                          m%BladeBuoyLoadPoint(k)%Moment, root(:,k) )
+      if ( rc > 0 ) then
+         call SetErrStat( ErrID_Fatal, 'Blades cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )
+         return
+      else if ( rc /= 0 ) then
+         call ofk_fail( 'ofk_mhk_buoy_blade', rc ); return
+      end if
+         ! Map point loads to line mesh (ModMesh, Fortran)
+      call Transfer_Point_to_Line2( m%BladeBuoyLoadPoint(k), m%BladeBuoyLoad(k), m%B_P_2_B_L(k), ErrStat, ErrMsg, u%BladeMotion(k), u%BladeMotion(k) )
+   end do
+
+      ! Add buoyant loads to aerodynamic loads (:2869-2874): ACCUMULATE
+   do k = 1,p%NumBlades
+      rc = OFK_MHK_STORE( OFK_MHK_ADD, int(p%NumBlNds, c_int), m%BladeBuoyLoad(k)%Force, m%BladeBuoyLoad(k)%Moment, &
+                          y%BladeLoad(k)%Force, y%BladeLoad(k)%Moment )
+      if ( rc /= 0 ) then; call ofk_fail( 'ofk_mhk_store', rc ); return; end if
+   end do
+
+      ! Tower (:2877-2974)
+   if ( p%NumTwrNds > 0 ) then
+      rc = OFK_MHK_TOWER( int(p%NumTwrNds, c_int), int(p%MHK, c_int), u%TowerMotion%Position, &
+                          u%TowerMotion%TranslationDisp, p%TwrTaper, p%TwrRad, p%TwrDL, p%TwrAxCent, c, &
+                          m%TwrBuoyLoadPoint%Force, m%TwrBuoyLoadPoint%Moment, top )
+      if ( rc > 0 ) then
+         call SetErrStat( ErrID_Fatal, 'The tower cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )
+         return
+      else if ( rc /= 0 ) then
+         call ofk_fail( 'ofk_mhk_buoy_tower', rc ); return
+      end if
+      call Transfer_Point_to_Line2( m%TwrBuoyLoadPoint, m%TwrBuoyLoad, m%T_P_2_T_L, ErrStat, ErrMsg, u%TowerMotion, u%TowerMotion )
+         ! Add buoyant loads to aerodynamic loads (:2964-2974): ACCUMULATE with tower aero, else OVERWRITE
+      rc = OFK_MHK_STORE( merge(OFK_MHK_ADD, OFK_MHK_SET, p%TwrAero /= TwrAero_None), int(p%NumTwrNds, c_int), &
+                          m%TwrBuoyLoad%Force, m%TwrBuoyLoad%Moment, y%TowerLoad%Force, y%TowerLoad%Moment )
+      if ( rc /= 0 ) then; call ofk_fail( 'ofk_mhk_store', rc ); return; end if
+   end if
+
+      ! Hub (:2979-3027). VolHub == 0: +0 loads, no check; else the return is outside the check's IF (:2986).
+   rc = OFK_MHK_HUB( int(p%NumBlades, c_int), p%VolHub, p%HubCenBx, u%HubMotion%Position, u%HubMotion%TranslationDisp, &
+                     u%HubMotion%Orientation, root, c, fm )
+   if ( rc < 0 ) then; call ofk_fail( 'ofk_mhk_buoy_hub', rc ); return; end if
+   if ( .not. (p%VolHub == 0) ) then
+      if ( rc > 0 ) call SetErrStat( ErrID_Fatal, 'The hub cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )
+      if ( ErrStat >= AbortErrLev ) return
+   end if
+   m%HubFB = fm(1:3)
+   m%HubMB = fm(4:6)
+   rc = OFK_MHK_STORE( OFK_MHK_SET, 1_c_int, fm(1:3), fm(4:6), y%HubLoad%Force, y%HubLoad%Moment )   ! OVERWRITE
+   if ( rc /= 0 ) then; call ofk_fail( 'ofk_mhk_store', rc ); return; end if
+
+      ! Nacelle (:3032-3080). Same pattern; the load is ADDED (the mesh may hold the nacelle drag, :3074).
+   rc = OFK_MHK_NACELLE( p%VolNac, p%NacCenB, u%NacelleMotion%Position, u%NacelleMotion%TranslationDisp, &
+                         u%NacelleMotion%Orientation, top, c, fm )
+   if ( rc < 0 ) then; call ofk_fail( 'ofk_mhk_buoy_nacelle', rc ); return; end if
+   if ( .not. (p%VolNac == 0) ) then
+      if ( rc > 0 ) call SetErrStat( ErrID_Fatal, 'The nacelle cannot go beneath the seabed or pierce the free surface', ErrStat, ErrMsg, 'RotCalcBuoyantLoads' )
+      if ( ErrStat >= AbortErrLev ) return
+   end if
+   m%NacFB = fm(1:3)
+   m%NacMB = fm(4:6)
+   rc = OFK_MHK_STORE( OFK_MHK_ADD, 1_c_int, fm(1:3), fm(4:6), y%NacelleLoad%Force, y%NacelleLoad%Moment )   ! ACCUMULATE
+   if ( rc /= 0 ) then; call ofk_fail( 'ofk_mhk_store', rc ); return; end if
+   m%NacFi = y%NacelleLoad%Force(:,1)
+   m%NacMi = y%NacelleLoad%Moment(:,1)
+
+contains
+   subroutine ofk_fail(what, code)
+      character(*), intent(in) :: what
+      integer(c_int), intent(in) :: code
+      call SetErrStat( ErrID_Fatal, what//' failed (code '//trim(Num2LStr(int(code, IntKi)))//').', ErrStat, ErrMsg, RoutineName )
+   end subroutine ofk_fail
+end subroutine RotCalcBuoyantLoads_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> RotCalcAddedMassInertiaLoads (pin AeroDyn.f90:3086-3198): per blade and the tower, m%* OVERWRITTEN and y ACCUMULATED.
+subroutine RotCalcAddedMassInertiaLoads_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
+   TYPE(RotInputType),                             INTENT(IN   )  :: u
+   TYPE(RotParameterType),                         INTENT(IN   )  :: p
+   TYPE(RotMiscVarType),                           INTENT(INOUT)  :: m
+   TYPE(RotOutputType),                            INTENT(INOUT)  :: y
+   TYPE(RotInflowType),                            INTENT(IN   )  :: RotInflow
+   INTEGER(IntKi),                                 INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                                   INTENT(  OUT)  :: ErrMsg
+   INTEGER(IntKi)                                   :: k
+   INTEGER(c_int)                                   :: rc
+   INTEGER(c_int)                                   :: tfma
+   CHARACTER(*), PARAMETER                          :: RoutineName = 'RotCalcAddedMassInertiaLoads'
+
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   tfma = ofk_matmul_t_fma()   ! 0 plain, 1 fused chain, 2 AMD form (shared probe, S5 and S6)
+   do k = 1,p%NumBlades   ! :3127-3164 (the m loop and the y loop, fused per blade: elementwise, no reorder)
+      rc = OFK_MHK_AM_BLADE( OFK_MHK_ADD, tfma, int(p%NumBlNds, c_int), u%BladeMotion(k)%Orientation, &
+                             RotInflow%Blade(k)%InflowAcc, u%BladeMotion(k)%TranslationAcc, u%BladeMotion(k)%RotationAcc, &
+                             p%BlIN(:,k), p%BlIT(:,k), p%BlAN(:,k), p%BlAT(:,k), p%BlAM(:,k), &
+                             m%BlFI(:,:,k), m%BlFA(:,:,k), m%BlMA(:,:,k), y%BladeLoad(k)%Force, y%BladeLoad(k)%Moment )
+      if ( rc /= 0 ) then
+         call SetErrStat( ErrID_Fatal, 'ofk_mhk_am_blade failed (code '//trim(Num2LStr(int(rc, IntKi)))//').', ErrStat, ErrMsg, RoutineName )
+         return
+      end if
+   end do
+   if ( p%NumTwrNds > 0 ) then   ! :3167-3196
+      rc = OFK_MHK_AM_TOWER( OFK_MHK_ADD, tfma, int(p%NumTwrNds, c_int), u%TowerMotion%Orientation, RotInflow%Tower%InflowAcc, &
+                             u%TowerMotion%TranslationAcc, p%TwrIT, p%TwrAT, m%TwrFI, m%TwrFA, y%TowerLoad%Force )
+      if ( rc /= 0 ) then
+         call SetErrStat( ErrID_Fatal, 'ofk_mhk_am_tower failed (code '//trim(Num2LStr(int(rc, IntKi)))//').', ErrStat, ErrMsg, RoutineName )
+         return
+      end if
+   end if
+end subroutine RotCalcAddedMassInertiaLoads_ofk
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> Tight coupling routine for solving for the residual of the constraint state equations
 subroutine AD_CalcConstrStateResidual( Time, u, p, x, xd, z, OtherState, m, z_residual, ErrStat, ErrMsg )
@@ -3472,6 +4179,10 @@ subroutine SetSectAvgInflow(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
    character(ErrMsgLen)    :: errMsg2
    character(*), parameter :: RoutineName   = 'SetSectAvgInflow'
    !
+#ifdef OPENFAST_KOKKOS
+   ! OFK_BI=fortran, or a case the batch does not take: the pin's body below
+   if (SectAvgInflow_batched(t, p, p_AD, u, RotInflow, m, errStat, errMsg)) return
+#endif
    errStat = ErrID_None
    errMsg  = ""
 
@@ -3580,6 +4291,71 @@ contains
         if (Failed) call CleanUp()
    end function Failed
 end subroutine SetSectAvgInflow
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+!> OpenFAST-kokkos unit 5 S4 (bemt-inputs, tests/bemt-inputs/unit.md): SetSectAvgInflow batched (F-A5): all sector
+!! points of all nodes in one wind call, all nodes in one TwrInflArray call. Taken only when the wind call is
+!! pointwise for this field and every input is valid. Returns .false. without writing m%SectAvgInflow when it
+!! does not apply or when any batched call reports a status other than ErrID_None: the caller then runs the pin's
+!! per-node body from scratch, which reproduces the pin's partial outputs and messages exactly.
+logical function SectAvgInflow_batched(t, p, p_AD, u, RotInflow, m, errStat, errMsg)
+   real(DbKi),                   intent(in   )  :: t
+   type(RotParameterType),       intent(in   )  :: p
+   type(AD_ParameterType),       intent(in   )  :: p_AD
+   type(RotInputType),           intent(in   )  :: u
+   type(RotInflowType),          intent(in   )  :: RotInflow
+   type(RotMiscVarType),         intent(inout)  :: m
+   integer(IntKi),               intent(  out)  :: errStat
+   character(*),                 intent(  out)  :: errMsg
+   real(ReKi)              :: x_hat_disk(3), r_H(3), dpsi, PosOffset(3), wgt
+   real(ReKi), allocatable :: SectAcc(:,:)
+   real(ReKi), pointer     :: SectPos(:,:), SectVel(:,:), rA(:,:), avg(:,:)
+   type(c_ptr)             :: cp1, cp2, cp3, cp4
+   integer(intKi)          :: k, nN, nNd, nPts, nPer
+   integer(intKi)          :: errStat2
+   character(ErrMsgLen)    :: errMsg2
+   logical                 :: ok
+   SectAvgInflow_batched = .false.
+   errStat = ErrID_None
+   errMsg  = ""
+   nNd = p%NumBlNds; nPer = p_AD%SA_nPerSec
+   nN = p%NumBlades * nNd; nPts = nN * nPer
+   ! MHK with SeaState: WaveField_GetWaveVelAcc_AD carries m%WaveField_m from point to point; the pin's per-node
+   ! body is kept for it (orchestrator decision Q2, tests/bemt-inputs/unit.md)
+   ok = ofk_bi_enabled() /= 0 .and. associated(p_AD%FlowField) .and. p_AD%SA_Weighting == SA_Wgt_Uniform &
+        .and. nPer > 0 .and. nN > 0 .and. .not. (p%MHK /= MHK_None .and. p_AD%CompSeaSt)
+   ! pointwise wind only (whitelist): Point_FieldType returns values by index IStart + i - 1, User_FieldType is unknown
+   if (ok) ok = any(p_AD%FlowField%FieldType == [Uniform_FieldType, Grid3D_FieldType, Grid4D_FieldType])
+   if (ok) ok = OFK_BI_SECT_BUFFERS(m, int(nPts, c_int), int(nN, c_int), cp1, cp2, cp3, cp4) == 0
+   if (.not. ok) return
+   call c_f_pointer(cp1, SectPos, [3, nPts]); call c_f_pointer(cp2, SectVel, [3, nPts])
+   call c_f_pointer(cp3, rA, [3, nN]);        call c_f_pointer(cp4, avg, [3, nN])
+   SectVel = 0.0_ReKi
+   wgt  = 1.0_ReKi/p_AD%SA_nPerSec
+   dpsi = (p_AD%SA_PsiFwd-p_AD%SA_PsiBwd)/(p_AD%SA_nPerSec-1)
+   x_hat_disk = real(u%HubMotion%Orientation(1,:,1), ReKi)
+   r_H = u%HubMotion%Position(:,1) + u%HubMotion%TranslationDisp(:,1)
+   do k = 1, p%NumBlades
+      if (OFK_BI_SECT_POINTS(int(nNd, c_int), int(nPer, c_int), u%BladeMotion(k)%Position, u%BladeMotion(k)%TranslationDisp, &
+                              r_H, x_hat_disk, p_AD%SA_PsiBwd, dpsi, SectPos(:, (k-1)*nNd*nPer+1:), rA(:, (k-1)*nNd+1:)) /= 0) return
+   end do
+   if (p%MHK /= MHK_None) then
+      PosOffset = [0.0_ReKi, 0.0_ReKi, p%WtrDpth]
+   else
+      PosOffset = 0.0_ReKi
+   end if
+   call IfW_FlowField_GetVelAcc(p_AD%FlowField, 1_IntKi, t, SectPos, SectVel, SectAcc, errStat=errStat2, errMsg=errMsg2, &
+                                PosOffset=PosOffset)
+   if (errStat2 /= ErrID_None) return   ! any status: the per-node body reproduces the pin's outputs and messages
+   if (OFK_BI_SECT_AVG(int(nN, c_int), int(nPer, c_int), SectVel, wgt, avg) /= 0) return
+   if (p%TwrPotent /= TwrPotent_none .or. p%TwrShadow /= TwrShadow_none) then
+      call TwrInflArray( p, u, RotInflow, m, rA, avg, errStat2, errMsg2)
+      if (errStat2 /= ErrID_None) return   ! (CheckTwrInfl fatal: nothing written) the pin body, from scratch
+   end if
+   m%SectAvgInflow(:, 1:nNd, 1:p%NumBlades) = reshape(avg, [3, nNd, p%NumBlades])
+   SectAvgInflow_batched = .true.
+end function SectAvgInflow_batched
+#endif
 
 
 
@@ -3625,6 +4401,10 @@ subroutine SetInputsForBEMT(p, p_AD, u, RotInflow, m, indx, errStat, errMsg)
    real(R8Ki)                              :: theta(3)
    real(R8Ki)                              :: orientation(3,3)
    real(R8Ki)                              :: orientationBladeAzimuth(3,3,1)
+#ifdef OPENFAST_KOKKOS
+   ! OFK_BI=fortran, or a case the kernel does not take: the pin's body below
+   if (SetInputsForBEMT_kernel(p, p_AD, u, RotInflow, m, indx, ErrStat, ErrMsg)) return
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -3919,6 +4699,10 @@ subroutine DiskAvgValues(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk,
    real(ReKi)                              :: tmp_sz, tmp_sz_y
    integer(intKi)                          :: j                      ! loop counter for nodes
    integer(intKi)                          :: k                      ! loop counter for blades
+#ifdef OPENFAST_KOKKOS
+   ! OFK_BI=fortran, or a case the kernel does not take: the pin's body below
+   if (DiskAvgValues_kernel(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)) return
+#endif
 
    ! calculate disk-averaged velocities
    m%AvgDiskVel = 0.0_ReKi
@@ -3983,6 +4767,144 @@ subroutine DiskAvgValues(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk,
    end if
    
 end subroutine DiskAvgValues
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+!> OpenFAST-kokkos unit 5 S4 (bemt-inputs, tests/bemt-inputs/unit.md): the arrays K3/K4 read and write are allocated
+!! with the shapes the kernels index (as AD_Init leaves them). Anything else: .false., the pin's body.
+logical function BEMTInputs_ok(p, u, RotInflow, m, geom)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(in   )  :: m
+   logical,                 intent(in   )  :: geom   ! K4 (SetInputsForBEMT) also reads the blade meshes' geometry
+   integer(intKi)                          :: k, nB, nN
+   BEMTInputs_ok = .false.
+   nB = p%NumBlades; nN = p%NumBlNds
+   if (nB < 1 .or. nN < 1) return
+   if (.not. allocated(m%DisturbedInflow) .or. .not. allocated(u%BladeMotion) .or. .not. allocated(u%BladeRootMotion)) return
+   if (.not. allocated(RotInflow%Blade) .or. .not. allocated(u%HubMotion%Orientation)) return
+   if (size(m%DisturbedInflow,1) /= 3 .or. size(m%DisturbedInflow,2) /= nN .or. size(m%DisturbedInflow,3) < nB) return
+   if (size(u%BladeMotion) < nB .or. size(u%BladeRootMotion) < nB .or. size(RotInflow%Blade) < nB) return
+   if (size(u%HubMotion%Orientation,3) < 1) return
+   do k = 1, nB
+      if (.not. allocated(RotInflow%Blade(k)%InflowVel) .or. .not. allocated(u%BladeMotion(k)%TranslationVel)) return
+      if (.not. allocated(u%BladeRootMotion(k)%Orientation)) return
+      if (size(RotInflow%Blade(k)%InflowVel,1) /= 3 .or. size(RotInflow%Blade(k)%InflowVel,2) < nN) return
+      if (size(u%BladeMotion(k)%TranslationVel,1) /= 3 .or. size(u%BladeMotion(k)%TranslationVel,2) < nN) return
+      if (size(u%BladeRootMotion(k)%Orientation,3) < 1) return
+      if (geom) then
+         if (u%BladeMotion(k)%NNodes /= nN .or. u%BladeRootMotion(k)%NNodes < 1) return
+         if (.not. allocated(u%BladeMotion(k)%TranslationDisp)) return   ! (Position: every committed mesh has it)
+         if (.not. allocated(u%BladeMotion(k)%Orientation) .or. .not. allocated(u%BladeMotion(k)%RotationVel)) return
+         if (.not. allocated(u%BladeRootMotion(k)%TranslationDisp)) return
+         if (size(u%BladeMotion(k)%RotationVel,2) < nN .or. size(u%BladeMotion(k)%Orientation,3) < nN) return
+      end if
+   end do
+   BEMTInputs_ok = .true.
+end function BEMTInputs_ok
+
+!> OpenFAST-kokkos unit 5 S4: DiskAvgValues through the K3 kernel. .false. (nothing written): the pin's body.
+logical function DiskAvgValues_kernel(p, u, RotInflow, m, x_hat_disk, y_hat_disk, z_hat_disk, Azimuth)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   real(R8Ki),              intent(  out)  :: x_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: y_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: z_hat_disk(3)
+   real(R8Ki), optional,    intent(  out)  :: Azimuth(p%NumBlades)
+   integer(intKi)                          :: k
+   DiskAvgValues_kernel = .false.
+   if (ofk_bi_enabled() == 0) return
+   if ((present(y_hat_disk) .neqv. present(z_hat_disk)) .or. (present(y_hat_disk) .neqv. present(Azimuth))) return
+   if (.not. BEMTInputs_ok(p, u, RotInflow, m, .false.)) return
+   do k = 1, p%NumBlades
+      if (OFK_BI_BLADE(int(k-1, c_int), int(p%NumBlades, c_int), RotInflow%Blade(k)%InflowVel, &
+                       u%BladeMotion(k)%TranslationVel, u%BladeRootMotion(k)%Orientation) /= 0) return
+   end do
+   DiskAvgValues_kernel = OFK_BI_DISK_AVG(int(p%NumBlades, c_int), int(p%NumBlNds, c_int), u%HubMotion%Orientation(:,:,1), &
+                             m%DisturbedInflow, m%AvgDiskVel, m%AvgDiskVelDist, m%V_diskAvg, m%V_dot_x, x_hat_disk, &
+                             y_hat_disk, z_hat_disk, Azimuth) == 0
+end function DiskAvgValues_kernel
+
+!> OpenFAST-kokkos unit 5 S4: SetInputsForBEMT through the K4 kernel (one call per rotor; K4 runs K3 and the K1 bodies),
+!! with StorePitchAndAzimuth (K1 shim) first and the UserProp copy last, as in the pin. .false.: the pin's body, from
+!! scratch (it overwrites everything written here): an AeroProjMod other than 1..3 (WrScr + STOP), polar with fewer than
+!! 2 nodes (the pin reads drdz(2,k)), arrays not as AD_Init leaves them, any status from StorePitchAndAzimuth.
+logical function SetInputsForBEMT_kernel(p, p_AD, u, RotInflow, m, indx, ErrStat, ErrMsg)
+   type(RotParameterType),  intent(in   )  :: p
+   type(AD_ParameterType),  intent(in   )  :: p_AD
+   type(RotInputType),      intent(in   )  :: u
+   type(RotInflowType),     intent(in   )  :: RotInflow
+   type(RotMiscVarType),    intent(inout)  :: m
+   integer,                 intent(in   )  :: indx
+   integer(IntKi),          intent(  out)  :: ErrStat
+   character(*),            intent(  out)  :: ErrMsg
+   integer(intKi)                          :: k, nB, nN, rc
+   integer(IntKi)                          :: ErrStat2
+   character(ErrMsgLen)                    :: ErrMsg2
+   SetInputsForBEMT_kernel = .false.
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   nB = p%NumBlades; nN = p%NumBlNds
+   if (ofk_bi_enabled() == 0) return
+   if (p%AeroProjMod /= APM_BEM_NoSweepPitchTwist .and. p%AeroProjMod /= APM_BEM_Polar .and. p%AeroProjMod /= APM_LiftingLine) return
+   if (p%AeroProjMod == APM_BEM_Polar .and. nN < 2) return
+   if (.not. BEMTInputs_ok(p, u, RotInflow, m, .true.)) return
+   if (.not. allocated(u%HubMotion%TranslationDisp)) return
+   if (.not. allocated(u%HubMotion%RotationVel)) return
+   if (.not. allocated(m%orientationAnnulus) .or. .not. allocated(m%Toe) .or. .not. allocated(m%Cant)) return
+   if (any(shape(m%orientationAnnulus) /= [3, 3, nN, nB]) .or. any(shape(m%Toe) /= [nN, nB]) .or. any(shape(m%Cant) /= [nN, nB])) return
+   if (p_AD%SectAvg) then
+      if (.not. allocated(m%SectAvgInflow)) return
+      if (any(shape(m%SectAvgInflow) /= [3, nN, nB])) return
+   end if
+   if (.not. allocated(m%BEMT_u(indx)%psi_s) .or. .not. allocated(m%BEMT_u(indx)%rLocal)) return
+   if (.not. allocated(m%BEMT_u(indx)%drdz) .or. .not. allocated(m%BEMT_u(indx)%theta)) return
+   if (.not. allocated(m%BEMT_u(indx)%toeAngle) .or. .not. allocated(m%BEMT_u(indx)%cantAngle)) return
+   if (.not. allocated(m%BEMT_u(indx)%Vx) .or. .not. allocated(m%BEMT_u(indx)%Vy) .or. .not. allocated(m%BEMT_u(indx)%Vz)) return
+   if (.not. allocated(m%BEMT_u(indx)%xVelCorr) .or. .not. allocated(m%BEMT_u(indx)%omega_z)) return
+   if (size(m%BEMT_u(indx)%psi_s) /= nB) return
+   if (any(shape(m%BEMT_u(indx)%rLocal) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%drdz) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%theta) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%toeAngle) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%cantAngle) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%Vx) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%Vy) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%Vz) /= [nN, nB])) return
+   if (any(shape(m%BEMT_u(indx)%xVelCorr) /= [nN, nB]) .or. any(shape(m%BEMT_u(indx)%omega_z) /= [nN, nB])) return
+
+   call StorePitchAndAzimuth(p, u, m, ErrStat2, ErrMsg2)
+   if (ErrStat2 /= ErrID_None) return
+   do k = 1, nB
+      if (OFK_BI_BLADE(int(k-1, c_int), int(nB, c_int), RotInflow%Blade(k)%InflowVel, u%BladeMotion(k)%TranslationVel, &
+                       u%BladeRootMotion(k)%Orientation, u%BladeMotion(k)%Position, u%BladeMotion(k)%TranslationDisp, &
+                       u%BladeMotion(k)%Orientation, u%BladeMotion(k)%RotationVel, u%BladeRootMotion(k)%Position, &
+                       u%BladeRootMotion(k)%TranslationDisp) /= 0) return
+   end do
+   associate (b => m%BEMT_u(indx))
+      if (p_AD%SectAvg) then
+         rc = OFK_BI_BEMT(int(nB, c_int), int(nN, c_int), int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int), PiBy2, &
+                 u%HubMotion%Orientation(:,:,1), u%HubMotion%Position(:,1), u%HubMotion%TranslationDisp(:,1), &
+                 u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%SectAvgInflow, m%AvgDiskVel, m%AvgDiskVelDist, &
+                 m%V_diskAvg, m%V_dot_x, m%Yaw, m%tilt, m%orientationAnnulus, m%Toe, m%Cant, b%V0, b%x_hat_disk, &
+                 b%Un_disk, b%omega, b%chi0, b%psiSkewOffset, b%psi_s, b%rLocal, b%drdz, b%theta, b%toeAngle, &
+                 b%cantAngle, b%Vx, b%Vy, b%Vz, b%xVelCorr, b%omega_z, b%TSR)
+      else
+         rc = OFK_BI_BEMT(int(nB, c_int), int(nN, c_int), int(p%AeroProjMod, c_int), int(p%BEM_Mod, c_int), PiBy2, &
+                 u%HubMotion%Orientation(:,:,1), u%HubMotion%Position(:,1), u%HubMotion%TranslationDisp(:,1), &
+                 u%HubMotion%RotationVel(:,1), m%DisturbedInflow, m%DisturbedInflow, m%AvgDiskVel, m%AvgDiskVelDist, &
+                 m%V_diskAvg, m%V_dot_x, m%Yaw, m%tilt, m%orientationAnnulus, m%Toe, m%Cant, b%V0, b%x_hat_disk, &
+                 b%Un_disk, b%omega, b%chi0, b%psiSkewOffset, b%psi_s, b%rLocal, b%drdz, b%theta, b%toeAngle, &
+                 b%cantAngle, b%Vx, b%Vy, b%Vz, b%xVelCorr, b%omega_z, b%TSR)
+      end if
+   end associate
+   if (rc /= 0) return
+
+   !..........................
+   ! User/Control property for AFI
+   !..........................
+   m%BEMT_u(indx)%UserProp = u%UserProp
+   SetInputsForBEMT_kernel = .true.
+end function SetInputsForBEMT_kernel
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 subroutine StorePitchAndAzimuth(p, u, m, ErrStat,ErrMsg)
    type(RotParameterType),  intent(in   )  :: p                               !< AD parameters
@@ -3997,6 +4919,23 @@ subroutine StorePitchAndAzimuth(p, u, m, ErrStat,ErrMsg)
    character(ErrMsgLen)                    :: ErrMsg2
    character(*), parameter                 :: RoutineName = 'StorePitchAndAzimuth'
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_bi_enabled() /= 0) then   ! OFK_BI=fortran: the pin's body below
+      ErrStat = ErrID_None
+      ErrMsg  = ""
+      do k = 1, p%NumBlades
+         if (ofk_bi_pitch_azimuth(1_c_int, u%HubMotion%Orientation(:,:,1), u%BladeRootMotion(k)%Orientation(:,:,1), theta) /= 0) &
+            exit
+         if (k<=size(BPitch)) then
+            m%AllOuts( BPitch(  k) ) = -theta(3)*R2D
+         endif
+         if (k<=size(m%hub_theta_x_root)) then
+             m%hub_theta_x_root(k) = theta(1)
+         end if
+      end do
+      if (k > p%NumBlades) return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -4028,6 +4967,11 @@ subroutine TwistToeCant_FromLocalPolar(secMesh, R_li, twist, toe, cant)
    real(R8Ki)     :: R_sl(3,3) !< Orientation from local polar to section
    integer(intKi) :: j         !< loop counter for nodes
    real(R8Ki)     :: thetas(3) !< Euler angles
+#ifdef OPENFAST_KOKKOS
+   if (ofk_bi_enabled() /= 0) then   ! OFK_BI=fortran: the pin's body below
+      if (OFK_BI_TTC(int(secMesh%NNodes, c_int), secMesh%Orientation, R_li, twist, toe, cant) == 0) return
+   end if
+#endif
    do j = 1, secMesh%NNodes
       R_sl = matmul( secMesh%Orientation(:,:,j), transpose( R_li(:,:,j) ) ) ! From local polar to section - R_sec_i R_i_annulus
       thetas = EulerExtract( R_sl )
@@ -4058,6 +5002,13 @@ subroutine Calculate_MeshOrientation_Rel2Hub(Mesh1, HubMotion, x_hat_disk, orien
    real(R8Ki)                              :: elemPosRotorProj(3) ! local copies of 
    
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_bi_enabled() /= 0) then   ! OFK_BI=fortran: the pin's body below
+      if (OFK_BI_REL2HUB(int(Mesh1%NNodes, c_int), Mesh1%Position, Mesh1%TranslationDisp, HubMotion%Position(:,1), &
+                          HubMotion%TranslationDisp(:,1), x_hat_disk, orientationAnnulus, elemPosRelToHub_save, &
+                          elemPosRotorProj_save) == 0) return
+   end if
+#endif
    HubAbsPosition = HubMotion%Position(:,1) + HubMotion%TranslationDisp(:,1)
    
    !..........................
@@ -4108,6 +5059,17 @@ subroutine Calculate_MeshOrientation_NoSweepPitchTwist(p, u, m, twist, toe, cant
    character(ErrMsgLen)                    :: ErrMsg2
    character(*), parameter                 :: RoutineName = 'Calculate_MeshOrientation_NoSweepPitchTwist'
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_bi_enabled() /= 0 .and. present(twist) .and. present(toe) .and. present(cant)) then   ! OFK_BI=fortran: the pin's body below
+      ErrStat = ErrID_None
+      ErrMsg  = ""
+      do k = 1, p%NumBlades
+         if (OFK_BI_NSPT(int(p%NumBlNds, c_int), u%HubMotion%Orientation(:,:,1), u%BladeRootMotion(k)%Orientation(:,:,1), &
+                          u%BladeMotion(k)%Orientation, m%orientationAnnulus(:,:,:,k), twist(:,k), toe(:,k), cant(:,k)) /= 0) exit
+      end do
+      if (k > p%NumBlades) return   ! (k = 1 failing writes nothing; the kernel fails only before any write)
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -4161,6 +5123,17 @@ subroutine Calculate_MeshOrientation_LiftingLine(p, u, m, twist, toe, cant, ErrS
    integer(intKi)                          :: ErrStat2
    character(ErrMsgLen)                    :: ErrMsg2
    character(*), parameter                 :: RoutineName = 'Calculate_MeshOrientation_LiftingLine'
+#ifdef OPENFAST_KOKKOS
+   if (ofk_bi_enabled() /= 0) then   ! OFK_BI=fortran: the pin's body below
+      ErrStat = ErrID_None
+      ErrMsg  = ""
+      do k = 1, p%NumBlades
+         if (OFK_BI_LL(int(p%NumBlNds, c_int), u%BladeMotion(k)%Orientation, m%orientationAnnulus(:,:,:,k), &
+                        twist(:,k), toe(:,k), cant(:,k)) /= 0) exit
+      end do
+      if (k > p%NumBlades) return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
    
@@ -4462,6 +5435,11 @@ subroutine SetOutputsFromBEMT( p, u, m, y )
    real(reki)                              :: Cxa,Cya                ! local airfoil normal and tangential force coefficients 
    
   
+#ifdef OPENFAST_KOKKOS
+   if (ofk_ro_enabled() /= 0) then   ! OFK_RO=fortran, or an internal error: the pin's body below
+      if (SetOutputsFromBEMT_ofk(p, u, m, y)) return
+   end if
+#endif
    do k=1,p%NumBlades
       do j=1,p%NumBlNds
                       
@@ -4560,6 +5538,12 @@ subroutine SetOutputsFromFVW(t, u, p, OtherState, x, xd, m, y, ErrStat, ErrMsg)
    integer(intKi)                         :: ErrStat2
    character(ErrMsgLen)                   :: ErrMsg2
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_ro_enabled() /= 0) then   ! OFK_RO=fortran: the pin's body below
+      call SetOutputsFromFVW_ofk(t, u, p, OtherState, x, xd, m, y, ErrStat, ErrMsg)
+      return
+   end if
+#endif
    ErrStat = 0
    ErrMsg = ""
 
@@ -6044,6 +7028,12 @@ SUBROUTINE ADTwr_CalcOutput(p, u, RotInflow, m, y, ErrStat, ErrMsg )
    character(*), parameter                      :: RoutineName = 'ADTwr_CalcOutput'
    
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_ro_enabled() /= 0) then   ! OFK_RO=fortran: the pin's body below
+      call ADTwr_CalcOutput_ofk(p, u, RotInflow, m, y, ErrStat, ErrMsg)
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -6100,6 +7090,12 @@ SUBROUTINE ADGS_CalcOutput(p, u, GSInflow, m, y, ErrStat, ErrMsg )
    real(ReKi)                                   :: dl
    character(*), parameter                      :: RoutineName = 'ADGS_CalcOutput'
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_gs_enabled() /= 0) then   ! OFK_GS=fortran: the pin's body below
+      call ADGS_CalcOutput_ofk( p, u, GSInflow, m, y, ErrStat, ErrMsg )
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -6205,6 +7201,12 @@ SUBROUTINE TwrInfl( p, u, RotInflow, m, ErrStat, ErrMsg )
    character(ErrMsgLen)                         :: ErrMsg2
    character(*), parameter                      :: RoutineName = 'TwrInfl'
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_twr_enabled() /= 0) then   ! OFK_TWR=fortran: the pin's body below
+      call TwrInfl_ofk( p, u, RotInflow, m, ErrStat, ErrMsg )
+      return
+   end if
+#endif
    
    ErrStat = ErrID_None
    ErrMsg  = ""   
@@ -6271,6 +7273,12 @@ SUBROUTINE TwrInflArray( p, u, RotInflow, m, Positions, Inflow, ErrStat, ErrMsg 
    integer(intKi)                               :: ErrStat2
    character(ErrMsgLen)                         :: ErrMsg2
    character(*), parameter                      :: RoutineName = 'TwrInflArray'
+#ifdef OPENFAST_KOKKOS
+   if (ofk_twr_enabled() /= 0) then   ! OFK_TWR=fortran: the pin's body below
+      call TwrInflArray_ofk( p, u, RotInflow, m, Positions, Inflow, ErrStat, ErrMsg )
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""   
    
@@ -6300,6 +7308,122 @@ SUBROUTINE TwrInflArray( p, u, RotInflow, m, Positions, Inflow, ErrStat, ErrMsg 
    !$OMP END DO 
    !$OMP END PARALLEL
 END SUBROUTINE TwrInflArray
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+! OpenFAST-kokkos unit 5 S2 (tower-influence): TwrInfl and TwrInflArray through the kernel ofk_twr_infl. Copied verbatim from
+! tests/tower-influence/twr_shim_l0.f90 (run by its L0); CheckTwrInfl is this module's own.
+!> TwrInfl (pin AeroDyn.f90:6015-6081) through ofk_twr_infl: one call for all blade nodes.
+SUBROUTINE TwrInfl_ofk( p, u, RotInflow, m, ErrStat, ErrMsg )
+   TYPE(RotInputType),           INTENT(IN   )  :: u
+   TYPE(RotParameterType),       INTENT(IN   )  :: p
+   TYPE(RotInflowType),          INTENT(IN   )  :: RotInflow
+   type(RotMiscVarType),         intent(inout)  :: m
+   INTEGER(IntKi),               INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg
+   integer(IntKi)                               :: j, k, i, nPts, nElem, jElem, rc
+   real(ReKi)                                   :: consts(3)
+   integer(intKi)                               :: ErrStat2
+   character(ErrMsgLen)                         :: ErrMsg2
+   character(*), parameter                      :: RoutineName = 'TwrInfl'
+
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   call CheckTwrInfl( u, ErrStat2, ErrMsg2 )
+      call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName )
+      if (ErrStat >= AbortErrLev) return
+   nPts = 0
+   do k = 1, p%NumBlades
+      nPts = nPts + u%BladeMotion(k)%NNodes
+   end do
+   if (nPts < 1) return
+   if (u%TowerMotion%NNodes < 1) then   ! the pin reads Position(:,1) of an empty mesh here (TwrInfl_NearestPoint)
+      call SetErrStat(ErrID_Fatal, "Tower influence needs a tower mesh with nodes.", ErrStat, ErrMsg, RoutineName )
+      return
+   end if
+   nElem = u%TowerMotion%ElemTable(ELEMENT_LINE2)%nelem
+   consts(1) = 0.1      ! the Bak offset literal of CalculateTowerInfluence (:6177), default kind as there
+   consts(2) = TwoPi
+   consts(3) = PiBy2
+   block
+      integer(c_int) :: en(2, max(nElem,1))
+      real(ReKi)     :: pts(3, nPts), infl(3, nPts), clr(nPts)
+      do jElem = 1, nElem
+         en(:,jElem) = u%TowerMotion%ElemTable(ELEMENT_LINE2)%Elements(jElem)%ElemNodes(1:2)
+      end do
+      i = 0
+      do k = 1, p%NumBlades
+         do j = 1, u%BladeMotion(k)%NNodes
+            i = i + 1
+            pts(:,i)  = u%BladeMotion(k)%Position(:,j) + u%BladeMotion(k)%TranslationDisp(:,j)   ! as :6063
+            infl(:,i) = RotInflow%Blade(k)%InflowVel(:,j)
+         end do
+      end do
+      rc = OFK_TWR_INFL(p, u%TowerMotion%NNodes, nElem, en, u%TowerMotion%Position, u%TowerMotion%TranslationDisp, &
+                        u%TowerMotion%Orientation(3,:,:), RotInflow%Tower%InflowVel, u%TowerMotion%TranslationVel, &
+                        p%TwrDiam, p%TwrCd, p%TwrTI, p%TwrPotent, p%TwrShadow, consts, nPts, pts, infl, clr)
+      if (rc /= 0) then
+         call SetErrStat(ErrID_Fatal, "ofk_twr_infl failed (code "//trim(num2lstr(rc))//").", ErrStat, ErrMsg, RoutineName )
+         return
+      end if
+      ! write back in the pin's (k, j) order: TwrClrnc up to and including the first tower strike,
+      ! DisturbedInflow up to the node before it (:6065-6075)
+      i = 0
+      do k = 1, p%NumBlades
+         do j = 1, u%BladeMotion(k)%NNodes
+            i = i + 1
+            m%TwrClrnc(j,k) = clr(i)
+            if (clr(i) <= 0.0_ReKi) then   ! getLocalTowerProps (:6263-6269), then TwrInfl's fatal error (:6067)
+               call WrScr( NewLine//NewLine//"** WARNING: Tower strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )
+               call SetErrStat(ErrID_Fatal, "Tower strike.", ErrStat, ErrMsg, RoutineName )
+               return
+            end if
+            m%DisturbedInflow(:,j,k) = infl(:,i)
+         end do
+      end do
+   end block
+END SUBROUTINE TwrInfl_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> TwrInflArray (pin AeroDyn.f90:6086-6140) through ofk_twr_infl: accumulates into Inflow, never a tower strike.
+SUBROUTINE TwrInflArray_ofk( p, u, RotInflow, m, Positions, Inflow, ErrStat, ErrMsg )
+   TYPE(RotInputType),           INTENT(IN   )  :: u
+   TYPE(RotInflowType),          INTENT(IN   )  :: RotInflow
+   TYPE(RotParameterType),       INTENT(IN   )  :: p
+   type(RotMiscVarType),         intent(inout)  :: m
+   real(ReKi), dimension(:,:),   INTENT(IN   )  :: Positions
+   real(ReKi), dimension(:,:),   INTENT(INOUT)  :: Inflow
+   INTEGER(IntKi),               INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg
+   integer(IntKi)                               :: nPts, nElem, jElem, rc
+   real(ReKi)                                   :: consts(3)
+   integer(intKi)                               :: ErrStat2
+   character(ErrMsgLen)                         :: ErrMsg2
+   character(*), parameter                      :: RoutineName = 'TwrInflArray'
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   call CheckTwrInfl( u, ErrStat2, ErrMsg2 ); call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName ); if (ErrStat >= AbortErrLev) return
+   nPts = size(Positions,2)
+   if (nPts < 1) return
+   if (u%TowerMotion%NNodes < 1) then
+      call SetErrStat(ErrID_Fatal, "Tower influence needs a tower mesh with nodes.", ErrStat, ErrMsg, RoutineName )
+      return
+   end if
+   nElem = u%TowerMotion%ElemTable(ELEMENT_LINE2)%nelem
+   consts(1) = 0.1
+   consts(2) = TwoPi
+   consts(3) = PiBy2
+   block
+      integer(c_int) :: en(2, max(nElem,1))
+      do jElem = 1, nElem
+         en(:,jElem) = u%TowerMotion%ElemTable(ELEMENT_LINE2)%Elements(jElem)%ElemNodes(1:2)
+      end do
+      rc = OFK_TWR_INFL(p, u%TowerMotion%NNodes, nElem, en, u%TowerMotion%Position, u%TowerMotion%TranslationDisp, &
+                        u%TowerMotion%Orientation(3,:,:), RotInflow%Tower%InflowVel, u%TowerMotion%TranslationVel, &
+                        p%TwrDiam, p%TwrCd, p%TwrTI, p%TwrPotent, p%TwrShadow, consts, nPts, Positions(1:3,:), &
+                        Inflow(1:3,1:nPts))
+      if (rc /= 0) call SetErrStat(ErrID_Fatal, "ofk_twr_infl failed (code "//trim(num2lstr(rc))//").", ErrStat, ErrMsg, RoutineName )
+   end block
+END SUBROUTINE TwrInflArray_ofk
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 FUNCTION CalculateTowerInfluence(p, xbar_in, ybar, zbar, W_tower, TwrCd, TwrTI) RESULT(v)
 
@@ -6806,6 +7930,12 @@ SUBROUTINE GSInfl( p, p_GS, u, GSInflow, m, ErrStat, ErrMsg )
    character(ErrMsgLen)                         :: ErrMsg2
    character(*), parameter                      :: RoutineName = 'GSInfl'
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_gs_enabled() /= 0) then   ! OFK_GS=fortran: the pin's body below
+      call GSInfl_ofk( p, p_GS, u, GSInflow, m, ErrStat, ErrMsg )
+      return
+   end if
+#endif
    
    ErrStat = ErrID_None
    ErrMsg  = ""   
@@ -7352,6 +8482,142 @@ SUBROUTINE GSInfl_NearestPoint(p_GS, iMem, u, GSInflow, BladeNodePosition, r_GSB
    end associate
 
 END SUBROUTINE GSInfl_NearestPoint
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+!> GSInfl (pin AeroDyn.f90:6605-6738) through ofk_gs_infl: one call for all blade nodes of the rotor.
+SUBROUTINE GSInfl_ofk( p, p_GS, u, GSInflow, m, ErrStat, ErrMsg )
+   TYPE(RotInputType),           INTENT(IN   )  :: u
+   TYPE(RotParameterType),       INTENT(IN   )  :: p
+   TYPE(GSParameterType),        INTENT(IN   )  :: p_GS
+   TYPE(ElemInflowType),         INTENT(IN   )  :: GSInflow
+   type(RotMiscVarType),         intent(inout)  :: m
+   INTEGER(IntKi),               INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg
+   integer(IntKi)                               :: j, k, i, iMem, nPts, nMem, nSlot, rc
+   integer(c_int)                               :: iStrike
+   real(ReKi)                                   :: consts(3)
+   integer(intKi)                               :: ErrStat2
+   character(ErrMsgLen)                         :: ErrMsg2
+   character(*), parameter                      :: RoutineName = 'GSInfl'
+
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   if (.not. p%hasGSMod) return
+   if (p%GSPotent == GSPotent_none .and. p%GSShadow == GSShadow_none) return
+   call CheckGSInfl( p_GS, u, ErrStat2, ErrMsg2 )
+      call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName )
+      if (ErrStat >= AbortErrLev) return
+   nPts = 0
+   do k = 1, p%NumBlades
+      nPts = nPts + u%BladeMotion(k)%NNodes
+   end do
+   if (nPts < 1) return
+   nMem  = p_GS%NMembers
+   nSlot = 0
+   do iMem = 1, nMem
+      nSlot = nSlot + p_GS%Members(iMem)%NElements + 1
+   end do
+   consts(1) = 0.1      ! the Bak offset literal of CalculateGSInfluence (:6780), default kind as there
+   consts(2) = TwoPi
+   consts(3) = PiBy2
+   block
+      integer(c_int) :: off(nMem+1), idx(max(nSlot,1))
+      real(ReKi)     :: rr(max(nSlot,1)), cd(max(nSlot,1)), ti(max(nSlot,1))
+      real(ReKi)     :: pts(3, nPts), infl(3, nPts), clr(nPts)
+      call pack_members(p_GS, nMem, off, idx, rr, cd, ti)
+      i = 0
+      do k = 1, p%NumBlades
+         do j = 1, u%BladeMotion(k)%NNodes
+            i = i + 1
+            pts(:,i)  = u%BladeMotion(k)%Position(:,j) + u%BladeMotion(k)%TranslationDisp(:,j)   ! as :6667
+            infl(:,i) = m%DisturbedInflow(:,j,k)
+         end do
+      end do
+      rc = OFK_GS_INFL(p_GS, u%GSMotion%NNodes, nMem, off, idx, rr, cd, ti, u%GSMotion%Position, &
+                       u%GSMotion%TranslationDisp, GSInflow%InflowVel, u%GSMotion%TranslationVel, &
+                       p%GSPotent, p%GSShadow, consts, nPts, pts, infl, clr, iStrike)
+      if (rc /= 0) then
+         call SetErrStat(ErrID_Fatal, "ofk_gs_infl failed (code "//trim(num2lstr(rc))//").", ErrStat, ErrMsg, RoutineName )
+         return
+      end if
+      ! write back in the pin's (k, j) order, up to the first GS strike: there GSClrnc holds the minimum over the
+      ! members before the striking one and DisturbedInflow is not written (:6676-6683)
+      i = 0
+      do k = 1, p%NumBlades
+         do j = 1, u%BladeMotion(k)%NNodes
+            i = i + 1
+            m%GSClrnc(j,k) = clr(i)
+            if (i == iStrike) then   ! getLocalGSProps (:6877-6882), then GSInfl's fatal error (:6682)
+               call WrScr( NewLine//NewLine//"** WARNING: Generalized support structure strike. **  This warning will not be repeated though the condition may persist."//NewLine//NewLine )
+               call SetErrStat(ErrID_Fatal, "Generalized support structure strike.", ErrStat, ErrMsg, RoutineName )
+               return
+            end if
+            m%DisturbedInflow(:,j,k) = infl(:,i)
+         end do
+      end do
+   end block
+END SUBROUTINE GSInfl_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> ADGS_CalcOutput (pin AeroDyn.f90:5922-5978) through ofk_gs_load.
+SUBROUTINE ADGS_CalcOutput_ofk(p, u, GSInflow, m, y, ErrStat, ErrMsg )
+   TYPE(RotInputType),           INTENT(IN   )  :: u
+   TYPE(ElemInflowType),         INTENT(IN   )  :: GSInflow
+   TYPE(GSParameterType),        INTENT(IN   )  :: p
+   TYPE(RotMiscVarType),         INTENT(INOUT)  :: m
+   TYPE(RotOutputType),          INTENT(INOUT)  :: y
+   INTEGER(IntKi),               INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg
+   integer(IntKi)                               :: iMem, nMem, nSlot, rc
+   character(*), parameter                      :: RoutineName = 'ADGS_CalcOutput'
+
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   IF (p%GSAero==GSAero_none) RETURN
+   y%GSLoad%Force  = 0.0_ReKi
+   y%GSLoad%moment = 0.0_ReKi
+   nMem = p%NMembers
+   if (nMem < 1) return
+   nSlot = 0
+   do iMem = 1, nMem
+      nSlot = nSlot + p%Members(iMem)%NElements + 1
+   end do
+   block
+      integer(c_int) :: off(nMem+1), idx(max(nSlot,1))
+      real(ReKi)     :: rr(max(nSlot,1)), cd(max(nSlot,1)), ti(max(nSlot,1))
+      call pack_members(p, nMem, off, idx, rr, cd, ti)
+      rc = OFK_GS_LOAD(p, u%GSMotion%NNodes, nMem, off, idx, rr, cd, ti, u%GSMotion%Position, &
+                       u%GSMotion%TranslationDisp, GSInflow%InflowVel, u%GSMotion%TranslationVel, &
+                       p%Density, y%GSLoad%NNodes, y%GSLoad%Force)
+      if (rc /= 0) then
+         call SetErrStat(ErrID_Fatal, "ofk_gs_load failed (code "//trim(num2lstr(rc))//").", ErrStat, ErrMsg, RoutineName )
+         return
+      end if
+   end block
+END SUBROUTINE ADGS_CalcOutput_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> The member tables, flattened in member order (gs_influence.hpp).
+subroutine pack_members(p_GS, nMem, off, idx, rr, cd, ti)
+   TYPE(GSParameterType), intent(in)  :: p_GS
+   integer(IntKi),        intent(in)  :: nMem
+   integer(c_int),        intent(out) :: off(nMem+1), idx(*)
+   real(ReKi),            intent(out) :: rr(*), cd(*), ti(*)
+   integer(IntKi)                     :: iMem, n, s
+   off(1) = 0
+   do iMem = 1, nMem
+      associate( mem => p_GS%Members(iMem) )
+      n = mem%NElements + 1
+      s = off(iMem)
+      off(iMem+1) = s + n
+      if (n > 0) then
+         idx(s+1:s+n) = mem%NodeIndx(1:n)
+         rr(s+1:s+n)  = mem%R(1:n)
+         cd(s+1:s+n)  = mem%Cd(1:n)
+         ti(s+1:s+n)  = mem%TI(1:n)
+      end if
+      end associate
+   end do
+end subroutine pack_members
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 subroutine AD_InitVars(iR, u, p, x, z, OtherState, y, m, InitOut, InputFileData, Linearize, CompAeroMaps, ErrStat, ErrMsg)
    integer(IntKi),               intent(in)     :: iR         !< Rotor number
@@ -8581,6 +9847,12 @@ SUBROUTINE RotCalcNacelleDrag( u, p, m, y, RotInflow, ErrStat, ErrMsg )
    REAL(ReKi)                                       :: force(3)              ! Forces in nacelle c.s
    REAL(ReKi)                                       :: moment(3)             ! Moments in nacelle c.s
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_ro_enabled() /= 0) then   ! OFK_RO=fortran: the pin's body below
+      call RotCalcNacelleDrag_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
+      return
+   end if
+#endif
    ErrStat  = ErrID_None
    ErrMsg   = ""
 
@@ -8636,6 +9908,272 @@ SUBROUTINE RotCalcNacelleDrag( u, p, m, y, RotInflow, ErrStat, ErrMsg )
 
 
 END SUBROUTINE RotCalcNacelleDrag
+#ifdef OPENFAST_KOKKOS
+!> OpenFAST-kokkos unit 5 S5 (rotor-outputs): the shim routines, verbatim from tests/rotor-outputs/ro_shim_l0.f90 (L0 runs them)
+!----------------------------------------------------------------------------------------------------------------------------------
+!> RotCavtCrit (pin AeroDyn.f90:2617-2669): loops over rotors and blades, the Wake_Mod source of Vrel/Cpmin, WrScr and
+!! the fatal error here; the node loop in ofk_ro_cavit. Wake_Mod must be none, BEMT or FVW (else the overlay keeps the
+!! pin's body). Fatal is always >= AbortErrLev, so the zero-Vrel error always returns (:2651-2652).
+subroutine RotCavtCrit_ofk(u, p, m, errStat, errMsg)
+   TYPE(AD_InputType),           INTENT(IN   )   :: u
+   TYPE(AD_ParameterType),       INTENT(IN   )   :: p
+   TYPE(AD_MiscVarType),         INTENT(INOUT)   :: m
+   INTEGER(IntKi),               INTENT(  OUT)   :: errStat
+   CHARACTER(*),                 INTENT(  OUT)   :: errMsg
+   integer :: i, j, n, nok
+   integer(intKi) :: iR, iW
+   integer(c_int) :: rc
+   integer(c_int), allocatable :: iw0(:), iwn(:)
+   real(ReKi) :: c(5)
+
+   errStat = ErrID_None
+   errMsg  = ''
+   if ( p%Wake_Mod == WakeMod_none ) return
+   do iR = 1,size(p%rotors)
+      if ( p%rotors(iR)%CavitCheck ) then
+         n = p%rotors(iR)%NumBlNds
+         c = [p%rotors(iR)%Patm, p%rotors(iR)%Gravity, p%rotors(iR)%MSL2SWL, p%rotors(iR)%airDens, p%rotors(iR)%Pvap]
+         if (allocated(iw0)) deallocate(iw0, iwn)
+         allocate(iw0(max(n,1)), iwn(max(n,1)))
+         do j = 1,p%rotors(iR)%numBlades
+            if (n < 1) cycle
+            iw0 = 0
+            where (m%rotors(iR)%CavitWarnSet(1:n,j)) iw0(1:n) = 1
+            iwn = iw0
+            if ( p%Wake_Mod == WakeMod_BEMT ) then
+               rc = OFK_RO_CAVIT(n, m%rotors(iR)%BEMT_y%Vrel(:,j), m%rotors(iR)%BEMT_y%Cpmin(:,j), &
+                       u%rotors(iR)%BladeMotion(j)%Position, u%rotors(iR)%BladeMotion(j)%TranslationDisp, c, iwn, &
+                       m%rotors(iR)%SigmaCavit(:,j), m%rotors(iR)%SigmaCavitCrit(:,j))
+            else
+               iW = p%FVW%Bld2Wings(iR,j)
+               rc = OFK_RO_CAVIT(n, m%FVW%W(iW)%BN_Vrel, m%FVW%W(iW)%BN_Cpmin, &
+                       u%rotors(iR)%BladeMotion(j)%Position, u%rotors(iR)%BladeMotion(j)%TranslationDisp, c, iwn, &
+                       m%rotors(iR)%SigmaCavit(:,j), m%rotors(iR)%SigmaCavitCrit(:,j))
+            end if
+            if (rc < 0) then
+               call SetErrStat( ErrID_Fatal, 'ofk_ro_cavit failed', ErrStat, ErrMsg, 'AD_CavtCrit' )
+               return
+            end if
+            nok = n
+            if (rc > 0) nok = rc - 1
+            do i = 1, nok      ! the warnings of the nodes before a failure, in the pin's order (:2657-2660)
+               if (iwn(i) /= 0 .and. iw0(i) == 0) then
+                  call WrScr( NewLine//'Cavitation occurred at rotor '//trim(num2lstr(iR))//', blade '//trim(num2lstr(j))//', and node '//trim(num2lstr(i))//'.' )
+                  m%rotors(iR)%CavitWarnSet(i,j) = .true.
+               end if
+            end do
+            if (rc > 0) then
+               call SetErrStat( ErrID_Fatal, 'Vrel cannot be zero to do a cavitation check', ErrStat, ErrMsg, 'AD_CavtCrit' )
+               return
+            end if
+         end do
+      end if
+   end do
+end subroutine RotCavtCrit_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> SetOutputsFromBEMT (pin :4285-4360): one ofk_ro_bemt call per blade. .false. on an internal error (the overlay
+!! then runs the pin's body, which overwrites every output again).
+logical function SetOutputsFromBEMT_ofk( p, u, m, y ) result(ok)
+   type(RotParameterType),  intent(in   )  :: p
+   type(RotInputType),      intent(in   )  :: u
+   type(RotOutputType),     intent(inout)  :: y
+   type(RotMiscVarType),    intent(inout)  :: m
+   integer(intKi) :: k
+   integer(c_int) :: rc, bem2D
+   ok = .true.
+   if (p%NumBlNds < 1) return
+   bem2D = 0
+   if (p%BEMT%BEM_Mod==BEMMod_2D) bem2D = 1
+   do k=1,p%NumBlades
+      rc = OFK_RO_BEMT(OFK_RO_SET, p%NumBlNds, bem2D, p%airDens, m%BEMT_y%AOA(:,k), m%BEMT_y%cl(:,k), m%BEMT_y%cd(:,k), &
+              m%BEMT_y%cm(:,k), m%BEMT_y%Vrel(:,k), m%BEMT_y%cx(:,k), m%BEMT_y%cy(:,k), m%BEMT_y%cz(:,k), &
+              m%BEMT_y%Cmx(:,k), m%BEMT_y%Cmy(:,k), m%BEMT_y%Cmz(:,k), p%BEMT%chord(:,k), &
+              m%orientationAnnulus(:,:,:,k), u%BladeMotion(k)%Orientation, &
+              m%M(:,k), m%X(:,k), m%Y(:,k), m%Z(:,k), m%Mx(:,k), m%My(:,k), m%Mz(:,k), &
+              y%BladeLoad(k)%Force, y%BladeLoad(k)%Moment)
+      if (rc /= 0) then
+         ok = .false.
+         return
+      end if
+   end do
+end function SetOutputsFromBEMT_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> SetOutputsFromFVW (pin :4365-4509): the per-node library calls (FVW_AeroOuts, AFI, UA) and every BN_* they produce
+!! stay here, node by node as in the pin; the load assembly (:4452-4479, :4496-4497) is one ofk_ro_fvw call per blade
+!! after its node loop. Legal: the assembly reads only node-local values (BN_Cl/Cd/Cm = Cl_dyn/Cd_dyn/Cm_dyn, BN_phi,
+!! BN_Vrel, chord_LL, orientationAnnulus, the MHK terms) and writes m%rotors(iR)%X..M, BN_Cx/Cy and
+!! y%rotors(iR)%BladeLoad, which no later library call of the loop reads (Bld2Wings is injective).
+subroutine SetOutputsFromFVW_ofk(t, u, p, OtherState, x, xd, m, y, ErrStat, ErrMsg)
+   REAL(DbKi),                intent(in   ) :: t
+   TYPE(AD_InputType),        intent(in   ) :: u
+   type(AD_ParameterType),    intent(in   ) :: p
+   type(AD_OtherStateType),   intent(in   ) :: OtherState
+   type(AD_ContinuousStateType),intent(in ) :: x
+   type(AD_DiscreteStateType),intent(in   ) :: xd
+   type(AD_OutputType),       intent(inout) :: y
+   type(AD_MiscVarType),target,intent(inout) :: m
+   integer(IntKi),            intent(  out) :: ErrStat
+   character(*),              intent(  out) :: ErrMsg
+
+   integer(intKi)                         :: j, k, n
+   real(ReKi)                             :: Vind(3), Vstr(3), Vwnd(3), theta
+   real(ReKi)                             :: AxInd, TanInd, Vrel, phi, alpha, Re
+   type(AFI_OutputType)                   :: AFI_interp
+   real(ReKi)                             :: UrelWind_s(3)
+   real(ReKi)                             :: Cl_Static, Cd_Static, Cm_Static, Cpmin
+   real(ReKi)                             :: Cl_dyn, Cd_dyn, Cm_dyn
+   integer(IntKi), parameter              :: InputIndex=1
+   integer(intKi)                         :: iR, iW
+   integer(intKi)                         :: ErrStat2
+   character(ErrMsgLen)                   :: ErrMsg2
+   integer(c_int)                         :: rc, mhk
+   real(ReKi)                             :: z3(3,1)
+
+   ErrStat = 0
+   ErrMsg = ""
+   z3 = 0.0_ReKi
+
+   do iR=1,size(p%rotors)
+      n = p%rotors(iR)%NumBlNds
+      mhk = 0
+      if ( p%rotors(iR)%MHK /= MHK_None ) mhk = 1
+      do k=1,p%rotors(iR)%numBlades
+         iW=p%FVW%Bld2Wings(iR,k)
+         do j=1,n
+            Vind = m%FVW_y%W(iW)%Vind(1:3,j)
+            Vstr = u%rotors(iR)%BladeMotion(k)%TranslationVel(1:3,j)
+            Vwnd = m%rotors(iR)%DisturbedInflow(1:3,j,k)
+            theta = m%FVW%W(iW)%PitchAndTwist(j)
+            call FVW_AeroOuts( m%rotors(iR)%orientationAnnulus(1:3,1:3,j,k), u%rotors(iR)%BladeMotion(k)%Orientation(1:3,1:3,j), &
+                        theta, Vstr(1:3), Vind(1:3), VWnd(1:3), p%rotors(iR)%KinVisc, p%FVW%W(iW)%chord_LL(j), &
+                        AxInd, TanInd, Vrel, phi, alpha, Re, UrelWind_s(1:3), ErrStat2, ErrMsg2 )
+               call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'SetOutputsFromFVW')
+            call AFI_ComputeAirfoilCoefs( alpha, Re, 0.0_ReKi,  p%AFI(p%FVW%W(iW)%AFindx(j,1)), AFI_interp, ErrStat, ErrMsg )
+            Cl_Static = AFI_interp%Cl
+            Cd_Static = AFI_interp%Cd
+            Cm_Static = AFI_interp%Cm
+            Cpmin = AFI_interp%Cpmin
+            Cl_dyn    = AFI_interp%Cl
+            Cd_dyn    = AFI_interp%Cd
+            Cm_dyn    = AFI_interp%Cm
+            if (p%UA_Flag) then
+               associate(u_UA => m%FVW%W(iW)%u_UA(j,InputIndex))
+                  u_UA%alpha    = alpha
+                  u_UA%U        = Vrel
+                  u_UA%Re       = Re
+                  u_UA%v_ac(1)  = sin(u_UA%alpha)*u_UA%U
+                  u_UA%v_ac(2)  = cos(u_UA%alpha)*u_UA%U
+                  call UA_CalcOutput(j, 1, t, u_UA, m%FVW%W(iW)%p_UA, x%FVW%UA(iW), xd%FVW%UA(iW), OtherState%FVW%UA(iW), p%AFI(p%FVW%W(iW)%AFindx(j,1)), m%FVW%W(iW)%y_UA, m%FVW%W(iW)%m_UA, errStat2, errMsg2 )
+                     call SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'SetOutputsFromFVW')
+                  Cl_dyn = m%FVW%W(iW)%y_UA%Cl
+                  Cd_dyn = m%FVW%W(iW)%y_UA%Cd
+                  Cm_dyn = m%FVW%W(iW)%y_UA%Cm
+               end associate
+            end if
+            m%FVW%W(iW)%BN_AxInd(j)           = AxInd
+            m%FVW%W(iW)%BN_TanInd(j)          = TanInd
+            m%FVW%W(iW)%BN_Vrel(j)            = Vrel
+            m%FVW%W(iW)%BN_alpha(j)           = alpha
+            m%FVW%W(iW)%BN_phi(j)             = phi
+            m%FVW%W(iW)%BN_Re(j)              = Re
+            m%FVW%W(iW)%BN_UrelWind_s(1:3,j)  = UrelWind_s(1:3)
+            m%FVW%W(iW)%BN_Cl_Static(j)       = Cl_Static
+            m%FVW%W(iW)%BN_Cd_Static(j)       = Cd_Static
+            m%FVW%W(iW)%BN_Cm_Static(j)       = Cm_Static
+            m%FVW%W(iW)%BN_Cpmin(j)           = Cpmin
+            m%FVW%W(iW)%BN_Cl(j)              = Cl_dyn
+            m%FVW%W(iW)%BN_Cd(j)              = Cd_dyn
+            m%FVW%W(iW)%BN_Cm(j)              = Cm_dyn
+         end do !j=nodes
+         if (n < 1) cycle
+         if (mhk /= 0) then
+            rc = OFK_RO_FVW(OFK_RO_SET, n, mhk, p%rotors(iR)%airDens, m%FVW%W(iW)%BN_Cl, m%FVW%W(iW)%BN_Cd, m%FVW%W(iW)%BN_Cm, &
+                    m%FVW%W(iW)%BN_phi, m%FVW%W(iW)%BN_Vrel, p%FVW%W(iW)%chord_LL, m%rotors(iR)%orientationAnnulus(:,:,:,k), &
+                    m%rotors(iR)%BladeBuoyLoad(k)%Force, m%rotors(iR)%BladeBuoyLoad(k)%Moment, m%rotors(iR)%BlFI(:,:,k), &
+                    m%rotors(iR)%BlFA(:,:,k), m%rotors(iR)%BlMA(:,:,k), m%FVW%W(iW)%BN_Cx, m%FVW%W(iW)%BN_Cy, &
+                    m%rotors(iR)%X(:,k), m%rotors(iR)%Y(:,k), m%rotors(iR)%Z(:,k), m%rotors(iR)%Mx(:,k), m%rotors(iR)%My(:,k), &
+                    m%rotors(iR)%Mz(:,k), m%rotors(iR)%M(:,k), y%rotors(iR)%BladeLoad(k)%Force, y%rotors(iR)%BladeLoad(k)%Moment)
+         else      ! no buoyancy/added-mass arrays (not allocated without MHK): placeholders, not read
+            rc = OFK_RO_FVW(OFK_RO_SET, n, mhk, p%rotors(iR)%airDens, m%FVW%W(iW)%BN_Cl, m%FVW%W(iW)%BN_Cd, m%FVW%W(iW)%BN_Cm, &
+                    m%FVW%W(iW)%BN_phi, m%FVW%W(iW)%BN_Vrel, p%FVW%W(iW)%chord_LL, m%rotors(iR)%orientationAnnulus(:,:,:,k), &
+                    z3, z3, z3, z3, z3, m%FVW%W(iW)%BN_Cx, m%FVW%W(iW)%BN_Cy, &
+                    m%rotors(iR)%X(:,k), m%rotors(iR)%Y(:,k), m%rotors(iR)%Z(:,k), m%rotors(iR)%Mx(:,k), m%rotors(iR)%My(:,k), &
+                    m%rotors(iR)%Mz(:,k), m%rotors(iR)%M(:,k), y%rotors(iR)%BladeLoad(k)%Force, y%rotors(iR)%BladeLoad(k)%Moment)
+         end if
+         if (rc /= 0) then
+            call SetErrStat(ErrID_Fatal, 'ofk_ro_fvw failed', ErrStat, ErrMsg, 'SetOutputsFromFVW')
+            return
+         end if
+      end do !k=blades
+   end do ! iR rotors
+
+   if ( p%UA_Flag ) then
+      do iW=1,p%FVW%nWings
+         call UA_WriteOutputToFile(t, m%FVW%W(iW)%p_UA, m%FVW%W(iW)%y_UA)
+      enddo
+   end if
+end subroutine SetOutputsFromFVW_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> ADTwr_CalcOutput (pin :5859-5919): the TwrAero_noVIV branch is one ofk_ro_twr call.
+SUBROUTINE ADTwr_CalcOutput_ofk(p, u, RotInflow, m, y, ErrStat, ErrMsg )
+   TYPE(RotInputType),           INTENT(IN   )  :: u
+   TYPE(RotInflowType),          INTENT(IN   )  :: RotInflow
+   TYPE(RotParameterType),       INTENT(IN   )  :: p
+   TYPE(RotMiscVarType),         INTENT(INOUT)  :: m
+   TYPE(RotOutputType),          INTENT(INOUT)  :: y
+   INTEGER(IntKi),               INTENT(  OUT)  :: ErrStat
+   CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg
+   character(*), parameter                      :: RoutineName = 'ADTwr_CalcOutput'
+   integer(c_int) :: rc
+   ErrStat = ErrID_None
+   ErrMsg  = ""
+   IF (p%TwrAero == TwrAero_noVIV .and. p%NumTwrNds > 0) THEN
+      rc = OFK_RO_TWR(OFK_RO_SET, p%NumTwrNds, p%AirDens, RotInflow%Tower%InflowVel, u%TowerMotion%TranslationVel, &
+              u%TowerMotion%Orientation, p%TwrCd, p%TwrDiam, m%W_Twr, m%X_Twr, m%Y_Twr, y%TowerLoad%Force, y%TowerLoad%Moment)
+      if (rc /= 0) call SetErrStat(ErrID_Fatal, 'ofk_ro_twr failed', ErrStat, ErrMsg, RoutineName)
+   END IF
+END SUBROUTINE ADTwr_CalcOutput_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> RotCalcNacelleDrag (pin :8401-8476): one ofk_ro_nacdrag call (y%NacelleLoad: ADD). Pi/TwoPi of the kind MPi2Pi
+!! uses (MPi2Pi_R8 or _R4 by ReKi); libFma from the process's libgfortran (ofk_matmul_t_fma, common/).
+SUBROUTINE RotCalcNacelleDrag_ofk( u, p, m, y, RotInflow, ErrStat, ErrMsg )
+   TYPE(RotInputType)               , INTENT(IN   ) :: u
+   TYPE(RotParameterType)           , INTENT(IN   ) :: p
+   TYPE(RotMiscVarType)             , INTENT(INOUT) :: m
+   TYPE(RotOutputType)              , INTENT(INOUT) :: y
+   TYPE(RotInflowType)              , INTENT(IN   ) :: RotInflow
+   INTEGER(IntKi)                   , INTENT(  OUT) :: ErrStat
+   CHARACTER(*)                     , INTENT(  OUT) :: ErrMsg
+   real(ReKi) :: c(3)
+   integer(c_int) :: rc
+   ErrStat  = ErrID_None
+   ErrMsg   = ""
+#ifdef OPENFAST_DOUBLE_PRECISION
+   c = [p%AirDens, Pi_R8, TwoPi_R8]
+#else
+   c = [p%AirDens, Pi_R4, TwoPi_R4]
+#endif
+      ! m%NacDragF/NacDragM/NacFi/NacMi are allocatable ReKi {:} (AeroDyn_Registry.txt:551-554) that the pin never
+      ! allocates: its whole-array assignments (:8469-8472) allocate them on assignment (Fortran 2003: allocate if not
+      ! allocated, reallocate if the shape differs). The kernel writes through pointers, so do the same here first.
+   call alloc3(m%NacDragF); call alloc3(m%NacDragM); call alloc3(m%NacFi); call alloc3(m%NacMi)
+   rc = OFK_RO_NACDRAG(OFK_RO_ADD, ofk_matmul_t_fma(), RotInflow%InflowOnNacelle(:,1), u%NacelleMotion%TranslationVel(:,1), &
+           u%NacelleMotion%Orientation(:,:,1), c, p%NacArea, p%NacCd, p%NacDragAC, y%NacelleLoad%Force(:,1), &
+           y%NacelleLoad%Moment(:,1), m%NacDragF, m%NacDragM, m%NacFi, m%NacMi)
+   if (rc /= 0) call SetErrStat(ErrID_Fatal, 'ofk_ro_nacdrag failed', ErrStat, ErrMsg, 'RotCalcNacelleDrag')
+contains
+   subroutine alloc3(a)   ! what `a = <3-vector>` does to an allocatable a(:)
+      real(ReKi), allocatable, intent(inout) :: a(:)
+      if (allocated(a)) then
+         if (size(a) /= 3) deallocate(a)
+      end if
+      if (.not. allocated(a)) allocate(a(3))
+   end subroutine alloc3
+END SUBROUTINE RotCalcNacelleDrag_ofk
+!----------------------------------------------------------------------------------------------------------------------------------
+!> OpenFAST-kokkos unit 5 S5 and S6: the shared libgfortran probe (0 plain, 1 fused chain, 2 AMD form)
+#include "common/ofk_matmul_t_fma.inc"
+#endif
 
 !----------------------------------------------------------------------------------------------------------------------------------
 END MODULE AeroDyn

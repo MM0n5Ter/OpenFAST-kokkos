@@ -114,6 +114,55 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - A replayed cache can be **memory-bound**. Recomputing cheap terms (a cross product) by the same expressions from the same inputs gives the same bits and halves the traffic. Check `-fopt-info-vec`: a 4-iteration `omp simd` loop of doubles got 16-byte vectors, while 8 iterations gave 32-byte ones.
   - The login node can be at load 20+ on 4 cores. Parallel timings there are meaningless: time on `med`.
 
+- **Unit 5/S2 lessons (oracle from a routine inside a huge module, tests/tower-influence/):**
+  - When the module (AeroDyn.f90) cannot be built alone, extract the routines verbatim by pin line range with a script that asserts the first and last lines (`extract_oracle.py`), rename `X` → `X_ref` only outside string literals (RoutineName goes into ErrMsg, which L0 compares), and give them reduced registry types with the pin's field names plus the real ModMesh `MeshType`.
+  - `MeshCommit` wants every node in an element of one dimensionality. To test arbitrary element tables (order, subsets), commit a plain chain, then overwrite `ElemTable(ELEMENT_LINE2)%nelem` and `ElemNodes`.
+  - Read every variable a search loop writes, not only the ones guarded by the minimum test: AeroDyn's `r_TowerBlade` is written by every on-element element, so the clearance uses the last one's (audit #24).
+  - Keep a shim's write-back order with partial outputs on error (fatal tower strike: `TwrClrnc` up to and including the strike node, `DisturbedInflow` up to the node before it).
+- **Unit 5/S5+S6 lessons (libgfortran by CPU, SP-only mutation misses, tests/mhk-loads/, tests/rotor-outputs/):**
+  - A library call of the pin can sum differently per CPU (`matmul(transpose(A), x)`: Intel fused chain, AMD `fma(a3,x3,a1x1+a2x2)`). Probe the process's library once per call with exact inputs whose results differ by mode, keep the probe in one shared file (`common/ofk_matmul_t_fma.inc`, `#include`d by every shim) and run L0 on each CPU kind.
+  - A rounding mutation that DP catches and SP misses (fused vs plain double sums, then rounded to float): construct the case, do not search randomly. Make the sum cancel (`c1*v1 + c2*v2` with `c2*v2 ~ -c1*v1`, ~1e-6 left) so the product's rounding reaches float precision; a float/double emulation in Python (`fractions` for the exact fma, glibc `atan2f/cosf/sinf` through `ctypes` when the operands come from libm) finds operands in seconds.
+  - Allocate-on-assignment: a registry `{:}` field that the pin only ever assigns as a whole array (`m%NacDragF = matmul(...)`) is unallocated until then; a shim that passes it to C crashes. Grep the pin for whole-array assignments of every `_ofk` argument, reproduce the assignment's allocation in the shim, and let the L0 start from the init's allocation state (an L0 driver that allocates everything hides it).
+  - System mutations need outputs that show last bits: the shipped ES15.8E2 text and compressed `.outb` hide them; write ES25.16E3 text in the mutation harness, and use a glue case where the loads feed back (AD-driver load outputs often read nothing).
+  - Error paths at system level: an r-test driver with SeaState cannot reach AeroDyn's seabed check (SeaState's own `Z_Depth` check fails first); turn `CompSeaSt` off in the constructed case.
+- **Unit 5/S4 lessons (BLAS products, batching a callee, tests/bemt-inputs/):**
+  - Strict mode can keep a pin's `LAPACK_gemm` bitwise by calling `dgemm_` from C++ with the same arguments; declare it `__attribute__((weak))` so trees without BLAS still link, and fall back to Fortran if it is null. An inline FMA chain **starting from +0** (k ascending) matched OpenBLAS 0.3.28's small 3×3 kernel bit for bit on Sapphire Rapids; starting from the first product differed only in signed zeros (which `atan2` turns into ±π).
+  - gfortran's inline `matmul`/`dot_product`/`sum` start from +0: `0 + (-0) = +0`. Reproduce the `+0` start; identity and −identity DCMs are the L0 case that shows it.
+  - gfortran `-cpp` is traditional: no `##` pasting in Fortran macros; `#define` one name per entry point. `MHK_None` already comes from NWTC_Library; an extracted oracle that calls `LAPACK_gemm` needs `use NWTC_LAPACK`.
+  - To test a shim that batches calls into another module, give the stand-in that module's non-pointwise corners (IfW `Point_FieldType` indexes by `IStart`) and warnings: otherwise the shim's guards are mutations L0 cannot see.
+  - Mutation runs: copy `src/` + the test dir once, configure once, then mutate/restore one file per mutation (incremental rebuild, ~30 s each). A copy outside the repo needs `-DOPENFAST_PIN_BUILD` explicitly.
+  - Copy the sources with `shutil.copy`, not `copytree`'s default `copy2`: `copy2` keeps the repo's old mtimes, so a mutant object left in the reused build tree by the previous run is "newer" and survives into the next run's unmutated baseline (shim phase: the baseline failed on a stale fast-mode object).
+  - One kernel call per rotor over per-blade mesh allocations: register each blade's arrays with a tiny C call (pointers only, thread scratch; clear the table when blade 0 is registered) instead of copying or `c_loc` (needs TARGET). Make the kernel refuse an incomplete table: then a wrong-index registration falls back to the pin (a guarded, equivalent mutation, not a crash on a stale pointer).
+  - Threshold and clamp branches (`x <= 0.01_ReKi`, `acos(max(-1,min(1,r)))`) are never hit exactly by random cases: emulate the pin's chain in Python (float64, numpy float32 for SP), search inputs that land on the threshold, between the ReKi and the R8 literal, or give |r| = 1 + ulp, and make them fixed cases per precision (K3/K4 mutations 47, 52, 53).
+  - In a verbatim shim block that calls another shimmed routine, `#define Name Name_ofk` before the block in the L0 file keeps the overlay text unchanged.
+  - A sign-of-zero mutation that random cases catch only sometimes: enumerate small exact inputs (DCMs with ±0 off-diagonals and ±1 diagonals; all arithmetic exact) in a scratch Python emulation of both orders, and make the pattern that differs a fixed L0 case (a half turn about z for the hub caught `matmul` from the first product in every run).
+
+- **Unit 5/S3 lessons (tests/gs-influence/):**
+  - A REAL exponent (`x ** (0.5_ReKi*GSBlendExp)` = `x**3.0`) stays a libm `pow` call in gfortran (gcc expands `pow(x,c)` only for c in {-1, 0, 0.5, 1, 2} without -ffast-math): call `pow`, not `x*x*x`. Check with `nm -u` on the oracle object.
+  - When the pin returns early on an error (GS strike), a timing with many points can time the early return: make the timing points error-free and have the perf driver print the pin's status.
+  - A tolerance guard (`EqualRealNos(den,0)`) needs a fixed case per kind with `den` between 0 and the tolerance, and a zero inflow component so a tiny deficit is not absorbed (SP: spacing at 8 is 1e-6).
+  - Find the r-tests that use a feature by grepping the input **values** (`grep -rE '^\s*[12]\s+GSPotent'`), not the case names: `5MW_Land_QuadRotor_DLL_WSt_OLAF` has 12 GS members and `GSAero` on, the only case where the GS loads reach an output.
+  - A channel can be computed and still be written as invalid: AeroDyn marks `BNClrnc` invalid unless tower influence is on (`AeroDyn_IO.f90:2350`). Check the channel's range in a test output (it read 0.0 everywhere) before relying on it, and turn on what the pin needs to emit it.
+  - After a fatal error, `aerodyn_driver` fills the remaining `.outb` rows with the last computed row: the abort step is the first row from which every row repeats (`strike_gs.sh`), not the file size.
+  - When the serial path bypasses the handle, make the L0 handle test assert that serial variants create **no** handle (`ofk_*_stats` returns 1): that turns the bypass into a checked property.
+
+- **Unit 5/S6 lessons (tests/mhk-loads/):**
+  - gfortran does not inline `matmul(transpose(A), x)`: it calls libgfortran's `_gfortran_matmul_r8`, built with `-ffast-math` and dispatched by CPU, which **fuses** `s += a*b` on FMA CPUs (vector×matrix library calls did not fuse here). Count the calls per routine with `objdump -dr <oracle.o> | grep matmul_r8`, reproduce with an explicit `Kokkos::fma` chain from +0, and let the shim probe the process's libgfortran (one 3×3 product per call) instead of assuming the CPU.
+  - NaN sign/payload is not reproducible from source (x86 returns the first operand's NaN; commutative operand order is each compiler's choice): compare "both NaN" as equal, count those values separately, and say so in the card.
+  - To test the shim's "error left by a ModMesh call" paths at L0, make `Transfer_Point_to_Line2` fail by setting the source mesh's `ElemTable(ELEMENT_POINT)%nelem = 0` after `MeshMapCreate` (restore it before `MeshDestroy`).
+
+- **Unit 5/S5 lessons (tests/rotor-outputs/):**
+  - libgfortran's `matmul(transpose(A), x)` (3×3, R8) sums differently per CPU: Intel (AVX2/AVX-512 kernels) a fused chain from +0; AMD EPYC 7443 (`avx128_fma3` kernel) `fma(A(3,i), x(3), (0 + A(1,i)x(1)) + (0 + A(2,i)x(2)))`; vector×matrix `matmul(v, A)` is plain on both. S6's probe (inexact product in k = 2) reports 0 on AMD; a probe with the inexact product in k = 3 tells mode 2. Measure with `tests/rotor-outputs/matmul_diag.f90` (200 000 random products against each candidate) on each CPU kind before trusting a probe.
+  - Compare screen output too: `-Wl,--wrap=__nwtc_io_MOD_wrscr` plus a C hash of every message (`wrscr_capture.c`) turns `WrScr` order and text into an L0 output.
+  - Park-Miller with consecutive seeds gives correlated first draws: discard a few draws per case, or the case mix (e.g. which `Wake_Mod`) collapses.
+  - A routine that never calls ModMesh can be tested on reduced mesh types holding only the fields it indexes (no `MeshCreate`).
+
+- **Unit 5/S1 second item lessons (dead-work skips proven by poison, tests/ad-wind/poison.sh):**
+  - Prove a "nobody reads it" skip by poisoning, not by reading: fill exactly the values to be skipped with NaN in an instrumented copy (env-selected sets in one binary), require byte-identical outputs on every case, and run controls that poison a read slice and must change outputs; explain every control that does not change (e.g. prescribed circulation never reads the LL wind).
+  - A skip changes every debugging dump that records the skipped storage, including other units' dumps: sibling harnesses comparing "all pin paths vs default" will flag it. Locate the differing bytes (layout-aware script) before excluding a dump, and exclude only that comparison.
+  - A/B switches that cover two items of one unit (`OFK_ADW` = W1-W3 + wake skip) do not time either item alone: time against a tree built from the previous commit, and use a no-feature control case.
+  - Jobs that cross midnight change "Date:" lines in stdout: mask them in stdout comparisons.
+
 ## Never
 - Edit `deps/openfast`.
 - Edit a caller to make a port fit (that fails A2).

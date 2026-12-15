@@ -2,6 +2,7 @@
 
 These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` with the scripts in `../scripts/`, unless a line is marked *(v5.0.0)* or *(verify)*.
 
+- [progress.md](progress.md): **progress tracker**: state of every part of the AeroDyn module on its way to C++, who has it, what is being merged now
 - [process.md](process.md): **the porting process end to end**: roles (user, orchestrator, phase agents), plan, brief, translate, verify (gate order), record, cost control
 - [runs.md](runs.md): **run statistics**: per-unit outcomes, cost in USD (API-equivalent) and time, where the cost goes, compute and queues
 - [agent-briefs/](agent-briefs/): every brief given to a phase agent, verbatim, and the template for new ones
@@ -16,6 +17,7 @@ These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` w
 - [architecture.md](architecture.md): **the shape of every ported unit**: code layout (overlay in `src/`, `ofk_kernels`), one source with strict and fast modes, the equivalence chain, per-instance device handles, and the three units that establish it
 - [olaf-placement.md](olaf-placement.md): **OLAF, CPU vs GPU per routine**: the step anatomy with calls per step, the host↔device boundary, kernel shapes, the fusion plan (F1–F8) and the porting audit list
 - [olaf-unit4.md](olaf-unit4.md): **the host-time profile after units 1–3 and the choice of unit 4**: the circulation solve (F10-B) and the wind-point host work come first; residency is deferred
+- [aerodyn-step-placement.md](aerodyn-step-placement.md): **unit 5, AeroDyn per-step physics (`AeroDyn.f90`)**: measured profile on BEM glue/driver, MHK and OLAF cases, placement (host space except tower influence on the OLAF wind points), the data-access choice, the audit list, the split into six sub-units with order, and the ownership/merge protocol for `AeroDyn.f90` and the Kokkos CMake list
 - [harness.md](harness.md): **how to build the test harness for each translated file or library**: L0 oracle tests, regression, API checks and performance runs
 - [bemt-dbemt-placement.md](bemt-dbemt-placement.md): initial BEMT/DBEMT call graph, placement and differential-test audit
 - [aerodyn-setoutparam-placement.md](aerodyn-setoutparam-placement.md) records the Job 4 channel-selection contract and proposed L0 cases.
