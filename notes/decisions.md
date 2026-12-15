@@ -83,6 +83,8 @@
     - This lane owns the `AeroDyn.f90` overlay and the Kokkos CMake list (§11 of the note).
     - Unit 4b (wake-wind) closed the same day: `tests/wake-wind/unit.md`.
 
+17. **Types: Fortran owns, C++ views are generated; the framework is out of scope** (user, 2026-12-15). The registry types stay Fortran-owned. `tools/ofk-registry` (the pin's parser plus our back end) generates per-type views that give C++ typed access to the same memory (`notes/types-views.md`). The NWTC framework (meshes, mesh mapping, linearization variables, file parsing) is not ported: C++ reads and writes mesh node data through a view and passes other framework objects back to Fortran as handles. "The module in C++" therefore means everything behind the public `AD_*` entry points; a thin Fortran boundary stays.
+
 ## Open items / TODO
 - [x] **Where does the port live? An overlay in this repo, not a fork** (user, 2026-11-14, replacing the same day's fork decision).
   - **Changed files** are full copies at OpenFAST's own relative paths under `src/modules/<mod>/src/`. **New C++** goes in `src/modules/kokkos/`.
