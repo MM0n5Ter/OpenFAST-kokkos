@@ -67,9 +67,13 @@ def main():
             "-c", candidate, "-o", "candidate.o")
         objects.append("candidate.o")
     if args.overlay == "on":
-        cpp = repo / "src/modules/kokkos/src/aerodyn-setoutparam/setoutparam.cpp"
-        run("g++", "-std=c++20", *coverage, "-c", cpp, "-o", "lookup.o")
-        objects.append("lookup.o")
+        cpp = repo / "src/modules/kokkos/src"
+        for unit, name in (("aerodyn-setoutparam", "setoutparam"),
+                           ("aerodyn-calc-write-output", "calc_write_output")):
+            obj = name + ".o"
+            run("g++", "-std=c++20", "-ffp-contract=off", *coverage,
+                "-c", cpp / unit / (name + ".cpp"), "-o", obj)
+            objects.append(obj)
     libs = [build / f"modules/{name}.a" for name in (
         "aerodyn/libaerodynlib", "aerodyn/libaeroacousticslib", "aerodyn/libbasicaerolib",
         "nwtc-library/libnwtclibs", "version/libversioninfolib")]

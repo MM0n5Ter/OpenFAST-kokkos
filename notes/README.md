@@ -19,3 +19,4 @@ These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` w
 - [harness.md](harness.md): **how to build the test harness for each translated file or library**: L0 oracle tests, regression, API checks and performance runs
 - [bemt-dbemt-placement.md](bemt-dbemt-placement.md): initial BEMT/DBEMT call graph, placement and differential-test audit
 - [aerodyn-setoutparam-placement.md](aerodyn-setoutparam-placement.md) records the Job 4 channel-selection contract and proposed L0 cases.
+- [aerodyn-calc-write-output-placement.md](aerodyn-calc-write-output-placement.md) records the Job 4 ordinary-output interface, state ownership and proposed L0 cases.

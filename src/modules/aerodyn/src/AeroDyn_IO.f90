@@ -85,6 +85,9 @@ END FUNCTION Calc_Chi0
 !----------------------------------------------------------------------------------------------------------------------------------
 SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, xd, indx, iRot, ErrStat, ErrMsg )
    
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_int
+#endif
    TYPE(RotParameterType),       INTENT(IN   )  :: p                                 ! The rotor parameters
    TYPE(AD_ParameterType),       INTENT(IN   )  :: p_AD                              ! The module parameters
    TYPE(RotInputType),           INTENT(IN   )  :: u                                 ! inputs
@@ -114,6 +117,44 @@ SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, x
    REAL(ReKi)                                   :: denom, rmax, omega
    REAL(ReKi)                                   :: ct, st ! cosine, sine of theta
    REAL(ReKi)                                   :: cp, sp ! cosine, sine of phi
+#ifdef OPENFAST_KOKKOS
+   real(ReKi) :: flow_out(3), section_out(9), rotor_out(3)
+   interface
+      subroutine output_flow(density, speed, sound_speed, chord, viscosity, wake_reynolds, from_wake, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_flow_r8')
+#else
+            bind(C, name='ofk_output_flow_r4')
+#endif
+         import :: ReKi, c_int
+         real(ReKi), value :: density, speed, sound_speed, chord, viscosity, wake_reynolds
+         integer(c_int), value :: from_wake
+         real(ReKi), intent(out) :: out(3)
+      end subroutine
+      subroutine output_section(cx, cy, cl, x_force, y_force, cp, sp, ct, st, chord, speed, reconstruct, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_section_r8')
+#else
+            bind(C, name='ofk_output_section_r4')
+#endif
+         import :: ReKi, c_int
+         real(ReKi), value :: cx, cy, cl, x_force, y_force, cp, sp, ct, st, chord, speed
+         integer(c_int), value :: reconstruct
+         real(ReKi), intent(out) :: out(9)
+      end subroutine
+      subroutine output_rotor_coefficients(axial, limit, blades, density, area, radius, power, torque, thrust, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_rotor_coefficients_r8')
+#else
+            bind(C, name='ofk_output_rotor_coefficients_r4')
+#endif
+         import :: ReKi, c_int
+         real(ReKi), value :: axial, limit, density, area, radius, power, torque, thrust
+         integer(c_int), value :: blades
+         real(ReKi), intent(out) :: out(3)
+      end subroutine
+   end interface
+#endif
       
    
       ! start routine:
@@ -170,9 +211,14 @@ CONTAINS
          m%AllOuts( TwNSTV(:,beta) ) = tmp
       
          m%AllOuts( TwNVrel(beta) ) = m%W_Twr(j)                           ! relative velocity   
+#ifdef OPENFAST_KOKKOS
+         call output_flow(p%AirDens, m%W_Twr(j), p%SpdSound, p%TwrDiam(j), p%KinVisc, 0.0_ReKi, 0_c_int, flow_out)
+         m%AllOuts([TwNDynP(beta), TwNRe(beta), TwNM(beta)]) = flow_out
+#else
          m%AllOuts( TwNDynP(beta) ) = 0.5 * p%AirDens * m%W_Twr(j)**2      ! dynamic pressure
          m%AllOuts( TwNRe(  beta) ) = p%TwrDiam(j) * m%W_Twr(j) / p%KinVisc / 1.0E6 ! reynolds number (in millions)
          m%AllOuts( TwNM(   beta) ) = m%W_Twr(j) / p%SpdSound               ! Mach number
+#endif
          m%AllOuts( TwNFdx( beta) ) = m%X_Twr(j)         
          m%AllOuts( TwNFdy( beta) ) = m%Y_Twr(j)         
       end do ! out nodes
@@ -397,6 +443,11 @@ CONTAINS
       end do  ! k=blades
    
          ! rotor outputs
+#ifdef OPENFAST_KOKKOS
+      call output_rotor_coefficients(m%V_dot_x, 0.04_ReKi, int(p%NumBlades,c_int), p%AirDens, &
+           m%AllOuts(RtArea), rmax, m%AllOuts(RtAeroPwr), m%AllOuts(RtAeroMxh), m%AllOuts(RtAeroFxh), rotor_out)
+      m%AllOuts([RtAeroCp, RtAeroCq, RtAeroCt]) = rotor_out
+#else
       if ( abs( m%V_dot_x ) < 0.04_ReKi .or. p%NumBlades == 0 ) then ! < 0.018 is close to "v_dot_x**3 not equal to 0" (cubed because of Cp denominator)
          m%AllOuts( RtAeroCp ) = 0.0_ReKi
          m%AllOuts( RtAeroCq ) = 0.0_ReKi
@@ -409,6 +460,7 @@ CONTAINS
          m%AllOuts( RtAeroCq ) = m%AllOuts( RtAeroMxh ) / (denom * rmax )
          m%AllOuts( RtAeroCt ) = m%AllOuts( RtAeroFxh ) /  denom
       end if
+#endif
       
 
       ! TailFin
@@ -460,9 +512,15 @@ CONTAINS
             j=p%BlOutNd(beta)
                   
             m%AllOuts( BNVrel( beta,k) ) = m%BEMT_y%Vrel(j,k)
+#ifdef OPENFAST_KOKKOS
+            call output_flow(p%AirDens, m%BEMT_y%Vrel(j,k), p%SpdSound, p%BEMT%chord(j,k), p%KinVisc, &
+                 0.0_ReKi, 0_c_int, flow_out)
+            m%AllOuts([BNDynP(beta,k), BNRe(beta,k), BNM(beta,k)]) = flow_out
+#else
             m%AllOuts( BNDynP( beta,k) ) = 0.5 * p%airDens * m%BEMT_y%Vrel(j,k)**2
             m%AllOuts( BNRe(   beta,k) ) = p%BEMT%chord(j,k) * m%BEMT_y%Vrel(j,k) / p%KinVisc / 1.0E6
             m%AllOuts( BNM(    beta,k) ) = m%BEMT_y%Vrel(j,k) / p%SpdSound
+#endif
 
             m%AllOuts( BNVIndx(beta,k) ) = - m%BEMT_u(indx)%Vx(j,k) * m%BEMT_y%axInduction( j,k)
             m%AllOuts( BNVIndy(beta,k) ) =   m%BEMT_u(indx)%Vy(j,k) * m%BEMT_y%tanInduction(j,k)
@@ -478,6 +536,25 @@ CONTAINS
    !         m%AllOuts( BNSigCr(   beta,k) ) = m%SigmaCavitCrit(j,k)
    !         m%AllOuts( BNSgCav(   beta,k) ) = m%SigmaCavit(j,k)
 
+#ifdef OPENFAST_KOKKOS
+            cp=cos(m%BEMT_y%phi(j,k))
+            sp=sin(m%BEMT_y%phi(j,k))
+            ct=cos(m%BEMT_u(indx)%theta(j,k))
+            st=sin(m%BEMT_u(indx)%theta(j,k))
+            call output_section(m%BEMT_y%Cx(j,k), m%BEMT_y%Cy(j,k), m%BEMT_y%Cl(j,k), m%X(j,k), m%Y(j,k), &
+                 cp, sp, ct, st, p%BEMT%chord(j,k), m%BEMT_y%Vrel(j,k), 1_c_int, section_out)
+            m%AllOuts([BNCl(beta,k), BNCd(beta,k)]) = section_out(1:2)
+            m%AllOuts(BNCm(beta,k)) = m%BEMT_y%Cm(j,k)
+            m%AllOuts(BNCx(beta,k)) = m%BEMT_y%Cx(j,k)
+            m%AllOuts(BNCy(beta,k)) = m%BEMT_y%Cy(j,k)
+            m%AllOuts([BNCn(beta,k), BNCt(beta,k)]) = section_out(3:4)
+            m%AllOuts([BNFl(beta,k), BNFd(beta,k)]) = section_out(5:6)
+            m%AllOuts([BNFn(beta,k), BNFt(beta,k)]) = section_out(7:8)
+            m%AllOuts(BNGam(beta,k)) = section_out(9)
+            m%AllOuts(BNMm(beta,k)) = m%M(j,k)
+            m%AllOuts(BNFx(beta,k)) = m%X(j,k)
+            m%AllOuts(BNFy(beta,k)) = -m%Y(j,k)
+#else
             !m%AllOuts( BNCl(   beta,k) ) = m%BEMT_y%Cl(j,k)
             !m%AllOuts( BNCd(   beta,k) ) = m%BEMT_y%Cd(j,k)
             cp=cos(m%BEMT_y%phi(j,k))
@@ -502,6 +579,7 @@ CONTAINS
             m%AllOuts( BNFt(   beta,k) ) = -m%X(j,k)*st - m%Y(j,k)*ct
 
             m%AllOuts( BNGam(  beta,k) ) = 0.5_ReKi * p%BEMT%chord(j,k) * m%BEMT_y%Vrel(j,k) * m%BEMT_y%Cl(j,k) ! "Gam" [m^2/s]
+#endif
             
          end do ! nodes
       end do ! blades
@@ -547,9 +625,15 @@ CONTAINS
             j=p%BlOutNd(beta)
 
             m%AllOuts( BNVrel( beta,k) ) = m_AD%FVW%W(iW)%BN_Vrel(j)
+#ifdef OPENFAST_KOKKOS
+            call output_flow(p%AirDens, m_AD%FVW%W(iW)%BN_Vrel(j), p%SpdSound, 0.0_ReKi, 0.0_ReKi, &
+                 m_AD%FVW%W(iW)%BN_Re(j), 1_c_int, flow_out)
+            m%AllOuts([BNDynP(beta,k), BNRe(beta,k), BNM(beta,k)]) = flow_out
+#else
             m%AllOuts( BNDynP( beta,k) ) = 0.5 * p%airDens * m_AD%FVW%W(iW)%BN_Vrel(j)**2
             m%AllOuts( BNRe(   beta,k) ) = m_AD%FVW%W(iW)%BN_Re(j)  / 1.0E6
             m%AllOuts( BNM(    beta,k) ) = m_AD%FVW%W(iW)%BN_Vrel(j) / p%SpdSound
+#endif
 
             m%AllOuts( BNVIndx(beta,k) ) = -m_AD%FVW%W(iW)%BN_UrelWind_s(1,j) * m_AD%FVW%W(iW)%BN_AxInd(j)
             m%AllOuts( BNVIndy(beta,k) ) =  m_AD%FVW%W(iW)%BN_UrelWind_s(2,j) * m_AD%FVW%W(iW)%BN_TanInd(j)
@@ -568,6 +652,22 @@ CONTAINS
             m%AllOuts( BNCx(   beta,k) ) = m_AD%FVW%W(iW)%BN_Cx(j)
             m%AllOuts( BNCy(   beta,k) ) = m_AD%FVW%W(iW)%BN_Cy(j)
 
+#ifdef OPENFAST_KOKKOS
+            ct=cos(m_AD%FVW%W(iW)%PitchAndTwist(j))
+            st=sin(m_AD%FVW%W(iW)%PitchAndTwist(j))
+            cp=cos(m_AD%FVW%W(iW)%BN_phi(j))
+            sp=sin(m_AD%FVW%W(iW)%BN_phi(j))
+            call output_section(m_AD%FVW%W(iW)%BN_Cx(j), m_AD%FVW%W(iW)%BN_Cy(j), m_AD%FVW%W(iW)%BN_Cl(j), &
+                 m%X(j,k), m%Y(j,k), cp, sp, ct, st, p_AD%FVW%W(iW)%chord_LL(j), &
+                 m_AD%FVW%W(iW)%BN_Vrel(j), 0_c_int, section_out)
+            m%AllOuts([BNCn(beta,k), BNCt(beta,k)]) = section_out(3:4)
+            m%AllOuts([BNFl(beta,k), BNFd(beta,k)]) = section_out(5:6)
+            m%AllOuts([BNFn(beta,k), BNFt(beta,k)]) = section_out(7:8)
+            m%AllOuts(BNGam(beta,k)) = section_out(9)
+            m%AllOuts(BNMm(beta,k)) = m%M(j,k)
+            m%AllOuts(BNFx(beta,k)) = m%X(j,k)
+            m%AllOuts(BNFy(beta,k)) = -m%Y(j,k)
+#else
             ct=cos(m_AD%FVW%W(iW)%PitchAndTwist(j))    ! cos(theta)
             st=sin(m_AD%FVW%W(iW)%PitchAndTwist(j))    ! sin(theta)
             m%AllOuts( BNCn(   beta,k) ) = m_AD%FVW%W(iW)%BN_Cx(j)*ct + m_AD%FVW%W(iW)%BN_Cy(j)*st
@@ -584,6 +684,7 @@ CONTAINS
             m%AllOuts( BNFt(   beta,k) ) = -m%X(j,k)*st - m%Y(j,k)*ct
 
             m%AllOuts( BNGam(  beta,k) ) = 0.5_ReKi * p_AD%FVW%W(iW)%chord_LL(j) * m_AD%FVW%W(iW)%BN_Vrel(j) * m_AD%FVW%W(iW)%BN_Cl(j) ! "Gam" [m^2/s]
+#endif
          end do ! nodes
       end do ! blades
 

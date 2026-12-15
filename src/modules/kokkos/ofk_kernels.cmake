@@ -37,7 +37,8 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/circulation-solve/circulation_fastfma.cpp
   ${_ofk_dir}/src/dbemt/dbemt_step.cpp
   ${_ofk_dir}/src/bemt/bemt_projection.cpp
-  ${_ofk_dir}/src/aerodyn-setoutparam/setoutparam.cpp)
+  ${_ofk_dir}/src/aerodyn-setoutparam/setoutparam.cpp
+  ${_ofk_dir}/src/aerodyn-calc-write-output/calc_write_output.cpp)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
 set_target_properties(ofk_kernels PROPERTIES
