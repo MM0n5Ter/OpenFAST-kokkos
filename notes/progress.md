@@ -14,7 +14,7 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 
 | Item | State |
 |---|---|
-| Type views (decision #17) | done on branch `ofk-types`: generator, 9 modules / 140 types / 1,541 fields, round-trip test (`notes/types-views.md`). No routine uses them yet |
+| Type views (decision #17) | done on `main`: generator, 9 modules / 140 types / 1,541 fields, round-trip test (`notes/types-views.md`). No routine uses them yet |
 | Apply `src/modules/Aero_Dyn_Setup_Linear/patches/job1-AeroDyn.patch` to the overlay | not started. The patch is against the pin and rewrites about 8.8k lines in 5 hunks; hand merge with our shim blocks |
 | One layout and one build configuration for every port | not started. AeroAcoustics is in its own folder, AirfoilInfo is opt-in through `tests/airfoilinfo/overlay.cmake`, the setup port is patches |
 | System gates on the merged tree | partial: one `omp` build and 31/32 AeroDyn, UA and OLAF ctest cases on 2026-12-15; the full gate set has not been run |
