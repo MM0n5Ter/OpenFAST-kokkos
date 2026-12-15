@@ -1,0 +1,10 @@
+# AirfoilInfo placement and compatibility
+
+All line numbers refer to OpenFAST 12fa3fc in modules/aerodyn/src unless otherwise indicated.
+
+* Setup runs for each input airfoil. AFI_Init (AirfoilInfo.f90:70), ReadAFfile (355) and CalculateUACoeffs (827) prepare the parameter record. Keep file access, allocation and diagnostics on the host. The initialized tables are read-only during a solve.
+* BEMTUncoupled.f90:407 queries an airfoil in a residual evaluation. BEMT.f90:1381 also queries per blade node. UnsteadyAero.f90:171,278,397,609,2594,2619,2644 queries within the state and load calculations. A residual iteration or RK stage can repeat a query, so the count depends on convergence and model choice.
+* FindBoundingTables (1582) and the two lookup families (1614–1861) are device-callable. For B blades and S nodes, a pass has up to B × S independent queries, e.g. 150 for three blades with 50 stations each. Use one thread per query, with serial logarithmic bracket searches and ordered polynomial evaluation. The current public Fortran caller supplies one query, evaluated on the CPU without a device launch.
+* A caller may retain a per-airfoil device owner across steps. For T tables with n rows and c columns each, the value payload per table in doubles is n + nc + 4(n−1)c + 44, excluding descriptors and T secondary coordinates. Constant tables omit splines. A separate batch consumes 24 bytes per input and returns 72 bytes for the polar and 352 for the UA record plus status. A fused caller can instead consume the values entirely on device.
+* Legal fusion within the same query shares the bracket for identical axes and input coordinates. Never share mutable data between instances, interpolate across different airfoils or coalesce successive integrator stages. Job 1 owns caller integration and the shared build list.
+* Audit constant data, nonuniform knots, optional columns, clamped end values, logarithmic vs linear Reynolds axes, control tables, small denominators, angular wrap, separation clipping and missing UA data. Compare CPU results bitwise under matched flags. Device arithmetic has a separate numerical tolerance.

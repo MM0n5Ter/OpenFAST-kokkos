@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-28",
+  "phase": "UA startup baseline and oracle",
+  "summary": {
+    "utc": "2026-11-28T21:41:29.242938+00:00",
+    "repository": "46ebb5d355afeef91d62b859bb83d76883e8720f",
+    "openfast": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+    "r_test": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "fortran_compiler": "/Users/jw/.cache/openfast-kokkos/ua-env/bin/arm64-apple-darwin20.0.0-gfortran",
+    "python": "/Users/jw/.cache/openfast-kokkos/ua-env/bin/python",
+    "build_root": "/Users/jw/.cache/openfast-kokkos/ua-46ebb5d",
+    "scope": "UA baseline and oracle infrastructure; no production UA port yet",
+    "status": "PASS",
+    "source_sha256": {
+      "deps/openfast/modules/aerodyn/src/UnsteadyAero.f90": "565b138dec4480012eb58c8f7d4777c5d5421a55fb341b8cdee205911abcfb89",
+      "tests/unsteadyaero/l0_ua.f90": "c22e6d7d6183342c6adbbd7a1070284f9317f0c3f49d8b1d796ef7d6d3d99127",
+      "tests/unsteadyaero/CMakeLists.txt": "922665f7d26de13109065091163cfeee9ef08a851558eb701f5d7d0ea5d571e4",
+      "tests/unsteadyaero/run_local.py": "7dd00d5d39e02edcbf204cd5b95ba137702fded54272f1b521b88b5bb79741f0"
+    },
+    "baseline_build_settings": {
+      "CMAKE_Fortran_COMPILER": "/Users/jw/.cache/openfast-kokkos/ua-env/bin/arm64-apple-darwin20.0.0-gfortran",
+      "CMAKE_Fortran_FLAGS": "-march=armv8.3-a -ftree-vectorize -fPIC -fno-stack-protector -O2 -pipe -isystem /Users/jw/.cache/openfast-kokkos/ua-env/include -I/Users/jw/.cache/openfast-kokkos/ua-env/include",
+      "CMAKE_Fortran_FLAGS_RELEASE": "-O3",
+      "DOUBLE_PRECISION": "ON",
+      "OPENMP": "OFF"
+    },
+    "ua_redfreq": "PASS (UA2 and UA3)",
+    "baseline_results": "/Users/jw/.cache/openfast-kokkos/ua-46ebb5d/baseline-results.json",
+    "l0": "PASS (see oracle-tests.log for individual checks)",
+    "l0_case_messages": [
+      "PASS history model=2 amplitude=  2.0 second_ref=T steps=240",
+      "PASS history model=2 amplitude= 12.0 second_ref=T steps=240",
+      "PASS history model=3 amplitude=  2.0 second_ref=T steps=240",
+      "PASS history model=3 amplitude= 12.0 second_ref=T steps=240",
+      "PASS l0_ua ref_repeat",
+      "PASS history model=2 amplitude=  2.0 second_ref=F steps=240",
+      "PASS history model=2 amplitude= 12.0 second_ref=F steps=240",
+      "PASS history model=3 amplitude=  2.0 second_ref=F steps=240",
+      "PASS history model=3 amplitude= 12.0 second_ref=F steps=240",
+      "PASS l0_ua current",
+      "PASS multi_instance model=2",
+      "PASS multi_instance model=3",
+      "PASS l0_ua multi_instance",
+      "PASS mutation model=2 rejected=8",
+      "PASS mutation model=3 rejected=8",
+      "PASS l0_ua mutation"
+    ],
+    "elapsed_seconds": 8.495,
+    "frozen_source_status": "",
+    "r_test_status": "",
+    "final_l0_rebuilt_after_last_source_edit": true,
+    "oracle_differs_only_by_module_name": true
+  },
+  "baseline_cases": [
+    {
+      "case": "UA2",
+      "status": "PASS",
+      "samples": 60,
+      "channels": 52,
+      "all_values_finite": true,
+      "max_absolute_channel_difference_from_upstream": 8.463522593871176e-07
+    },
+    {
+      "case": "UA3",
+      "status": "PASS",
+      "samples": 60,
+      "channels": 52,
+      "all_values_finite": true,
+      "max_absolute_channel_difference_from_upstream": 8.463522593871176e-07
+    }
+  ],
+  "l0_ctest": "4/4 PASS",
+  "l0_coverage": {
+    "models": [
+      2,
+      3
+    ],
+    "steps": 240,
+    "dt_seconds": 0.008333333333333333,
+    "angle_amplitudes_deg": [
+      2,
+      12
+    ],
+    "checkpoints": {
+      "save": 64,
+      "replay_start": 65,
+      "replay_end": 96
+    },
+    "output_coefficients": [
+      "Cl",
+      "Cd",
+      "Cm",
+      "Cn",
+      "Cc"
+    ],
+    "status_and_messages_compared": true,
+    "comparator_perturbations_rejected": 16
+  },
+  "production_port_implemented": false,
+  "gpu_tested": false,
+  "cost_status": "Codex usage, billing and human minutes unavailable; not estimated"
+}

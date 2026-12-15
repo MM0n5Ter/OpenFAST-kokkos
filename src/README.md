@@ -18,6 +18,7 @@ src/
     ├── ofk_kernels.cmake        the target, and the strict/fast flag set of every translation unit
     └── src/
         ├── common/              shared by every unit: Kokkos lifetime, OFK_MODE (ofk_runtime), vector libm
+        ├── unsteadyaero/         UA per-station model kernels and Kokkos batch execution
         └── <unit>/              one directory per ported unit, same name as tests/<unit>/
 ```
 
@@ -31,6 +32,7 @@ Every change sits under `#ifdef OPENFAST_KOKKOS`. Preprocessed without it, each 
 | `FVW_Subs.f90` | induced-velocities, treecode, circulation-solve | `InducedVelocitiesAll_*`, `LiftingLineInducedVelocities`, the particle tree path, and the release of the per-instance handles (`FVW_Kokkos_Release`) |
 | `FVW.f90` | induced-velocities | `FVW_End` releases the instance's handles |
 | `FVW_Wings.f90` | circulation-solve | the `Vvar` block of `Wings_ComputeCirculationPolarData` calls `ofk_cs_*` |
+| `UnsteadyAero.f90` | unsteadyaero | Sends production double-precision model calculations to the shared UA numerical kernels |
 
 ## C++ units (`modules/kokkos/src/<unit>/`)
 
@@ -41,6 +43,7 @@ Every change sits under `#ifdef OPENFAST_KOKKOS`. Preprocessed without it, each 
 | `induced-velocities/` | `InducedVelocitiesAll_*`, `LiftingLineInducedVelocities` | `induced_velocities.cpp` (handles, lattice mirror, sources), `_pack.cpp` (device packing) | `tests/induced-velocities/unit.md` |
 | `treecode/` | `grow_tree_part`, `ui_tree_part` | `treecode_impl.hpp`, `treecode_dbuild.hpp` (device build), `_strict.cpp` / `_fast.cpp` | `tests/treecode/unit.md` |
 | `circulation-solve/` | the `Vvar` block of the circulation solve | `circulation.cpp` (handles, C API), `_body.hpp`, `_strict.cpp` / `_fast.cpp` / `_fastfma.cpp` | `tests/circulation-solve/unit.md` |
+| `unsteadyaero/` | Dynamic model families 2–7 | `attached_flow.cpp`, `continuous_rhs.cpp`, `continuous_loads.cpp`, `boeing_vertol.cpp` | [UA test results](../tests/unsteadyaero/unit.md) |
 
 Conventions (`notes/architecture.md`):
 - **One body, several translation units.** `<unit>_body.hpp` holds the physics, and each `<unit>_<mode>.cpp` compiles it with one flag set. Every TU must be listed as strict or fast in `ofk_kernels.cmake`, because nvcc contracts to FMA by default.

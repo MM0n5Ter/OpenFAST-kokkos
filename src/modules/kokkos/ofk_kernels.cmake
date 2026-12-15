@@ -22,8 +22,18 @@ endif()
 # OFK_FAST_HOST_FLAGS, OFK_FAST_FMA, OFK_FAST_VECTOR_LIBM: defined once, in src/cmake/ofk_options.cmake.
 include(${_ofk_dir}/../../cmake/ofk_options.cmake)
 separate_arguments(_ofk_fast_host_flags UNIX_COMMAND "${OFK_FAST_HOST_FLAGS}")
+set(_ofk_ua_sources
+  ${_ofk_dir}/src/unsteadyaero/continuous_rhs.cpp
+  ${_ofk_dir}/src/unsteadyaero/attached_flow.cpp
+  ${_ofk_dir}/src/unsteadyaero/boeing_vertol.cpp
+  ${_ofk_dir}/src/unsteadyaero/continuous_loads.cpp)
+add_library(ofk_ua_station OBJECT ${_ofk_ua_sources})
+target_compile_definitions(ofk_ua_station PRIVATE OFK_UA_STATION_OBJECT)
+target_link_libraries(ofk_ua_station PRIVATE Kokkos::kokkos)
 add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/common/ofk_runtime.cpp
+  ${_ofk_ua_sources}
+  $<TARGET_OBJECTS:ofk_ua_station>
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct.cpp
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_strict.cpp
   ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_fast.cpp
@@ -44,16 +54,18 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/aerodyn-calc-write-output/calc_write_output.cpp)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
-set_target_properties(ofk_kernels PROPERTIES
-  POSITION_INDEPENDENT_CODE ON   # also linked into shared libraries (C bindings)
-  CXX_STANDARD 20
-  CXX_STANDARD_REQUIRED ON
-  CXX_EXTENSIONS OFF)
-# -fno-math-errno (gfortran's default) lets sqrt inline; -fno-trapping-math matches the pin's
-# per-file flag for FVW_BiotSavart.f90 (aerodyn/CMakeLists.txt). Neither changes a value.
-# Contraction is OFF by default for every TU; only *_fast.cpp turns it on (below).
-target_compile_options(ofk_kernels PRIVATE
-  $<$<COMPILE_LANGUAGE:CXX>:-fno-math-errno -fno-trapping-math -ffp-contract=off>)
+foreach(_ofk_target ofk_kernels ofk_ua_station)
+  set_target_properties(${_ofk_target} PROPERTIES
+    POSITION_INDEPENDENT_CODE ON   # also linked into shared libraries (C bindings)
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF)
+  # -fno-math-errno (gfortran's default) lets sqrt inline; -fno-trapping-math matches the pin's
+  # per-file flag for FVW_BiotSavart.f90 (aerodyn/CMakeLists.txt). Neither changes a value.
+  # Contraction is OFF by default for every TU; only *_fast.cpp turns it on (below).
+  target_compile_options(${_ofk_target} PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-fno-math-errno -fno-trapping-math -ffp-contract=off>)
+endforeach()
 
 # The FMA switch is per translation unit (architecture.md §3). The flags are appended after
 # the target's, so -ffp-contract=fast overrides the default above for the fast TUs.
@@ -61,6 +73,9 @@ target_compile_options(ofk_kernels PRIVATE
 # (--fmad=true), so a TU in neither list would silently get FMA in device code. The pack TU of
 # induced-velocities is class B in both modes, hence "strict".
 set(OFK_STRICT_SOURCES ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_strict.cpp ${_ofk_dir}/src/induced-velocities/induced_velocities_pack.cpp ${_ofk_dir}/src/treecode/treecode_strict.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/continuous_rhs.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/attached_flow.cpp ${_ofk_dir}/src/unsteadyaero/boeing_vertol.cpp)
+list(APPEND OFK_STRICT_SOURCES ${_ofk_dir}/src/unsteadyaero/continuous_loads.cpp)
 set(OFK_FAST_SOURCES ${_ofk_dir}/src/biotsavart-direct/biotsavart_direct_fast.cpp ${_ofk_dir}/src/treecode/treecode_fast.cpp)
 set(_ofk_strict_opts -ffp-contract=off)
 if(OFK_FAST_FMA)

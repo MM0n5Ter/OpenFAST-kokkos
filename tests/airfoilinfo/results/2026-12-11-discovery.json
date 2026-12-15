@@ -1,0 +1,273 @@
+{
+  "date": "2026-12-11",
+  "partition": "interactive",
+  "openfast": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+  "r_test": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+  "compiler": "GNU Fortran and G++ 13.1.0",
+  "kokkos": "5.3.0",
+  "cuda_toolkit": "12.8.1",
+  "gpu": "NVIDIA H100 80GB HBM3",
+  "compute_capability": "9.0",
+  "driver": "590.48.01",
+  "jobs": [
+    {
+      "slurm_id": 8345902,
+      "state": "FAILED",
+      "elapsed_seconds": 35,
+      "allocated_cpus": 6,
+      "node": "gpu101",
+      "h100_count": 0
+    },
+    {
+      "slurm_id": 8345903,
+      "state": "FAILED",
+      "elapsed_seconds": 88,
+      "allocated_cpus": 6,
+      "node": "gpu317",
+      "h100_count": 1
+    },
+    {
+      "slurm_id": 8346177,
+      "state": "COMPLETED",
+      "elapsed_seconds": 16,
+      "allocated_cpus": 2,
+      "node": "gpu101",
+      "h100_count": 0
+    },
+    {
+      "slurm_id": 8346345,
+      "state": "COMPLETED",
+      "elapsed_seconds": 33,
+      "allocated_cpus": 6,
+      "node": "gpu101",
+      "h100_count": 0
+    },
+    {
+      "slurm_id": 8346346,
+      "state": "COMPLETED",
+      "elapsed_seconds": 69,
+      "allocated_cpus": 6,
+      "node": "gpu317",
+      "h100_count": 1
+    },
+    {
+      "slurm_id": 8346748,
+      "state": "COMPLETED",
+      "elapsed_seconds": 39,
+      "allocated_cpus": 6,
+      "node": "gpu101",
+      "h100_count": 0
+    },
+    {
+      "slurm_id": 8346749,
+      "state": "COMPLETED",
+      "elapsed_seconds": 71,
+      "allocated_cpus": 6,
+      "node": "gpu317",
+      "h100_count": 1
+    }
+  ],
+  "allocated_core_hours": 0.5672222222222222,
+  "allocated_h100_hours": 0.06333333333333334,
+  "billing": "No monetary rate supplied. Allocation totals include failed and diagnostic jobs.",
+  "early_runs": "8345902 and 8345903 found a host setup difference in the last bits; device queries passed. 8346177 isolated the glibc vector sin/cos behavior. 8346345 and 8346346 passed 11/11.",
+  "final_openmp": {
+    "job": 8346748,
+    "ctests_passed": 12,
+    "ctests_total": 12,
+    "additional_runs_with_4_threads": [
+      "single",
+      "multi_re",
+      "multi_user",
+      "columns",
+      "ua360"
+    ]
+  },
+  "final_cuda": {
+    "job": 8346749,
+    "ctests_passed": 12,
+    "ctests_total": 12,
+    "backend": "Cuda"
+  },
+  "oracle_case_counts_initializations_and_queries": {
+    "single": [
+      10,
+      3130
+    ],
+    "multi_re": [
+      6,
+      6546
+    ],
+    "multi_user": [
+      6,
+      3449
+    ],
+    "columns": [
+      4,
+      336
+    ],
+    "errors": [
+      8,
+      2
+    ],
+    "ua360": [
+      2,
+      1404
+    ]
+  },
+  "extra_candidate_only_guards": 2,
+  "device_cases": [
+    "single",
+    "multi_re",
+    "multi_user",
+    "columns",
+    "ua360"
+  ],
+  "queries_per_device_case": 1024,
+  "fields_per_query": 53,
+  "launches_per_case": 2,
+  "device_tolerance": "abs(candidate-reference)/max(1,abs(reference)) <= 1e-12, finite, plus bitwise repeat on the second launch",
+  "max_scaled_error_by_case_openmp_one_thread": {
+    "single": 0,
+    "multi_re": 0,
+    "multi_user": 0,
+    "columns": 0,
+    "ua360": 0
+  },
+  "max_scaled_error_by_case_cuda": {
+    "single": 0,
+    "multi_re": 0,
+    "multi_user": 0,
+    "columns": 0,
+    "ua360": 0
+  },
+  "cpu_protocol": "One OpenMP thread; a sample is 204800 consecutive pairs of public polar and UA queries. One warmup, then seven trials with alternating order. Excludes file I/O and setup, includes host shims. No GPU performance measurement.",
+  "cpu_lookup_timings": {
+    "single": {
+      "pin_port_ns_samples": [
+        [
+          180.1678,
+          179.0282
+        ],
+        [
+          180.3059,
+          179.0137
+        ],
+        [
+          180.2394,
+          179.0119
+        ],
+        [
+          180.2502,
+          179.0337
+        ],
+        [
+          180.1237,
+          179.0373
+        ],
+        [
+          180.0835,
+          179.0843
+        ],
+        [
+          180.071,
+          178.9948
+        ]
+      ],
+      "pin_median_ns": 180.1678,
+      "port_median_ns": 179.0282,
+      "port_over_pin": 0.9936747853945045
+    },
+    "multi_re": {
+      "pin_port_ns_samples": [
+        [
+          726.9992,
+          491.7263
+        ],
+        [
+          725.0764,
+          491.6946
+        ],
+        [
+          723.92,
+          491.7431
+        ],
+        [
+          726.5831,
+          491.7386
+        ],
+        [
+          728.8751,
+          491.7383
+        ],
+        [
+          726.6451,
+          491.7739
+        ],
+        [
+          725.8421,
+          491.9099
+        ]
+      ],
+      "pin_median_ns": 726.5831,
+      "port_median_ns": 491.7386,
+      "port_over_pin": 0.6767823253802628
+    },
+    "multi_user": {
+      "pin_port_ns_samples": [
+        [
+          657.309,
+          435.2403
+        ],
+        [
+          657.98,
+          435.1518
+        ],
+        [
+          656.5622,
+          435.0231
+        ],
+        [
+          658.9929,
+          435.1172
+        ],
+        [
+          658.4624,
+          435.0017
+        ],
+        [
+          657.9856,
+          435.0545
+        ],
+        [
+          658.5348,
+          435.1928
+        ]
+      ],
+      "pin_median_ns": 657.9856,
+      "port_median_ns": 435.1172,
+      "port_over_pin": 0.661286812355772
+    }
+  },
+  "uploaded_source_manifest_sha256": "3f70a0a072600f3f759f5fef722a78e3bada1ae0fdf084e384646da7caa3d204",
+  "tested_files_sha256": {
+    "src/modules/aerodyn/src/AirfoilInfo.f90": "ae3a6c0ef7009c624520740cdff7f6500f93d9a3948e92d6860193e15e3b1e15",
+    "src/modules/kokkos/src/airfoilinfo/afi.cmake": "6238c6c40b602300eeab0d38931898460c558a112ce50f1eed166976b0cbe9c1",
+    "src/modules/kokkos/src/airfoilinfo/airfoilinfo.hpp": "a17d5eb9e5571dcfdeef6e845e45b41a5c20da9edcbea05fef7292cab922170e",
+    "src/modules/kokkos/src/airfoilinfo/device.hpp": "f87843a1ceb1e4ee8924ed574dc783eacbbd73cadb2cce825f211962b8861218",
+    "src/modules/kokkos/src/airfoilinfo/lookup.cpp": "814fb3a8ce3d8c2b697e2bd652bcdef5bb80ddb837dae3d3f0fea0266ab61740",
+    "src/modules/kokkos/src/airfoilinfo/reader.cpp": "910ade5a692d9090d4ba706ee4841b752d79105689ea1e4ea48bc61c8db387bb",
+    "src/modules/kokkos/src/airfoilinfo/reader.hpp": "f23e95d011a451a2fedc90ddb7e95d71b3a00705086d1cc28f8de5b6b6aa88db",
+    "src/modules/kokkos/src/airfoilinfo/setup.cpp": "3e50de5f396df6754fc28df2f66f8d41d7dc9cca4975cb9b957f25e54386b8df",
+    "src/modules/kokkos/src/airfoilinfo/setup.hpp": "b47c3dc67311e1ef5fff6a730b4ed0423464acd4377cf4011907aa398b0c3af5",
+    "tests/airfoilinfo/CMakeLists.txt": "30024141ae976f514a083be8fbfdb3e5a5e7e0f65f699e9be5a9e48931b0dd21",
+    "tests/airfoilinfo/bad_endpoints.dat": "56c67d9b40a7d546cc6b74e195545a9100c0bc371b02e4424f07d1979817e026",
+    "tests/airfoilinfo/discovery.sh": "9f40879f67953996b2fdf80a7293ea3dd2462c16342166eb7a78a83f515a57ad",
+    "tests/airfoilinfo/l0_afi.f90": "c7892fa103ad4b9834e510420840aa91eddf70b4421cd2e85455cb0856d16bad",
+    "tests/airfoilinfo/l0_device.cpp": "f8b4d7e78de2f220e02bb17c7e975b5a5a41c56cac559fd2c9ea998da8837a08",
+    "tests/airfoilinfo/l0_device.f90": "b5dc1ff0d1e8f05b98f0114a8744218ba160d4fe2fe2cc8c0e9673e84c682529",
+    "tests/airfoilinfo/mixed.dat": "5e7499dba2c7b0f620516e110c15b1b561fecf07b6ee363a2804b3b78ca60884",
+    "tests/airfoilinfo/overlay.cmake": "93a17facc1fc56f77c08e7da87219bd50995c0d88f03edda38036f69bda5a23b",
+    "tests/airfoilinfo/time_afi.f90": "e0b2ae5796374190104bad49eb940acd124d9a66ac0c39f868d391d13168466d"
+  }
+}
