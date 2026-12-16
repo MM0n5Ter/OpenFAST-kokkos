@@ -341,3 +341,21 @@ short BAR routine showed a small increase. P3, P5 and P6 have no
 device path in this unit. Local raw evidence is under build-nodal-timing
 in timings.csv, summary.csv and stage/stage.csv. The disposable timing
 launchers are build-job4-nodal-analysis/perf.py and stage.py.
+
+## Integration on 4a74044, 2026-12-15
+
+Local port 821e74d includes the upstream type views and ad-glue.
+The source, tests and pre-sync evidence of the nodal unit were preserved.
+The build list includes both the new nodal evaluator and upstream ad_glue.cpp.
+A fresh GNU OpenMP R8 Release driver linked with Kokkos 5.3.0. With
+four OpenMP threads and one OpenBLAS thread, the four compare_driver.py
+decks ran with each combination of OFK_MODE=strict or fast and OFK_ADG
+unset or fortran. The latter switch changes the caller only.
+
+All 16 runs matched their same-mode counterpart across the two callers,
+including headers, units and ES26.17E3 data. Both strict paths matched
+the archived 12fa3fc outputs. Both fast paths matched the prior fast
+driver outputs, including the 352 known OLAF differences relative to
+the pin. The first was AB1N001Vindx on data row 2. Local evidence is in
+build-nodal-sync/smoke.log. The 209-case table, L0b and timings above
+refer to the pre-sync build. The full suite was not repeated on 4a74044.
