@@ -20,6 +20,7 @@ These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` w
 - [olaf-unit4.md](olaf-unit4.md): **the host-time profile after units 1–3 and the choice of unit 4**: the circulation solve (F10-B) and the wind-point host work come first; residency is deferred
 - [aerodyn-step-placement.md](aerodyn-step-placement.md): **unit 5, AeroDyn per-step physics (`AeroDyn.f90`)**: measured profile on BEM glue/driver, MHK and OLAF cases, placement (host space except tower influence on the OLAF wind points), the data-access choice, the audit list, the split into six sub-units with order, and the ownership/merge protocol for `AeroDyn.f90` and the Kokkos CMake list
 - [types-views.md](types-views.md): **C++ access to the registry types**: Fortran owns the data, generated views give typed C++ access to the same memory; generator, usage in a shim, rules, test
+- [benchmarks.md](benchmarks.md): **the three benchmark applications** for the final presentation (elliptical wing, flow past a cylinder, NREL Phase VI + BAR), what each delivers, metrics, and work packages with resources.
 - [harness.md](harness.md): **how to build the test harness for each translated file or library**: L0 oracle tests, regression, API checks and performance runs
 - [bemt-dbemt-placement.md](bemt-dbemt-placement.md): initial BEMT/DBEMT call graph, placement and differential-test audit
 - [aerodyn-setoutparam-placement.md](aerodyn-setoutparam-placement.md) records the Job 4 channel-selection contract and proposed L0 cases.
