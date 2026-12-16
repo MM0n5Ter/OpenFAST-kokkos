@@ -18,7 +18,7 @@ Why two decks in benchmark 3: Phase VI has the measurements but is small (two bl
 
 Not chosen: the NREL 5 MW (definition only, no measurement; kept as a regression case), MEXICO and DanAero (data access restricted), IEA 15 MW (code-to-code only).
 
-**Open for the user:** whether benchmark 2 is acceptable as the "cylinder flow" case. It is the literal potential flow past a cylinder, evaluated at the blade nodes; it is not a viscous wake simulation, which this code cannot do.
+**Confirmed by the user (2026-12-15):** benchmark 2 is the "cylinder flow" case. It is the literal potential flow past a cylinder, evaluated at the blade nodes; it is not a viscous wake simulation, which this code cannot do.
 
 ## 2. What each benchmark delivers
 
