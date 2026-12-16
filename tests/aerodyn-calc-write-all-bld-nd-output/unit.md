@@ -14,7 +14,7 @@ and acceptance criteria.
 | --- | --- |
 | Placement L1–L4 and fusion F1–F5 | The solver produces the source values. The unit reads host-owned state and writes requested channels in the existing host buffer. The implementation has no fusion or residency change. |
 | API A1–A8 | CPU interfaces, symbols, Windows DLL exports, multi-instance driver and fallback checks passed on the paths below. A7 is inapplicable. A8 has CPU evidence only. |
-| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 had no new failures across 209 tests. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
+| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 and both post-sync strict runs had no new failures across 209 tests after retries. The raw repeat had one extra initialization failure. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
 | Performance P1–P6 | P1 reported below. P2 and P4 pass by paired medians. No device allocations or transfers. |
 
 ## Frozen self-differential on 2026-12-15
@@ -359,3 +359,63 @@ driver outputs, including the 352 known OLAF differences relative to
 the pin. The first was AB1N001Vindx on data row 2. Local evidence is in
 build-nodal-sync/smoke.log. The 209-case table, L0b and timings above
 refer to the pre-sync build. The full suite was not repeated on 4a74044.
+
+## Post-sync CPU strict regression on f402f20
+
+Local branch `codex/nodal-main` includes upstream `afd8249`. The merge
+leaves `src/` unchanged from `c23004f`. Compare the archived Phase 3
+`12fa3fc` build with the same r-test revision `dfb039d`, GNU 16.2.0
+on Windows, Release R8 and Fortran OpenMP off. The overlay uses Kokkos
+5.3.0 OpenMP, `OFK_MODE=strict`, one OpenMP thread, one OpenBLAS thread
+and `OMP_PROC_BIND=false`. Run `ctest -j8 -E '^ofk_'` twice on the overlay.
+The [case matrix](strict-main-results.csv) retains the raw verdicts
+and the verdicts after targeted retries. Counts exclude three overlay-only
+tests. No common case was skipped.
+
+| Build | Raw pass | Raw fail | Verified pass | Verified fail |
+| --- | ---: | ---: | ---: | ---: |
+| Pin, archived | 185 | 24 | 199 | 10 |
+| Strict, first | 185 | 24 | 199 | 10 |
+| Strict, repeat | 184 | 25 | 199 | 10 |
+
+Both rounds used the pin retry environment for the same 16 Python cases.
+Fourteen recovered. In round one, `py_seastate_1` exited 10 in the batch
+and 1 in isolation. Its isolated comparison and `py_ifw_turbsimff`
+reproduced the pin's comparator errors. Their output text agreed after
+timestamp removal. First-round follow-up also matched the pin for the
+OC4 jacket channel data, MHK RM1 floating linearization and both SubDyn
+cable cases after excluding descriptive headers. `md_VIV` passed.
+
+The repeat had one additional raw failure. `5MW_MRSemi_DLL_WSt_WavesIrr`
+hit EOF reading the shared AeroDyn blade file during initialization.
+The file's subsequent SHA-256 matched the source. The registered command
+with the same executable and an isolated input tree passed. The cause
+remains unresolved. R6 has zero additional failures after verification
+in either round. The raw repeat still records the transient failure.
+
+For R7, restrict comparison to 113 fresh `.outb` paths from the first
+round to exclude pre-existing files. All matched the pin with
+`cmp_outb.py`. The repeat produced 104 matching paths directly, eight
+from Python retries and one from isolated MRSemi. All 113 matched the
+first round at stored channel precision. This check cannot establish
+bitwise identity of unquantized working arrays.
+
+### Platform and coverage limits
+
+The unmodified Windows link failed on POSIX setenv and unsetenv in
+`ofk_ad_glue_resid_test`. A build-local CMake wrapper includes the overlay
+and defers adding a C source to that test executable alone. It implements
+setenv via _putenv_s with the overwrite guard and unsetenv via _putenv_s
+with an empty value. No library or solver uses this adapter. The isolated
+`ad_BAR_SineMotion` check matched 106 channels and 30 x 3 residuals.
+The type-view and ad-glue error tests passed under CTest. For the POSIX
+regeneration check, a disposable generator copy used the pin's input path
+directly. All 36 files matched after newline normalization. This is a
+manual equivalent check. DLL export names and ordinals agreed at ten
+paths including two staged copies.
+
+Local evidence under `build-nodal-main-omp/` includes `results.xml`,
+`repeat.xml`, `isolated.log`, `first-pin.log` and `repeat-verified.log`.
+The full merged-tree OFF, omp-fast, fomp-strict and CUDA runs remain
+open. Check the cluster gate revision before reusing results. Resolve
+the Windows test link with the ad-glue owner. Earlier R2 limits remain.

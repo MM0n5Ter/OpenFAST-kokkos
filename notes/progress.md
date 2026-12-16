@@ -69,3 +69,5 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | 2026-12-15 | `unit5-aerodyn-step` and `codex/airfoilinfo` merged into `main` and pushed (`b436339`); AirfoilInfo guard fixed for the standard build. |
 | 2026-12-15 | Decision #17; type views generated and tested on branch `ofk-types`. |
 | 2026-12-15 | Type views merged into `main` and pushed. Unit `ad-glue`: the per-step glue in C++ on the views. |
+| 2026-12-15 | **branch** `codex/nodal-main`, local `f402f20` includes `afd8249`. [All-blade node output](../tests/aerodyn-calc-write-all-bld-nd-output/unit.md) passed the comparative CPU strict regression after retries. One transient repeat failure is recorded. Other system configurations remain open. |
+| 2026-12-15 | Benchmark 2 (package B, cylinder flow) assigned to Haokun Wu and deferred. Coordinate Phase VI measurements with package C when scheduled. |
