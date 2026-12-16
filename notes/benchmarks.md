@@ -91,7 +91,7 @@ Packages A–D are the application jobs and are independent of each other. Each 
 
 ### E. Common harness (this repo's agent)
 
-`benchmarks/run.sh` (one case, one tree, one configuration → a run directory), `compare.py` (the metrics of §3 from two run directories and an optional reference table), `plot.py` (the standard figures), and the layout check. Packages A–D then only add decks, reference data and case-specific plots.
+`benchmarks/run.sh` (one case, one tree, one configuration → a run directory) and `benchmarks/compare.py` (the port-against-pin metrics of §3 from two run directories) exist and were tried on one case. Still to write: the comparison against a reference table, `plot.py` (the standard figures) and the layout check. Packages A–D then only add decks, reference data and case-specific plots.
 
 ### F. Wake convection on the GPU (this repo's agent)
 
