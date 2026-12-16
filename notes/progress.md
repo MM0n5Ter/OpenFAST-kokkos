@@ -1,6 +1,6 @@
 # Progress tracker: AeroDyn module to C++
 
-Updated 2026-12-15. Update this file whenever a unit changes state or a branch is merged.
+Updated 2026-12-16. Update this file whenever a unit changes state or a branch is merged.
 Line counts are from the pin (`deps/openfast` at `12fa3fc`, `wc -l`). The per-routine split of
 `AeroDyn.f90` is an estimate made by hand from the routine list, not a script output.
 
@@ -71,3 +71,4 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | 2026-12-15 | Type views merged into `main` and pushed. Unit `ad-glue`: the per-step glue in C++ on the views. |
 | 2026-12-15 | **branch** `codex/nodal-main`, local `f402f20` includes `afd8249`. [All-blade node output](../tests/aerodyn-calc-write-all-bld-nd-output/unit.md) passed the comparative CPU strict regression after retries. One transient repeat failure is recorded. Other system configurations remain open. |
 | 2026-12-15 | Benchmark 2 (package B, cylinder flow) assigned to Haokun Wu and deferred. Coordinate Phase VI measurements with package C when scheduled. |
+| 2026-12-16 | **branch** `codex/nodal-main` completed the remaining CPU runs. [OFF and omp-fast pass R6](../tests/aerodyn-calc-write-all-bld-nd-output/unit.md). The fomp-strict AeroDyn test abort also reproduces on upstream `afd8249`. Team Slurm results are unconfirmed and branch CUDA coverage remains open. |

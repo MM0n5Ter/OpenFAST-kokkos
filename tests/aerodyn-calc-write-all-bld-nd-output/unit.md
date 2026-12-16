@@ -14,7 +14,7 @@ and acceptance criteria.
 | --- | --- |
 | Placement L1–L4 and fusion F1–F5 | The solver produces the source values. The unit reads host-owned state and writes requested channels in the existing host buffer. The implementation has no fusion or residency change. |
 | API A1–A8 | CPU interfaces, symbols, Windows DLL exports, multi-instance driver and fallback checks passed on the paths below. A7 is inapplicable. A8 has CPU evidence only. |
-| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 and both post-sync strict runs had no new failures across 209 tests after retries. The raw repeat had one extra initialization failure. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
+| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 and both post-sync strict runs had no new failures across 209 tests after retries. The raw repeat had one extra initialization failure. OFF and omp-fast passed R6. The fomp-strict AeroDyn unit test aborts on both upstream and this branch. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
 | Performance P1–P6 | P1 reported below. P2 and P4 pass by paired medians. No device allocations or transfers. |
 
 ## Frozen self-differential on 2026-12-15
@@ -416,6 +416,96 @@ paths including two staged copies.
 
 Local evidence under `build-nodal-main-omp/` includes `results.xml`,
 `repeat.xml`, `isolated.log`, `first-pin.log` and `repeat-verified.log`.
-The full merged-tree OFF, omp-fast, fomp-strict and CUDA runs remain
-open. Check the cluster gate revision before reusing results. Resolve
+At this point OFF, omp-fast, fomp-strict and CUDA were still open. Check the cluster gate revision before reusing results. Resolve
 the Windows test link with the ad-glue owner. Earlier R2 limits remain.
+
+## Remaining CPU system runs on b1bbe7b, 2026-12-16
+
+**R6 passes for OFF and omp-fast. R6 is blocked for fomp-strict.**
+The [per-case results](cpu-gates.csv) cover the same 209 names with no
+skips. The earlier omp-strict runs and standard pin results were reused.
+The local source matches f402f20. All runs used the Windows Release R8
+toolchain above and r-test dfb039d. CTest used `-j8 --timeout 5400 -E '^ofk_'`
+with one OpenMP and one OpenBLAS thread and `OMP_PROC_BIND=false`.
+The fomp pin is an additional unmodified 12fa3fc build with Fortran OpenMP
+on. The gate script's standard pin has Fortran OpenMP off.
+
+| CSV prefix | Fortran OpenMP | Kokkos | Raw pass / fail | Verified pass / fail | New failures vs standard pin |
+| --- | --- | --- | --- | --- | --- |
+| pin (archived) | off | off | 185 / 24 | 199 / 10 | — |
+| goff (overlay OFF) | off | off | 185 / 24 | 199 / 10 | 0 |
+| fast (omp-fast) | off | OpenMP fast | 185 / 24 | 199 / 10 | 0 |
+| gpin (fomp pin) | on | off | 185 / 24 | 199 / 10 | 0 |
+| gfomp (fomp-strict) | on | OpenMP strict | 184 / 25 | 198 / 11 | 1 |
+
+Each new tree retried only the 16 known Python dependency failures using
+the pin's dependency environment. The CSV records retry exits and leaves
+unattempted retries blank. OFF WaveTank initially exited 10 due to missing
+DLLs. Staging the local WaveTank and MoorDyn static binding DLLs under
+`modules/wavetanktesting` as on the pin allowed the isolated retry to pass.
+The two OpenMP overlay modes passed both additional CTests for type views
+and ad-glue error handling. The earlier generator check still applies.
+The fomp build used the same Windows residual-test-only adapter as above.
+OLAF cases have no new failures. MRSemi, MHK RM1 Fixed and md_VIV passed
+in all three requested configurations.
+
+### fomp-strict failure and controls
+
+Both pins pass `aerodyn_utest`. Both the local overlay and an independent
+build of that target from upstream `afd8249` abort with
+`Kokkos::OpenMP instances can only be created outside OpenMP regions!`.
+The latter build excludes this branch's nodal port. Symbolizing both
+backtraces gives the same path from the test-drive OpenMP loop
+(pin `unit_tests/test-drive/testdrive.F90:337-338`) through
+`Test_BiotSavart_Sgmt` (pin `modules/aerodyn/src/FVW_Tests.f90:234`),
+`ui_seg`, `ofk_biotsavart_direct_ui_seg_r8` and `ofk::ensure_initialized`
+(overlay `src/modules/kokkos/src/common/ofk_runtime.cpp:48`).
+The abort occurs before any nodal output call.
+
+Changing only the test-drive object to omit `-fopenmp` in a separate
+diagnostic executable passed with the original OpenMP solver and kernels.
+Early Kokkos initialization alone instead hit the nested parallelism
+limit. Early initialization together with `OMP_MAX_ACTIVE_LEVELS=2`
+passed. These diagnostics do not replace the registered CTest verdict.
+Coordinate a test-runner fix with the runtime owner and recheck the
+unmodified registered test after a fix. No production change was made.
+
+### Channel comparison
+
+The 113 fresh output paths in each configuration were paired with the
+archived pin using `cmp_outb.py`. OFF and fomp-strict each matched all
+113 at stored precision. The direct fomp-strict comparison with the
+Fortran OpenMP pin also matched 113/113. Fast matched 106/113. The
+remaining files are listed below. The metric is maximum absolute
+difference divided by the file-wide maximum absolute pin value, including
+time. It is neither a per-channel relative bound nor a full-precision
+R8 trajectory check.
+
+| Fast case | Files | Max relative difference | Channel at max absolute difference |
+| --- | ---: | ---: | --- |
+| 5MW_Land_QuadRotor_DLL_WSt_OLAF | 1 | 1.58e-5 | M1N1MKye |
+| MHK_RM1_Floating_MR | 1 | 1.07e-6 | M14N4MKye |
+| 5MW_MRSemi_DLL_WSt_WavesIrr | 1 | 5.28e-9 | HydroMzi |
+| HelicalWake_OLAF (solver and Python) | 2 | 8.32e-15 | RtAeroMzh |
+| EllipticalWing_OLAF (solver and Python) | 2 | 2.42e-18 | AB1N039Phi |
+
+QuadRotor and MRSemi disable all-blade node output. For EllipticalWing
+the largest absolute difference was 1.42e-14 at 100 s. The system
+comparison does not isolate a producer from its output conversion.
+The L0 and captured-state tests remain the direct equivalence evidence.
+
+### Team gate status checked on 2026-12-16
+
+The upstream ledger at `7a0232e` lists main1 CPU 2827131, H100 2827132
+and comparison 2827133 as submitted with results pending. Upstream main
+remained `afd8249`. No completion report was found in the repository,
+GitHub issues or push workflows for `4a74044` and `afd8249`. The cluster
+result directory and Slurm accounting were unavailable here. Confirm
+the tested SHA in the job logs, check both CUDA modes and the comparison
+report, then obtain CUDA coverage of this branch. Upstream main lacks
+the nodal port. Neither upstream submission nor local CPU results close
+CUDA acceptance. The earlier R2 limitations remain.
+
+Local evidence in `build-nodal-gates/` includes per-tree CTest and retry
+logs, `pin-first.cmp`, `fast.details`, `fomp-pair.cmp`, `up.log`, `stack.log`,
+`serial.log`, `early.log` and `early2.log`.
