@@ -24,3 +24,4 @@ These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` w
 - [bemt-dbemt-placement.md](bemt-dbemt-placement.md): initial BEMT/DBEMT call graph, placement and differential-test audit
 - [aerodyn-setoutparam-placement.md](aerodyn-setoutparam-placement.md) records the Job 4 channel-selection contract and proposed L0 cases.
 - [aerodyn-calc-write-output-placement.md](aerodyn-calc-write-output-placement.md) records the Job 4 ordinary-output interface, state ownership and proposed L0 cases.
+- [aerodyn-calc-write-all-bld-nd-output-placement.md](aerodyn-calc-write-all-bld-nd-output-placement.md) records the Job 4 all-blade-node interface and L0 plan.

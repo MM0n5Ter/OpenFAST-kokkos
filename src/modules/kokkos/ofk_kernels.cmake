@@ -52,6 +52,7 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/bemt/bemt_projection.cpp
   ${_ofk_dir}/src/aerodyn-setoutparam/setoutparam.cpp
   ${_ofk_dir}/src/aerodyn-calc-write-output/calc_write_output.cpp
+  ${_ofk_dir}/src/aerodyn-calc-write-all-bld-nd-output/nodal_output.cpp
   ${_ofk_dir}/src/ad-glue/ad_glue.cpp)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
