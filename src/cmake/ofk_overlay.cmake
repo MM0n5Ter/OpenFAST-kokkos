@@ -134,6 +134,13 @@ function(_ofk_overlay_apply)
     # add_subdirectory(), so the target is include()d into OpenFAST's top-level directory; it then
     # sees exactly the directory settings a subdirectory added here would inherit.
     include("${OFK_SRC}/modules/kokkos/ofk_kernels.cmake")
+    # test-drive's parallel=.false. still enters a serialized OpenMP region.
+    # Kokkos::OpenMP must initialize outside it. Keep OpenMP on the code under test.
+    if(OPENMP AND "OPENMP" IN_LIST Kokkos_DEVICES AND TARGET testdrivelib
+       AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+      set_property(SOURCE "${CMAKE_SOURCE_DIR}/unit_tests/test-drive/testdrive.F90"
+                   TARGET_DIRECTORY testdrivelib APPEND PROPERTY COMPILE_OPTIONS -fno-openmp)
+    endif()
     # Device-enabled builds retain all compiler/runtime link requirements of their backend.
     set(_device_backends ${Kokkos_DEVICES})
     list(REMOVE_ITEM _device_backends SERIAL OPENMP)

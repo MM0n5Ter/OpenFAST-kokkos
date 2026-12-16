@@ -14,7 +14,7 @@ and acceptance criteria.
 | --- | --- |
 | Placement L1–L4 and fusion F1–F5 | The solver produces the source values. The unit reads host-owned state and writes requested channels in the existing host buffer. The implementation has no fusion or residency change. |
 | API A1–A8 | CPU interfaces, symbols, Windows DLL exports, multi-instance driver and fallback checks passed on the paths below. A7 is inapplicable. A8 has CPU evidence only. |
-| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 and both post-sync strict runs had no new failures across 209 tests after retries. The raw repeat had one extra initialization failure. OFF and omp-fast passed R6. The fomp-strict AeroDyn unit test aborts on both upstream and this branch. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
+| Regression R1–R7 | CPU L0 and 204 captured calls passed. Phase 3 and both post-sync strict runs had no new failures across 209 tests after retries. The raw repeat had one extra initialization failure. OFF and omp-fast passed R6. The local GNU fomp-strict R6 blocker cleared on targeted retest. The original failure remains in the matrix. R2 has an invalid pin read and residual fixture gaps. CUDA is unverified. |
 | Performance P1–P6 | P1 reported below. P2 and P4 pass by paired medians. No device allocations or transfers. |
 
 ## Frozen self-differential on 2026-12-15
@@ -421,7 +421,7 @@ the Windows test link with the ad-glue owner. Earlier R2 limits remain.
 
 ## Remaining CPU system runs on b1bbe7b, 2026-12-16
 
-**R6 passes for OFF and omp-fast. R6 is blocked for fomp-strict.**
+**Before the test-drive fix**, OFF and omp-fast passed R6 and fomp-strict failed R6.
 The [per-case results](cpu-gates.csv) cover the same 209 names with no
 skips. The earlier omp-strict runs and standard pin results were reused.
 The local source matches f402f20. All runs used the Windows Release R8
@@ -467,8 +467,7 @@ diagnostic executable passed with the original OpenMP solver and kernels.
 Early Kokkos initialization alone instead hit the nested parallelism
 limit. Early initialization together with `OMP_MAX_ACTIVE_LEVELS=2`
 passed. These diagnostics do not replace the registered CTest verdict.
-Coordinate a test-runner fix with the runtime owner and recheck the
-unmodified registered test after a fix. No production change was made.
+The registered retest after the build fix is recorded below.
 
 ### Channel comparison
 
@@ -509,3 +508,35 @@ CUDA acceptance. The earlier R2 limitations remain.
 Local evidence in `build-nodal-gates/` includes per-tree CTest and retry
 logs, `pin-first.cmp`, `fast.details`, `fomp-pair.cmp`, `up.log`, `stack.log`,
 `serial.log`, `early.log` and `early2.log`.
+
+## GNU fomp-strict targeted retest, 2026-12-16
+
+**Local CPU R6 passes after the test-drive fix.** The original
+[campaign matrix](cpu-gates.csv) retains the 198/11 result on 715e591.
+Only `aerodyn_utest` differed from the matched pin. Substituting its
+one-thread retest gives 199 passes and the same ten failures as the pin.
+This combines earlier results with one targeted retest. No full suite
+was rerun.
+
+The pin requests serial dispatch at
+`modules/aerodyn/tests/aerodyn_utest.F90:24`. The OpenMP loop at
+`unit_tests/test-drive/testdrive.F90:337-338` still enters a serialized
+region. The overlay appends `-fno-openmp` only to the shared test-drive
+runner source when GNU Fortran OpenMP and Kokkos OpenMP are both enabled.
+This serializes test-drive dispatch for its consumers. Comparing Ninja
+commands confirmed only the preprocessing and compilation of
+`testdrive.F90` changed among compile steps. FVW Biot-Savart, the
+Kokkos strict kernel and the AeroDyn test driver retain `-fopenmp`.
+
+In the original Release R8 fomp tree, rebuild target `aerodyn_utest` and
+run `ctest -R '^aerodyn_utest$' --output-on-failure` with
+`OFK_MODE=strict`, `OMP_PROC_BIND=false` and `OPENBLAS_NUM_THREADS=1`.
+The registered test passed with `OMP_NUM_THREADS=1` (R6) and 4 (additional
+check). Neither run used the early-init diagnostic executable or a
+nested-level override. Local evidence is in `build-nodal-gates/fix/`
+and `build-nodal-gfomp/fomp-fix{,-t4}.xml`.
+
+The follow-up check found main still at `afd8249` and no published
+completion logs for CPU 2827131, H100 2827132 or comparison 2827133.
+Slurm and the cluster output directory remain unavailable here. The
+team system verdict and branch CUDA validation remain unverified.
