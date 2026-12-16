@@ -43,6 +43,10 @@ module AeroDyn
 #ifdef OPENFAST_KOKKOS
    use, intrinsic :: iso_c_binding, only: c_ptr, c_f_pointer  ! OpenFAST-kokkos unit 5 S4 (bemt-inputs)
 #endif
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_char, c_associated  ! OpenFAST-kokkos unit ad-glue
+   use AeroDyn_Views, only: ofk_handle, ofk_views_anchor_AeroDyn  ! type views (notes/types-views.md)
+#endif
    
    implicit none
    private
@@ -146,6 +150,11 @@ module AeroDyn
 #ifdef OPENFAST_KOKKOS
    ! OpenFAST-kokkos unit 5 S5 (rotor-outputs): the C API of the rotor-outputs kernels (tests/rotor-outputs/unit.md)
 #include "rotor-outputs/ofk_rotor_outputs.inc"
+   ! OpenFAST-kokkos unit ad-glue: the per-step glue in C++ on the type views (tests/ad-glue/unit.md)
+#include "ad-glue/ofk_ad_glue.inc"
+   type, bind(C) :: ofk_adg_consts_t   ! struct Consts in ad_glue.cpp
+      integer(c_int) :: ErrID_None, AbortErrLev, ErrMsgLen, WakeMod_FVW, TwrAero_none, GSAero_none, MHK_None
+   end type ofk_adg_consts_t
 #ifdef OPENFAST_DOUBLE_PRECISION
 #define OFK_RO_BEMT ofk_ro_bemt_r8
 #define OFK_RO_FVW ofk_ro_fvw_r8
@@ -2901,6 +2910,15 @@ subroutine AD_CalcOutput( t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, 
    real(ReKi), allocatable                      :: ofkV(:,:)
 #endif
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      iR = -1
+      if (present(NeedWriteOutput)) iR = merge(1, 0, NeedWriteOutput)
+      call ofk_adg_AD_CalcOutput(t, ofk_handle(u), ofk_handle(p), ofk_handle(x), ofk_handle(xd), ofk_handle(z), &
+                                 ofk_handle(OtherState), ofk_handle(y), ofk_handle(m), iR, ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -3023,6 +3041,16 @@ subroutine RotCalcOutput( t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, OtherSta
    character(*), parameter                      :: RoutineName = 'RotCalcOutput'
    LOGICAL                                      :: CalcWriteOutput
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      ErrStat2 = -1
+      if (present(NeedWriteOutput)) ErrStat2 = merge(1, 0, NeedWriteOutput)
+      call ofk_adg_RotCalcOutput(t, ofk_handle(u), ofk_handle(RotInflow), ofk_handle(GSInflow), ofk_handle(p), ofk_handle(p_AD), &
+                                 ofk_handle(x), ofk_handle(xd), ofk_handle(z), ofk_handle(OtherState), ofk_handle(y), ofk_handle(m), &
+                                 ofk_handle(m_AD), iRot, ErrStat2, ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
    
@@ -3137,6 +3165,15 @@ subroutine RotWriteOutputs( t, u, RotInflow, p, p_AD, x, xd, z, OtherState, y, m
    character(*), parameter                      :: RoutineName = 'RotWriteOutputs'
    real(R8Ki)                                   :: x_hat_disk(3)
 !   LOGICAL                                      :: CalcWriteOutput   
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      ! ErrStat and ErrMsg go in as they are: the pin does not initialise them here
+      call ofk_adg_RotWriteOutputs(t, ofk_handle(u), ofk_handle(RotInflow), ofk_handle(p), ofk_handle(p_AD), ofk_handle(x), &
+                                   ofk_handle(xd), ofk_handle(z), ofk_handle(OtherState), ofk_handle(y), ofk_handle(m), &
+                                   ofk_handle(m_AD), iRot, ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    !-------------------------------------------------------   
    !     get values to output to file:  
    !-------------------------------------------------------   
@@ -3969,6 +4006,13 @@ subroutine AD_CalcConstrStateResidual( Time, u, p, x, xd, z, OtherState, m, z_re
    character(ErrMsgLen)                          :: ErrMsg2
    character(*), parameter                       :: RoutineName = 'AD_CalcConstrStateResidual'
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      call ofk_adg_AD_CalcConstrStateResidual(Time, ofk_handle(u), ofk_handle(p), ofk_handle(x), ofk_handle(xd), ofk_handle(z), &
+                                              ofk_handle(OtherState), ofk_handle(m), ofk_handle(z_residual), ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
    
@@ -4006,6 +4050,14 @@ subroutine RotCalcConstrStateResidual( Time, u, RotInflow, GSInflow, p, p_AD, x,
    character(ErrMsgLen)                          :: ErrMsg2
    character(*), parameter                       :: RoutineName = 'RotCalcConstrStateResidual'
    
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      call ofk_adg_RotCalcConstrStateResidual(Time, ofk_handle(u), ofk_handle(RotInflow), ofk_handle(GSInflow), ofk_handle(p), &
+                                              ofk_handle(p_AD), ofk_handle(x), ofk_handle(xd), ofk_handle(z), ofk_handle(OtherState), &
+                                              ofk_handle(m), ofk_handle(z_residual), ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
    
@@ -4052,6 +4104,14 @@ subroutine RotCalcContStateDeriv( t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, 
    
    INTEGER(IntKi), parameter                      :: InputIndex = 1
 
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      call ofk_adg_RotCalcContStateDeriv(t, ofk_handle(u), ofk_handle(RotInflow), ofk_handle(GSInflow), ofk_handle(p), ofk_handle(p_AD), &
+                                         ofk_handle(x), ofk_handle(xd), ofk_handle(z), ofk_handle(OtherState), ofk_handle(m), &
+                                         ofk_handle(dxdt), ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
       ! Initialize ErrStat
 
    ErrStat = ErrID_None
@@ -4082,6 +4142,13 @@ subroutine SetInputs(t, p, p_AD, u, RotInflow, GSInflow, m, indx, errStat, errMs
    integer(intKi)                               :: ErrStat2
    character(ErrMsgLen)                         :: ErrMsg2
    character(*), parameter                      :: RoutineName = 'SetInputs'
+#ifdef OPENFAST_KOKKOS
+   if (ofk_adg_enabled() /= 0) then   ! unit ad-glue: this routine in C++ (ad_glue.cpp); OFK_ADG=fortran: the pin's body below
+      call ofk_adg_SetInputs(t, ofk_handle(p), ofk_handle(p_AD), ofk_handle(u), ofk_handle(RotInflow), ofk_handle(GSInflow), &
+                             ofk_handle(m), indx, ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
    
@@ -10175,5 +10242,10 @@ END SUBROUTINE RotCalcNacelleDrag_ofk
 #include "common/ofk_matmul_t_fma.inc"
 #endif
 
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+! OpenFAST-kokkos unit ad-glue: the routines ad_glue.cpp calls back
+#include "ad-glue/ofk_ad_glue_thunks.inc"
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 END MODULE AeroDyn

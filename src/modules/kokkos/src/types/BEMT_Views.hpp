@@ -88,6 +88,7 @@ class BEMT_InitInputType {
   ofk::types::Logical& SumPrint() const { return *static_cast<ofk::types::Logical*>(v_.SumPrint_); }
   std::int32_t& BEM_Mod() const { return *static_cast<std::int32_t*>(v_.BEM_Mod_); }
   ofk::types::UnsteadyAero::UA_InitInputType UA_Init() const { return ofk::types::UnsteadyAero::UA_InitInputType(v_.UA_Init_); }
+  void* UA_Init_handle() const { return v_.UA_Init_; }
 };
 
 struct BEMT_InitOutputType_cview {
@@ -107,6 +108,7 @@ class BEMT_InitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Version() const { return ofk::types::Opaque(v_.Version_); }
+  void* Version_handle() const { return v_.Version_; }
 };
 
 struct BEMT_SkewWake_InputType_cview {
@@ -151,7 +153,9 @@ class BEMT_ContinuousStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::UnsteadyAero::UA_ContinuousStateType UA() const { return ofk::types::UnsteadyAero::UA_ContinuousStateType(v_.UA_); }
+  void* UA_handle() const { return v_.UA_; }
   ofk::types::DBEMT::DBEMT_ContinuousStateType DBEMT() const { return ofk::types::DBEMT::DBEMT_ContinuousStateType(v_.DBEMT_); }
+  void* DBEMT_handle() const { return v_.DBEMT_; }
   Arr<double, 1> V_w() const { return Arr<double, 1>(v_.V_w_, "BEMT_ContinuousStateType%V_w"); }
 };
 
@@ -172,6 +176,7 @@ class BEMT_DiscreteStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::UnsteadyAero::UA_DiscreteStateType UA() const { return ofk::types::UnsteadyAero::UA_DiscreteStateType(v_.UA_); }
+  void* UA_handle() const { return v_.UA_; }
 };
 
 struct BEMT_ConstraintStateType_cview {
@@ -215,7 +220,9 @@ class BEMT_OtherStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::UnsteadyAero::UA_OtherStateType UA() const { return ofk::types::UnsteadyAero::UA_OtherStateType(v_.UA_); }
+  void* UA_handle() const { return v_.UA_; }
   ofk::types::DBEMT::DBEMT_OtherStateType DBEMT() const { return ofk::types::DBEMT::DBEMT_OtherStateType(v_.DBEMT_); }
+  void* DBEMT_handle() const { return v_.DBEMT_; }
   Arr<ofk::types::Logical, 2> ValidPhi() const { return Arr<ofk::types::Logical, 2>(v_.ValidPhi_, "BEMT_OtherStateType%ValidPhi"); }
   ofk::types::Logical& nodesInitialized() const { return *static_cast<ofk::types::Logical*>(v_.nodesInitialized_); }
   ArrOf<ofk::types::BEMT::BEMT_ContinuousStateType, 1> xdot() const { return ArrOf<ofk::types::BEMT::BEMT_ContinuousStateType, 1>(v_.xdot_, "BEMT_OtherStateType%xdot"); }
@@ -260,8 +267,11 @@ class BEMT_MiscVarType {
   ofk::types::Logical& FirstWarn_Phi() const { return *static_cast<ofk::types::Logical*>(v_.FirstWarn_Phi_); }
   ofk::types::Logical& FirstWarn_BEMoff() const { return *static_cast<ofk::types::Logical*>(v_.FirstWarn_BEMoff_); }
   ofk::types::UnsteadyAero::UA_MiscVarType UA() const { return ofk::types::UnsteadyAero::UA_MiscVarType(v_.UA_); }
+  void* UA_handle() const { return v_.UA_; }
   ofk::types::DBEMT::DBEMT_MiscVarType DBEMT() const { return ofk::types::DBEMT::DBEMT_MiscVarType(v_.DBEMT_); }
+  void* DBEMT_handle() const { return v_.DBEMT_; }
   ofk::types::UnsteadyAero::UA_OutputType y_UA() const { return ofk::types::UnsteadyAero::UA_OutputType(v_.y_UA_); }
+  void* y_UA_handle() const { return v_.y_UA_; }
   ArrOf<ofk::types::UnsteadyAero::UA_InputType, 3> u_UA() const { return ArrOf<ofk::types::UnsteadyAero::UA_InputType, 3>(v_.u_UA_, "BEMT_MiscVarType%u_UA"); }
   ArrOf<ofk::types::DBEMT::DBEMT_InputType, 1> u_DBEMT() const { return ArrOf<ofk::types::DBEMT::DBEMT_InputType, 1>(v_.u_DBEMT_, "BEMT_MiscVarType%u_DBEMT"); }
   ArrOf<ofk::types::BEMT::BEMT_SkewWake_InputType, 1> u_SkewWake() const { return ArrOf<ofk::types::BEMT::BEMT_SkewWake_InputType, 1>(v_.u_SkewWake_, "BEMT_MiscVarType%u_SkewWake"); }
@@ -346,7 +356,9 @@ class BEMT_ParameterType {
   Arr<ofk::types::ReKi, 2> hubLossConst() const { return Arr<ofk::types::ReKi, 2>(v_.hubLossConst_, "BEMT_ParameterType%hubLossConst"); }
   Arr<ofk::types::ReKi, 1> zHub() const { return Arr<ofk::types::ReKi, 1>(v_.zHub_, "BEMT_ParameterType%zHub"); }
   ofk::types::UnsteadyAero::UA_ParameterType UA() const { return ofk::types::UnsteadyAero::UA_ParameterType(v_.UA_); }
+  void* UA_handle() const { return v_.UA_; }
   ofk::types::DBEMT::DBEMT_ParameterType DBEMT() const { return ofk::types::DBEMT::DBEMT_ParameterType(v_.DBEMT_); }
+  void* DBEMT_handle() const { return v_.DBEMT_; }
   ofk::types::Logical& UA_Flag() const { return *static_cast<ofk::types::Logical*>(v_.UA_Flag_); }
   std::int32_t& DBEMT_Mod() const { return *static_cast<std::int32_t*>(v_.DBEMT_Mod_); }
   ofk::types::ReKi& yawCorrFactor() const { return *static_cast<ofk::types::ReKi*>(v_.yawCorrFactor_); }

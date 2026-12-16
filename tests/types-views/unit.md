@@ -20,11 +20,11 @@ Design and usage: [notes/types-views.md](../../notes/types-views.md). Generator:
 | ctest `^ad_\|^ua_\|utest\|OLAF$\|UA4\|UA6\|ofk_types` on that build | 33 of 34 pass. `py_ad_B1n2_OLAF` fails on `import driver_utilities`: the known build-directory path problem of `notes/overlay.md` §4.3, not the views |
 | `off` configuration | configures with no view file in any target (gate A5 is not affected) |
 
-No routine calls a view yet, so these runs show that adding the views changes nothing; they do not show a ported routine working through them.
+The rows above are the state at `5629f42`, before any routine used a view. Since then unit `ad-glue` uses them and added to the base: the `alloc` flag (`allocated()` is Fortran's, also true for an empty array; `has_data()`), `<field>_handle()`, `ArrOf::handle(i)`, a hand-written `OutParmType` view and the link anchors. The round-trip test covers these (`test_outparm`, `test_alloc` in `main.f90`) and passes with the same counts in double and single precision; see `tests/ad-glue/unit.md`.
 
 ## Not tested
 
 - CUDA configurations (the views are host code; no device code is involved).
 - Compilers other than GNU 12.3.
-- Non-contiguous pointer fields (reported as not allocated by design; no case constructs one).
-- Performance of building a view. No hot path uses one yet.
+- Non-contiguous pointer fields (`has_data()` false by design; no case constructs one).
+- Performance of building a view in isolation. Whole-run timing of the first user is in `tests/ad-glue/unit.md` (P2).

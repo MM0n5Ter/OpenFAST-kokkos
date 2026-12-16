@@ -6,7 +6,7 @@ module AirfoilInfo_Views
    use AirfoilInfo_Types
    implicit none
    private
-   public :: ofk_handle
+   public :: ofk_handle, ofk_views_anchor_AirfoilInfo
 
    interface ofk_handle
       module procedure H_AFI_UA_BL_Type
@@ -292,6 +292,7 @@ contains
       v%Alpha%rank = 1
       v%Alpha%elem_bytes = storage_size(p%Alpha)/8
       if (allocated(p%Alpha)) then
+         v%Alpha%alloc = 1
          v%Alpha%lb(1:1) = lbound(p%Alpha)
          v%Alpha%n(1:1) = shape(p%Alpha)
          if (size(p%Alpha) > 0) v%Alpha%data = c_loc(p%Alpha(lbound(p%Alpha,1)))
@@ -299,6 +300,7 @@ contains
       v%Coefs%rank = 2
       v%Coefs%elem_bytes = storage_size(p%Coefs)/8
       if (allocated(p%Coefs)) then
+         v%Coefs%alloc = 1
          v%Coefs%lb(1:2) = lbound(p%Coefs)
          v%Coefs%n(1:2) = shape(p%Coefs)
          if (size(p%Coefs) > 0) v%Coefs%data = c_loc(p%Coefs(lbound(p%Coefs,1),lbound(p%Coefs,2)))
@@ -306,6 +308,7 @@ contains
       v%SplineCoefs%rank = 3
       v%SplineCoefs%elem_bytes = storage_size(p%SplineCoefs)/8
       if (allocated(p%SplineCoefs)) then
+         v%SplineCoefs%alloc = 1
          v%SplineCoefs%lb(1:3) = lbound(p%SplineCoefs)
          v%SplineCoefs%n(1:3) = shape(p%SplineCoefs)
          if (size(p%SplineCoefs) > 0) v%SplineCoefs%data = c_loc(p%SplineCoefs(lbound(p%SplineCoefs,1),lbound(p%SplineCoefs,2),lbound(p%SplineCoefs,3)))
@@ -374,6 +377,7 @@ contains
       v%secondVals%rank = 1
       v%secondVals%elem_bytes = storage_size(p%secondVals)/8
       if (allocated(p%secondVals)) then
+         v%secondVals%alloc = 1
          v%secondVals%lb(1:1) = lbound(p%secondVals)
          v%secondVals%n(1:1) = shape(p%secondVals)
          if (size(p%secondVals) > 0) v%secondVals%data = c_loc(p%secondVals(lbound(p%secondVals,1)))
@@ -385,6 +389,7 @@ contains
       v%X_Coord%rank = 1
       v%X_Coord%elem_bytes = storage_size(p%X_Coord)/8
       if (allocated(p%X_Coord)) then
+         v%X_Coord%alloc = 1
          v%X_Coord%lb(1:1) = lbound(p%X_Coord)
          v%X_Coord%n(1:1) = shape(p%X_Coord)
          if (size(p%X_Coord) > 0) v%X_Coord%data = c_loc(p%X_Coord(lbound(p%X_Coord,1)))
@@ -392,6 +397,7 @@ contains
       v%Y_Coord%rank = 1
       v%Y_Coord%elem_bytes = storage_size(p%Y_Coord)/8
       if (allocated(p%Y_Coord)) then
+         v%Y_Coord%alloc = 1
          v%Y_Coord%lb(1:1) = lbound(p%Y_Coord)
          v%Y_Coord%n(1:1) = shape(p%Y_Coord)
          if (size(p%Y_Coord) > 0) v%Y_Coord%data = c_loc(p%Y_Coord(lbound(p%Y_Coord,1)))
@@ -400,6 +406,7 @@ contains
       v%Table%rank = 1
       v%Table%elem_bytes = storage_size(p%Table)/8
       if (allocated(p%Table)) then
+         v%Table%alloc = 1
          v%Table%lb(1:1) = lbound(p%Table)
          v%Table%n(1:1) = shape(p%Table)
          if (size(p%Table) > 0) v%Table%data = c_loc(p%Table(lbound(p%Table,1)))
@@ -446,6 +453,11 @@ contains
       v%f_st = c_loc(p%f_st)
       v%FullySeparate = c_loc(p%FullySeparate)
       v%FullyAttached = c_loc(p%FullyAttached)
+   end subroutine
+
+   !> Link anchor (notes/types-views.md, rule 8): does nothing; call it from the Fortran side of a shim.
+   subroutine ofk_views_anchor_AirfoilInfo()
+      call ofk_views_anchor_base()
    end subroutine
 
 end module AirfoilInfo_Views

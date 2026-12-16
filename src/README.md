@@ -20,6 +20,7 @@ src/
     ├── CMakeLists.txt           stand-alone / test-tree entry; layout comment
     ├── ofk_kernels.cmake        the target, and the strict/fast flag set of every translation unit
     └── src/
+        ├── ad-glue/             per-step glue of AeroDyn.f90 in plain C++ on the type views (tests/ad-glue/unit.md)
         ├── types/               type views, C++ side: ofk_views.hpp (hand-written) and generated <Mod>_Views.hpp
         ├── common/              shared by every unit: Kokkos lifetime, OFK_MODE (ofk_runtime), vector libm
         ├── unsteadyaero/         UA per-station model kernels and Kokkos batch execution

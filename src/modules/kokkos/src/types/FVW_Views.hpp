@@ -390,6 +390,7 @@ class FVW_ParameterType {
   ofk::types::ReKi& zGroundPush() const { return *static_cast<ofk::types::ReKi*>(v_.zGroundPush_); }
   std::int32_t& nSrcPnlUpdate() const { return *static_cast<std::int32_t*>(v_.nSrcPnlUpdate_); }
   ofk::types::FVW::T_SrcPanlParam SrcPnl() const { return ofk::types::FVW::T_SrcPanlParam(v_.SrcPnl_); }
+  void* SrcPnl_handle() const { return v_.SrcPnl_; }
 };
 
 struct Wng_ContinuousStateType_cview {
@@ -564,8 +565,11 @@ class Wng_MiscVarType {
   Arr<ofk::types::ReKi, 1> Vreln_LL() const { return Arr<ofk::types::ReKi, 1>(v_.Vreln_LL_, "Wng_MiscVarType%Vreln_LL"); }
   ArrOf<ofk::types::UnsteadyAero::UA_InputType, 2> u_UA() const { return ArrOf<ofk::types::UnsteadyAero::UA_InputType, 2>(v_.u_UA_, "Wng_MiscVarType%u_UA"); }
   ofk::types::UnsteadyAero::UA_MiscVarType m_UA() const { return ofk::types::UnsteadyAero::UA_MiscVarType(v_.m_UA_); }
+  void* m_UA_handle() const { return v_.m_UA_; }
   ofk::types::UnsteadyAero::UA_OutputType y_UA() const { return ofk::types::UnsteadyAero::UA_OutputType(v_.y_UA_); }
+  void* y_UA_handle() const { return v_.y_UA_; }
   ofk::types::UnsteadyAero::UA_ParameterType p_UA() const { return ofk::types::UnsteadyAero::UA_ParameterType(v_.p_UA_); }
+  void* p_UA_handle() const { return v_.p_UA_; }
   Arr<ofk::types::ReKi, 2> Vind_LL() const { return Arr<ofk::types::ReKi, 2>(v_.Vind_LL_, "Wng_MiscVarType%Vind_LL"); }
   Arr<ofk::types::ReKi, 1> BN_AxInd() const { return Arr<ofk::types::ReKi, 1>(v_.BN_AxInd_, "Wng_MiscVarType%BN_AxInd"); }
   Arr<ofk::types::ReKi, 1> BN_TanInd() const { return Arr<ofk::types::ReKi, 1>(v_.BN_TanInd_, "Wng_MiscVarType%BN_TanInd"); }
@@ -634,14 +638,20 @@ class FVW_MiscVarType {
   ofk::types::Logical& ComputeWakeInduced() const { return *static_cast<ofk::types::Logical*>(v_.ComputeWakeInduced_); }
   double& OldWakeTime() const { return *static_cast<double*>(v_.OldWakeTime_); }
   ofk::types::FVW::FVW_ContinuousStateType dxdt() const { return ofk::types::FVW::FVW_ContinuousStateType(v_.dxdt_); }
+  void* dxdt_handle() const { return v_.dxdt_; }
   ofk::types::FVW::FVW_ContinuousStateType x1() const { return ofk::types::FVW::FVW_ContinuousStateType(v_.x1_); }
+  void* x1_handle() const { return v_.x1_; }
   ofk::types::FVW::FVW_ContinuousStateType x2() const { return ofk::types::FVW::FVW_ContinuousStateType(v_.x2_); }
+  void* x2_handle() const { return v_.x2_; }
   double& t1() const { return *static_cast<double*>(v_.t1_); }
   double& t2() const { return *static_cast<double*>(v_.t2_); }
   ofk::types::Logical& UA_Flag() const { return *static_cast<ofk::types::Logical*>(v_.UA_Flag_); }
   ofk::types::FVW::T_Sgmt Sgmt() const { return ofk::types::FVW::T_Sgmt(v_.Sgmt_); }
+  void* Sgmt_handle() const { return v_.Sgmt_; }
   ofk::types::FVW::T_Part Part() const { return ofk::types::FVW::T_Part(v_.Part_); }
+  void* Part_handle() const { return v_.Part_; }
   ofk::types::FVW::T_SrcPanlMisc SrcPnl() const { return ofk::types::FVW::T_SrcPanlMisc(v_.SrcPnl_); }
+  void* SrcPnl_handle() const { return v_.SrcPnl_; }
   Arr<ofk::types::ReKi, 2> CPs() const { return Arr<ofk::types::ReKi, 2>(v_.CPs_, "FVW_MiscVarType%CPs"); }
   Arr<ofk::types::ReKi, 2> Uind() const { return Arr<ofk::types::ReKi, 2>(v_.Uind_, "FVW_MiscVarType%Uind"); }
   ArrOf<ofk::types::FVW::GridOutType, 1> GridOutputs() const { return ArrOf<ofk::types::FVW::GridOutType, 1>(v_.GridOutputs_, "FVW_MiscVarType%GridOutputs"); }
@@ -776,6 +786,7 @@ class FVW_ConstraintStateType {
   ArrOf<ofk::types::FVW::Wng_ConstraintStateType, 1> W() const { return ArrOf<ofk::types::FVW::Wng_ConstraintStateType, 1>(v_.W_, "FVW_ConstraintStateType%W"); }
   ofk::types::ReKi& residual() const { return *static_cast<ofk::types::ReKi*>(v_.residual_); }
   ofk::types::FVW::T_SrcPanlVar SrcPnl() const { return ofk::types::FVW::T_SrcPanlVar(v_.SrcPnl_); }
+  void* SrcPnl_handle() const { return v_.SrcPnl_; }
 };
 
 struct FVW_OtherStateType_cview {
@@ -869,6 +880,7 @@ class FVW_InitInputType {
   ofk::types::ReKi& WtrDpth() const { return *static_cast<ofk::types::ReKi*>(v_.WtrDpth_); }
   ofk::types::Logical& UA_Flag() const { return *static_cast<ofk::types::Logical*>(v_.UA_Flag_); }
   ofk::types::UnsteadyAero::UA_InitInputType UA_Init() const { return ofk::types::UnsteadyAero::UA_InitInputType(v_.UA_Init_); }
+  void* UA_Init_handle() const { return v_.UA_Init_; }
 };
 
 struct FVW_InputFile_cview {

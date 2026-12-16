@@ -14,7 +14,8 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 
 | Item | State |
 |---|---|
-| Type views (decision #17) | done on `main`: generator, 9 modules / 140 types / 1,541 fields, round-trip test (`notes/types-views.md`). No routine uses them yet |
+| Type views (decision #17) | done on `main`: generator, 9 modules / 140 types / 1,541 fields, round-trip test (`notes/types-views.md`). First user: unit `ad-glue` |
+| Per-step glue of `AeroDyn.f90` on the views (unit `ad-glue`) | done on the CPU: 7 routines in plain C++, 33/33 cases byte-identical to the Fortran glue, 21/21 mutations caught (`tests/ad-glue/unit.md`). CUDA trees and the full regression not run |
 | Apply `src/modules/Aero_Dyn_Setup_Linear/patches/job1-AeroDyn.patch` to the overlay | not started. The patch is against the pin and rewrites about 8.8k lines in 5 hunks; hand merge with our shim blocks |
 | One layout and one build configuration for every port | not started. AeroAcoustics is in its own folder, AirfoilInfo is opt-in through `tests/airfoilinfo/overlay.cmake`, the setup port is patches |
 | System gates on the merged tree | partial: one `omp` build and 31/32 AeroDyn, UA and OLAF ctest cases on 2026-12-15; the full gate set has not been run |
@@ -29,7 +30,7 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | BEMT inputs | `SetSectAvgInflow`, `SetDisturbedInflow`, `DiskAvgValues`, `SetInputsForBEMT` | 579 | Kokkos (host) | done | `bemt-inputs` |
 | Buoyancy, added mass | `RotCalcBuoyantLoads`, `RotCalcAddedMassInertiaLoads` | 525 | Kokkos (host) | done | `mhk-loads` |
 | Rotor outputs | `SetOutputsFromBEMT/FVW`, nacelle drag, tail fin, mesh orientation | 560–780 | Kokkos (host) | done | `rotor-outputs` |
-| Per-step glue | `AD_CalcOutput`, `RotCalcOutput`, `RotWriteOutputs`, `SetInputs`, state residuals and derivatives, `RotCavtCrit` | 550 | plain C++ | none | — |
+| Per-step glue | `AD_CalcOutput`, `RotCalcOutput`, `RotWriteOutputs`, `SetInputs`, state residuals and derivatives (`RotCavtCrit` is in `rotor-outputs`) | 550 | plain C++ on the type views | done | `ad-glue` |
 | Setup, validation, init | `AD_Init`, `Init_*`, `SetParameters`, `ValidateInputData`, `AD_End` | 3,060 | plain C++ | kernels (as patches on `main`, not applied) | `Aero_Dyn_Setup_Linear` |
 | Linearization | `AD_InitVars`, `*Jacobian*`, `Compute_dX/dY` | 1,160 | plain C++ | kernels (same folder; coverage not yet read) | `Aero_Dyn_Setup_Linear` |
 
@@ -50,7 +51,7 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 
 ## What stands between "kernels behind shims" and "module in C++"
 
-1. **Types.** Decided (#17): Fortran owns the registry types and C++ uses generated views, so a ported routine no longer needs a hand-written pack and unpack. Existing shims still have theirs.
+1. **Types.** Decided (#17): Fortran owns the registry types and C++ uses generated views, so a ported routine no longer needs a hand-written pack and unpack. Existing shims still have theirs. The per-step glue (`ad-glue`) is the first routine set written on the views.
 2. **Glue and setup in plain C++.** No Kokkos: serial host code (user direction, 2026-12-13).
 3. **Framework dependencies.** Meshes, mesh mapping, the linearization variable system and file parsing are in the NWTC library, outside this module.
 
@@ -67,3 +68,4 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | 2026-12-13 | `origin/main` merged; regression gate passed on the merged tree; pushed. |
 | 2026-12-15 | `unit5-aerodyn-step` and `codex/airfoilinfo` merged into `main` and pushed (`b436339`); AirfoilInfo guard fixed for the standard build. |
 | 2026-12-15 | Decision #17; type views generated and tested on branch `ofk-types`. |
+| 2026-12-15 | Type views merged into `main` and pushed. Unit `ad-glue`: the per-step glue in C++ on the views. |

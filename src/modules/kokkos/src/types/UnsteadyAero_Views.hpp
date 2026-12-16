@@ -75,6 +75,7 @@ class UA_InitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Version() const { return ofk::types::Opaque(v_.Version_); }
+  void* Version_handle() const { return v_.Version_; }
   StrArr<1> WriteOutputHdr() const { return StrArr<1>(v_.WriteOutputHdr_, "UA_InitOutputType%WriteOutputHdr"); }
   StrArr<1> WriteOutputUnt() const { return StrArr<1>(v_.WriteOutputUnt_, "UA_InitOutputType%WriteOutputUnt"); }
 };

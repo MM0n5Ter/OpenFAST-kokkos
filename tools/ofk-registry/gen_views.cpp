@@ -30,6 +30,9 @@ struct Ctx {
 
 bool is_mesh(const DataType &dt) { return dt.tag == Tag::Derived && tolower(dt.derived.name) == "meshtype"; }
 
+// NWTC library type with a hand-written view (ofk_views.hpp), like MeshType
+bool is_outparm(const DataType &dt) { return dt.tag == Tag::Derived && tolower(dt.derived.name) == "outparmtype"; }
+
 bool has_view(const Ctx &c, const DataType &dt)
 {
     return dt.tag == Tag::Derived && dt.derived.module != nullptr && c.viewed.count(dt.derived.module->name) > 0;
@@ -40,6 +43,8 @@ std::string cpp_class(const Ctx &c, const DataType &dt)
 {
     if (is_mesh(dt))
         return "ofk::types::MeshType";
+    if (is_outparm(dt))
+        return "ofk::types::OutParmType";
     if (has_view(c, dt))
         return "ofk::types::" + dt.derived.module->name + "::" + dt.derived.type_fortran;
     return "ofk::types::Opaque";
@@ -120,9 +125,17 @@ void gen_fortran(const Ctx &c, const std::string &dir)
     w << "   use iso_c_binding\n";
     w << "   use ofk_views_base\n";
     w << "   use " << c.mod.name << "_Types\n";
+    // view modules of the other registry modules whose types appear in this one's fields
+    std::set<std::string> fdeps;
+    for (const auto *t : types)
+        for (const auto &f : t->fields)
+            if (has_view(c, *f.data_type) && f.data_type->derived.module->name != c.mod.name)
+                fdeps.insert(f.data_type->derived.module->name);
+    for (const auto &d : fdeps)
+        w << "   use " << d << "_Views, only: ofk_views_anchor_" << d << "\n";
     w << "   implicit none\n";
     w << "   private\n";
-    w << "   public :: ofk_handle\n\n";
+    w << "   public :: ofk_handle, ofk_views_anchor_" << c.mod.name << "\n\n";
     w << "   interface ofk_handle\n";
     for (const auto *t : types)
         w << "      module procedure H_" << t->type_fortran << "\n";
@@ -188,6 +201,7 @@ void gen_fortran(const Ctx &c, const std::string &dir)
                 w << ind << "if (" << guard_expr(f, a) << ") then\n";
                 ind += "   ";
             }
+            w << ind << v << "%alloc = 1\n";
             w << ind << v << "%lb(1:" << R << ") = lbound(" << a << ")\n";
             w << ind << v << "%n(1:" << R << ") = shape(" << a << ")\n";
             w << ind << "if (size(" << a << ") > 0" << (f.is_pointer ? " .and. is_contiguous(" + a + ")" : "") << ") "
@@ -197,6 +211,15 @@ void gen_fortran(const Ctx &c, const std::string &dir)
         }
         w << "   end subroutine\n";
     }
+    // Link anchor. The view routines are called from C++ only (ofk_kernels, last on the link line), so nothing
+    // makes the linker take this object out of its static library. A shim that passes handles to C++ calls the
+    // anchor of its module once; that reference, and the calls below, keep every view module it can reach.
+    w << "\n   !> Link anchor (notes/types-views.md, rule 8): does nothing; call it from the Fortran side of a shim.\n";
+    w << "   subroutine ofk_views_anchor_" << c.mod.name << "()\n";
+    w << "      call ofk_views_anchor_base()\n";
+    for (const auto &d : fdeps)
+        w << "      call ofk_views_anchor_" << d << "()\n";
+    w << "   end subroutine\n";
     w << "\nend module " << c.mod.name << "_Views\n";
 }
 
@@ -273,6 +296,9 @@ void gen_cpp(const Ctx &c, const std::string &dir)
                 expr = f.rank == 0 ? "*static_cast<" + k + "*>(" + m + ")" : type + "(" + m + ", " + where + ")";
             }
             w << "  " << type << " " << n << "() const { return " << expr << "; }\n";
+            // a nested object's address, to pass back to Fortran without building its view
+            if (dt.tag == Tag::Derived && f.rank == 0)
+                w << "  void* " << n << "_handle() const { return " << m << "; }\n";
         }
         w << "};\n";
     }

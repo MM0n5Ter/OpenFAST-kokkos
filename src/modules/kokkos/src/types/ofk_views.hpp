@@ -35,7 +35,9 @@ struct ofk_arr {
   std::int32_t rank;
   std::int32_t lb[MAXRANK];
   std::int32_t n[MAXRANK];
+  std::int32_t alloc;  // 1: allocated or associated in Fortran (data is still null when it is empty)
 };
+static_assert(sizeof(ofk_arr) == 64, "ofk_arr layout");
 
 // Fortran kinds. OPENFAST_DOUBLE_PRECISION is OpenFAST's global definition; check_kinds() below
 // compares these against the Fortran build at run time.
@@ -69,8 +71,12 @@ struct Logical {
 template <int R>
 struct Shape {
   std::array<std::int32_t, R> lb{}, n{};
+  bool alloc_ = false;
+  // Fortran's allocated() / associated(): true for an empty array too. data() is null when the
+  // array is empty or (pointer fields) not contiguous.
+  bool allocated() const { return alloc_; }
   Shape() = default;
-  Shape(const ofk_arr& a, const char* where) {
+  Shape(const ofk_arr& a, const char* where) : alloc_(a.alloc != 0) {
     if (a.rank != R) view_error("rank mismatch between the view and the Fortran field", where);
     for (int d = 0; d < R; ++d) {
       lb[d] = a.lb[d];
@@ -112,7 +118,7 @@ class Arr : public Shape<R> {
     if (a.elem_bytes != static_cast<std::int64_t>(sizeof(T)))
       view_error("element size mismatch between the view and the Fortran field (precision?)", where);
   }
-  bool allocated() const { return d_ != nullptr; }
+  bool has_data() const { return d_ != nullptr; }
   T* data() const { return d_; }
   template <class... I>
   T& operator()(I... i) const {
@@ -152,7 +158,7 @@ class StrArr : public Shape<R> {
   StrArr() = default;
   StrArr(const ofk_arr& a, const char* where = nullptr)
       : Shape<R>(a, where), d_(static_cast<char*>(a.data)), len_(static_cast<std::size_t>(a.elem_bytes)) {}
-  bool allocated() const { return d_ != nullptr; }
+  bool has_data() const { return d_ != nullptr; }
   std::size_t len() const { return len_; }
   Str at_linear(std::size_t k) const { return Str(d_ + k * len_, len_); }
   template <class... I>
@@ -182,9 +188,14 @@ class ArrOf : public Shape<R> {
   ArrOf() = default;
   ArrOf(const ofk_arr& a, const char* where = nullptr)
       : Shape<R>(a, where), d_(static_cast<char*>(a.data)), stride_(a.elem_bytes) {}
-  bool allocated() const { return d_ != nullptr; }
+  bool has_data() const { return d_ != nullptr; }
   void* handle_linear(std::size_t k) const { return d_ + static_cast<std::int64_t>(k) * stride_; }
   U at_linear(std::size_t k) const { return U(handle_linear(k)); }
+  // Address of one element, to pass back to Fortran without building its view.
+  template <class... I>
+  void* handle(I... i) const {
+    return d_ ? handle_linear(this->linear(i...)) : nullptr;
+  }
   template <class... I>
   U operator()(I... i) const {
     return at_linear(this->linear(i...));
@@ -240,6 +251,31 @@ class MeshType {
   Arr<ReKi, 2> RotationAcc() const { return Arr<ReKi, 2>(v_.RotationAcc, "MeshType%RotationAcc"); }
   Arr<ReKi, 2> TranslationAcc() const { return Arr<ReKi, 2>(v_.TranslationAcc, "MeshType%TranslationAcc"); }
   Arr<ReKi, 2> Scalars() const { return Arr<ReKi, 2>(v_.Scalars, "MeshType%Scalars"); }
+};
+
+// ---- OutParmType (NWTC_Library_Types.f90): one selected output channel. Hand-written. ----
+struct OutParmType_cview {
+  void* Indx;
+  ofk_arr Name, Units;
+  void* SignM;
+};
+extern "C" void ofk_view_OutParmType(void* obj, OutParmType_cview* v);
+
+class OutParmType {
+  void* h_ = nullptr;
+  OutParmType_cview v_{};
+
+ public:
+  OutParmType() = default;
+  explicit OutParmType(void* h) : h_(h) {
+    if (h_) ofk_view_OutParmType(h_, &v_);
+  }
+  void* handle() const { return h_; }
+  explicit operator bool() const { return h_ != nullptr; }
+  std::int32_t& Indx() const { return *static_cast<std::int32_t*>(v_.Indx); }
+  Str Name() const { return Str(v_.Name); }
+  Str Units() const { return Str(v_.Units); }
+  std::int32_t& SignM() const { return *static_cast<std::int32_t*>(v_.SignM); }
 };
 
 }  // namespace types

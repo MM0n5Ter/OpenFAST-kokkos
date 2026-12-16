@@ -53,6 +53,7 @@ class DBEMT_InitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Ver() const { return ofk::types::Opaque(v_.Ver_); }
+  void* Ver_handle() const { return v_.Ver_; }
 };
 
 struct DBEMT_ElementContinuousStateType_cview {

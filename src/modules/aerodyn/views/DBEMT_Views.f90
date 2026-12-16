@@ -6,7 +6,7 @@ module DBEMT_Views
    use DBEMT_Types
    implicit none
    private
-   public :: ofk_handle
+   public :: ofk_handle, ofk_views_anchor_DBEMT
 
    interface ofk_handle
       module procedure H_DBEMT_InitInputType
@@ -111,6 +111,7 @@ contains
       v%rLocal%rank = 2
       v%rLocal%elem_bytes = storage_size(p%rLocal)/8
       if (allocated(p%rLocal)) then
+         v%rLocal%alloc = 1
          v%rLocal%lb(1:2) = lbound(p%rLocal)
          v%rLocal%n(1:2) = shape(p%rLocal)
          if (size(p%rLocal) > 0) v%rLocal%data = c_loc(p%rLocal(lbound(p%rLocal,1),lbound(p%rLocal,2)))
@@ -144,11 +145,13 @@ contains
       call c_f_pointer(obj, p)
       v%vind%rank = 1
       v%vind%elem_bytes = storage_size(p%vind)/8
+      v%vind%alloc = 1
       v%vind%lb(1:1) = lbound(p%vind)
       v%vind%n(1:1) = shape(p%vind)
       if (size(p%vind) > 0) v%vind%data = c_loc(p%vind(lbound(p%vind,1)))
       v%vind_1%rank = 1
       v%vind_1%elem_bytes = storage_size(p%vind_1)/8
+      v%vind_1%alloc = 1
       v%vind_1%lb(1:1) = lbound(p%vind_1)
       v%vind_1%n(1:1) = shape(p%vind_1)
       if (size(p%vind_1) > 0) v%vind_1%data = c_loc(p%vind_1(lbound(p%vind_1,1)))
@@ -168,6 +171,7 @@ contains
       v%element%rank = 2
       v%element%elem_bytes = storage_size(p%element)/8
       if (allocated(p%element)) then
+         v%element%alloc = 1
          v%element%lb(1:2) = lbound(p%element)
          v%element%n(1:2) = shape(p%element)
          if (size(p%element) > 0) v%element%data = c_loc(p%element(lbound(p%element,1),lbound(p%element,2)))
@@ -216,6 +220,7 @@ contains
       v%areStatesInitialized%rank = 2
       v%areStatesInitialized%elem_bytes = storage_size(p%areStatesInitialized)/8
       if (allocated(p%areStatesInitialized)) then
+         v%areStatesInitialized%alloc = 1
          v%areStatesInitialized%lb(1:2) = lbound(p%areStatesInitialized)
          v%areStatesInitialized%n(1:2) = shape(p%areStatesInitialized)
          if (size(p%areStatesInitialized) > 0) v%areStatesInitialized%data = c_loc(p%areStatesInitialized(lbound(p%areStatesInitialized,1),lbound(p%areStatesInitialized,2)))
@@ -225,12 +230,14 @@ contains
       v%n%rank = 2
       v%n%elem_bytes = storage_size(p%n)/8
       if (allocated(p%n)) then
+         v%n%alloc = 1
          v%n%lb(1:2) = lbound(p%n)
          v%n%n(1:2) = shape(p%n)
          if (size(p%n) > 0) v%n%data = c_loc(p%n(lbound(p%n,1),lbound(p%n,2)))
       end if
       v%xdot%rank = 1
       v%xdot%elem_bytes = storage_size(p%xdot)/8
+      v%xdot%alloc = 1
       v%xdot%lb(1:1) = lbound(p%xdot)
       v%xdot%n(1:1) = shape(p%xdot)
       if (size(p%xdot) > 0) v%xdot%data = c_loc(p%xdot(lbound(p%xdot,1)))
@@ -270,6 +277,7 @@ contains
       v%spanRatio%rank = 2
       v%spanRatio%elem_bytes = storage_size(p%spanRatio)/8
       if (allocated(p%spanRatio)) then
+         v%spanRatio%alloc = 1
          v%spanRatio%lb(1:2) = lbound(p%spanRatio)
          v%spanRatio%n(1:2) = shape(p%spanRatio)
          if (size(p%spanRatio) > 0) v%spanRatio%data = c_loc(p%spanRatio(lbound(p%spanRatio,1),lbound(p%spanRatio,2)))
@@ -290,6 +298,7 @@ contains
       call c_f_pointer(obj, p)
       v%vind_s%rank = 1
       v%vind_s%elem_bytes = storage_size(p%vind_s)/8
+      v%vind_s%alloc = 1
       v%vind_s%lb(1:1) = lbound(p%vind_s)
       v%vind_s%n(1:1) = shape(p%vind_s)
       if (size(p%vind_s) > 0) v%vind_s%data = c_loc(p%vind_s(lbound(p%vind_s,1)))
@@ -313,6 +322,7 @@ contains
       v%element%rank = 2
       v%element%elem_bytes = storage_size(p%element)/8
       if (allocated(p%element)) then
+         v%element%alloc = 1
          v%element%lb(1:2) = lbound(p%element)
          v%element%n(1:2) = shape(p%element)
          if (size(p%element) > 0) v%element%data = c_loc(p%element(lbound(p%element,1),lbound(p%element,2)))
@@ -333,10 +343,16 @@ contains
       v%vind%rank = 3
       v%vind%elem_bytes = storage_size(p%vind)/8
       if (allocated(p%vind)) then
+         v%vind%alloc = 1
          v%vind%lb(1:3) = lbound(p%vind)
          v%vind%n(1:3) = shape(p%vind)
          if (size(p%vind) > 0) v%vind%data = c_loc(p%vind(lbound(p%vind,1),lbound(p%vind,2),lbound(p%vind,3)))
       end if
+   end subroutine
+
+   !> Link anchor (notes/types-views.md, rule 8): does nothing; call it from the Fortran side of a shim.
+   subroutine ofk_views_anchor_DBEMT()
+      call ofk_views_anchor_base()
    end subroutine
 
 end module DBEMT_Views

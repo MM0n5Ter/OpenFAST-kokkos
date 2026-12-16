@@ -38,13 +38,21 @@ class ADI_InflowWindData {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque x() const { return ofk::types::Opaque(v_.x_); }
+  void* x_handle() const { return v_.x_; }
   ofk::types::Opaque xd() const { return ofk::types::Opaque(v_.xd_); }
+  void* xd_handle() const { return v_.xd_; }
   ofk::types::Opaque z() const { return ofk::types::Opaque(v_.z_); }
+  void* z_handle() const { return v_.z_; }
   ofk::types::Opaque OtherSt() const { return ofk::types::Opaque(v_.OtherSt_); }
+  void* OtherSt_handle() const { return v_.OtherSt_; }
   ofk::types::Opaque p() const { return ofk::types::Opaque(v_.p_); }
+  void* p_handle() const { return v_.p_; }
   ofk::types::Opaque m() const { return ofk::types::Opaque(v_.m_); }
+  void* m_handle() const { return v_.m_; }
   ofk::types::Opaque u() const { return ofk::types::Opaque(v_.u_); }
+  void* u_handle() const { return v_.u_; }
   ofk::types::Opaque y() const { return ofk::types::Opaque(v_.y_); }
+  void* y_handle() const { return v_.y_; }
   std::int32_t& CompInflow() const { return *static_cast<std::int32_t*>(v_.CompInflow_); }
   ofk::types::ReKi& HWindSpeed() const { return *static_cast<ofk::types::ReKi*>(v_.HWindSpeed_); }
   ofk::types::ReKi& RefHt() const { return *static_cast<ofk::types::ReKi*>(v_.RefHt_); }
@@ -90,7 +98,9 @@ class ADI_IW_InputData {
   ofk::types::ReKi& MSL2SWL() const { return *static_cast<ofk::types::ReKi*>(v_.MSL2SWL_); }
   std::int32_t& FilePassingMethod() const { return *static_cast<std::int32_t*>(v_.FilePassingMethod_); }
   ofk::types::Opaque PassedFileInfo() const { return ofk::types::Opaque(v_.PassedFileInfo_); }
+  void* PassedFileInfo_handle() const { return v_.PassedFileInfo_; }
   ofk::types::Opaque PassedFileData() const { return ofk::types::Opaque(v_.PassedFileData_); }
+  void* PassedFileData_handle() const { return v_.PassedFileData_; }
   ofk::types::Logical& Linearize() const { return *static_cast<ofk::types::Logical*>(v_.Linearize_); }
   Str RootName() const { return Str(v_.RootName_); }
   ofk::types::Logical& OutputAccel() const { return *static_cast<ofk::types::Logical*>(v_.OutputAccel_); }
@@ -120,13 +130,16 @@ class ADI_InitInputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_InitInputType AD() const { return ofk::types::AeroDyn::AD_InitInputType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
   ofk::types::AeroDyn_Inflow::ADI_IW_InputData IW_InitInp() const { return ofk::types::AeroDyn_Inflow::ADI_IW_InputData(v_.IW_InitInp_); }
+  void* IW_InitInp_handle() const { return v_.IW_InitInp_; }
   Str RootName() const { return Str(v_.RootName_); }
   ofk::types::Logical& storeHHVel() const { return *static_cast<ofk::types::Logical*>(v_.storeHHVel_); }
   std::int32_t& WrVTK() const { return *static_cast<std::int32_t*>(v_.WrVTK_); }
   std::int32_t& WrVTK_Type() const { return *static_cast<std::int32_t*>(v_.WrVTK_Type_); }
   ofk::types::ReKi& WtrDpth() const { return *static_cast<ofk::types::ReKi*>(v_.WtrDpth_); }
   ofk::types::Opaque FlowField() const { return ofk::types::Opaque(v_.FlowField_); }
+  void* FlowField_handle() const { return v_.FlowField_; }
 };
 
 struct ADI_InitOutputType_cview {
@@ -148,6 +161,7 @@ class ADI_InitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Ver() const { return ofk::types::Opaque(v_.Ver_); }
+  void* Ver_handle() const { return v_.Ver_; }
   StrArr<1> WriteOutputHdr() const { return StrArr<1>(v_.WriteOutputHdr_, "ADI_InitOutputType%WriteOutputHdr"); }
   StrArr<1> WriteOutputUnt() const { return StrArr<1>(v_.WriteOutputUnt_, "ADI_InitOutputType%WriteOutputUnt"); }
 };
@@ -169,6 +183,7 @@ class ADI_ContinuousStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_ContinuousStateType AD() const { return ofk::types::AeroDyn::AD_ContinuousStateType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
 };
 
 struct ADI_DiscreteStateType_cview {
@@ -188,6 +203,7 @@ class ADI_DiscreteStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_DiscreteStateType AD() const { return ofk::types::AeroDyn::AD_DiscreteStateType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
 };
 
 struct ADI_ConstraintStateType_cview {
@@ -207,6 +223,7 @@ class ADI_ConstraintStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_ConstraintStateType AD() const { return ofk::types::AeroDyn::AD_ConstraintStateType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
 };
 
 struct ADI_OtherStateType_cview {
@@ -226,6 +243,7 @@ class ADI_OtherStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_OtherStateType AD() const { return ofk::types::AeroDyn::AD_OtherStateType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
 };
 
 struct ADI_MiscVarType_cview {
@@ -247,7 +265,9 @@ class ADI_MiscVarType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_MiscVarType AD() const { return ofk::types::AeroDyn::AD_MiscVarType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
   ofk::types::AeroDyn_Inflow::ADI_InflowWindData IW() const { return ofk::types::AeroDyn_Inflow::ADI_InflowWindData(v_.IW_); }
+  void* IW_handle() const { return v_.IW_; }
   ArrOf<ofk::types::AeroDyn::AD_VTK_RotSurfaceType, 1> VTK_surfaces() const { return ArrOf<ofk::types::AeroDyn::AD_VTK_RotSurfaceType, 1>(v_.VTK_surfaces_, "ADI_MiscVarType%VTK_surfaces"); }
 };
 
@@ -275,6 +295,7 @@ class ADI_ParameterType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_ParameterType AD() const { return ofk::types::AeroDyn::AD_ParameterType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
   double& dt() const { return *static_cast<double*>(v_.dt_); }
   ofk::types::Logical& storeHHVel() const { return *static_cast<ofk::types::Logical*>(v_.storeHHVel_); }
   std::int32_t& wrVTK() const { return *static_cast<std::int32_t*>(v_.wrVTK_); }
@@ -301,6 +322,7 @@ class ADI_InputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_InputType AD() const { return ofk::types::AeroDyn::AD_InputType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
 };
 
 struct ADI_OutputType_cview {
@@ -324,6 +346,7 @@ class ADI_OutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn::AD_OutputType AD() const { return ofk::types::AeroDyn::AD_OutputType(v_.AD_); }
+  void* AD_handle() const { return v_.AD_; }
   Arr<ofk::types::ReKi, 2> HHVel() const { return Arr<ofk::types::ReKi, 2>(v_.HHVel_, "ADI_OutputType%HHVel"); }
   ofk::types::ReKi& PLExp() const { return *static_cast<ofk::types::ReKi*>(v_.PLExp_); }
   Arr<ofk::types::ReKi, 1> IW_WriteOutput() const { return Arr<ofk::types::ReKi, 1>(v_.IW_WriteOutput_, "ADI_OutputType%IW_WriteOutput"); }
@@ -359,9 +382,12 @@ class ADI_Data {
   ArrOf<ofk::types::AeroDyn_Inflow::ADI_ConstraintStateType, 1> z() const { return ArrOf<ofk::types::AeroDyn_Inflow::ADI_ConstraintStateType, 1>(v_.z_, "ADI_Data%z"); }
   ArrOf<ofk::types::AeroDyn_Inflow::ADI_OtherStateType, 1> OtherState() const { return ArrOf<ofk::types::AeroDyn_Inflow::ADI_OtherStateType, 1>(v_.OtherState_, "ADI_Data%OtherState"); }
   ofk::types::AeroDyn_Inflow::ADI_ParameterType p() const { return ofk::types::AeroDyn_Inflow::ADI_ParameterType(v_.p_); }
+  void* p_handle() const { return v_.p_; }
   ofk::types::AeroDyn_Inflow::ADI_MiscVarType m() const { return ofk::types::AeroDyn_Inflow::ADI_MiscVarType(v_.m_); }
+  void* m_handle() const { return v_.m_; }
   ArrOf<ofk::types::AeroDyn_Inflow::ADI_InputType, 1> u() const { return ArrOf<ofk::types::AeroDyn_Inflow::ADI_InputType, 1>(v_.u_, "ADI_Data%u"); }
   ofk::types::AeroDyn_Inflow::ADI_OutputType y() const { return ofk::types::AeroDyn_Inflow::ADI_OutputType(v_.y_); }
+  void* y_handle() const { return v_.y_; }
   Arr<double, 1> inputTimes() const { return Arr<double, 1>(v_.inputTimes_, "ADI_Data%inputTimes"); }
 };
 
@@ -391,15 +417,25 @@ class SeaState_Data {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque x() const { return ofk::types::Opaque(v_.x_); }
+  void* x_handle() const { return v_.x_; }
   ofk::types::Opaque xd() const { return ofk::types::Opaque(v_.xd_); }
+  void* xd_handle() const { return v_.xd_; }
   ofk::types::Opaque z() const { return ofk::types::Opaque(v_.z_); }
+  void* z_handle() const { return v_.z_; }
   ofk::types::Opaque OtherState() const { return ofk::types::Opaque(v_.OtherState_); }
+  void* OtherState_handle() const { return v_.OtherState_; }
   ofk::types::Opaque p() const { return ofk::types::Opaque(v_.p_); }
+  void* p_handle() const { return v_.p_; }
   ofk::types::Opaque u() const { return ofk::types::Opaque(v_.u_); }
+  void* u_handle() const { return v_.u_; }
   ofk::types::Opaque y() const { return ofk::types::Opaque(v_.y_); }
+  void* y_handle() const { return v_.y_; }
   ofk::types::Opaque m() const { return ofk::types::Opaque(v_.m_); }
+  void* m_handle() const { return v_.m_; }
   ofk::types::Opaque InitInp() const { return ofk::types::Opaque(v_.InitInp_); }
+  void* InitInp_handle() const { return v_.InitInp_; }
   ofk::types::Opaque InitOut() const { return ofk::types::Opaque(v_.InitOut_); }
+  void* InitOut_handle() const { return v_.InitOut_; }
 };
 
 struct RotFED_cview {
@@ -435,22 +471,32 @@ class RotFED {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::MeshType PlatformPtMesh() const { return ofk::types::MeshType(v_.PlatformPtMesh_); }
+  void* PlatformPtMesh_handle() const { return v_.PlatformPtMesh_; }
   ofk::types::MeshType TwrPtMesh() const { return ofk::types::MeshType(v_.TwrPtMesh_); }
+  void* TwrPtMesh_handle() const { return v_.TwrPtMesh_; }
   ofk::types::MeshType TwrPtMeshAD() const { return ofk::types::MeshType(v_.TwrPtMeshAD_); }
+  void* TwrPtMeshAD_handle() const { return v_.TwrPtMeshAD_; }
   ofk::types::MeshType NacelleMotion() const { return ofk::types::MeshType(v_.NacelleMotion_); }
+  void* NacelleMotion_handle() const { return v_.NacelleMotion_; }
   ofk::types::MeshType HubPtMotion() const { return ofk::types::MeshType(v_.HubPtMotion_); }
+  void* HubPtMotion_handle() const { return v_.HubPtMotion_; }
   ArrOf<ofk::types::MeshType, 1> BladeRootMotion() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeRootMotion_, "RotFED%BladeRootMotion"); }
   ArrOf<ofk::types::MeshType, 1> BladeLn2Mesh() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeLn2Mesh_, "RotFED%BladeLn2Mesh"); }
   ofk::types::Logical& hasTower() const { return *static_cast<ofk::types::Logical*>(v_.hasTower_); }
   ofk::types::Logical& rigidBlades() const { return *static_cast<ofk::types::Logical*>(v_.rigidBlades_); }
   std::int32_t& numBlades() const { return *static_cast<std::int32_t*>(v_.numBlades_); }
   ofk::types::Opaque ED_P_2_AD_P_T() const { return ofk::types::Opaque(v_.ED_P_2_AD_P_T_); }
+  void* ED_P_2_AD_P_T_handle() const { return v_.ED_P_2_AD_P_T_; }
   ofk::types::Opaque AD_P_2_AD_L_T() const { return ofk::types::Opaque(v_.AD_P_2_AD_L_T_); }
+  void* AD_P_2_AD_L_T_handle() const { return v_.AD_P_2_AD_L_T_; }
   ArrOf<ofk::types::Opaque, 1> AD_P_2_AD_L_B() const { return ArrOf<ofk::types::Opaque, 1>(v_.AD_P_2_AD_L_B_, "RotFED%AD_P_2_AD_L_B"); }
   ofk::types::Opaque ED_P_2_AD_P_TF() const { return ofk::types::Opaque(v_.ED_P_2_AD_P_TF_); }
+  void* ED_P_2_AD_P_TF_handle() const { return v_.ED_P_2_AD_P_TF_; }
   ArrOf<ofk::types::Opaque, 1> ED_P_2_AD_P_R() const { return ArrOf<ofk::types::Opaque, 1>(v_.ED_P_2_AD_P_R_, "RotFED%ED_P_2_AD_P_R"); }
   ofk::types::Opaque ED_P_2_AD_P_H() const { return ofk::types::Opaque(v_.ED_P_2_AD_P_H_); }
+  void* ED_P_2_AD_P_H_handle() const { return v_.ED_P_2_AD_P_H_; }
   ofk::types::Opaque ED_P_2_AD_P_N() const { return ofk::types::Opaque(v_.ED_P_2_AD_P_N_); }
+  void* ED_P_2_AD_P_N_handle() const { return v_.ED_P_2_AD_P_N_; }
 };
 
 struct FED_Data_cview {

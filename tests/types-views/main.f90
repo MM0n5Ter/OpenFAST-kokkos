@@ -4,6 +4,8 @@ program ofk_types_views_test
    use iso_c_binding
    use NWTC_Library
    use ofk_views_base
+   use BEMT_Types, only: BEMT_ConstraintStateType
+   use BEMT_Views, only: ofk_handle
    use AirfoilInfo_ViewsTest
    use UnsteadyAero_ViewsTest
    use AeroAcoustics_ViewsTest
@@ -24,6 +26,17 @@ program ofk_types_views_test
          type(c_ptr), value :: h
          integer(c_int), intent(inout) :: nfail
       end subroutine
+      subroutine ofk_vt_outparm(h, nfail) bind(C, name='ofk_vt_outparm')
+         import :: c_ptr, c_int
+         type(c_ptr), value :: h
+         integer(c_int), intent(inout) :: nfail
+      end subroutine
+      subroutine ofk_vt_alloc(h, state, nfail) bind(C, name='ofk_vt_alloc')
+         import :: c_ptr, c_int
+         type(c_ptr), value :: h
+         integer(c_int), value :: state
+         integer(c_int), intent(inout) :: nfail
+      end subroutine
    end interface
    integer :: nfail, ntypes, nfields
 
@@ -33,6 +46,8 @@ program ofk_types_views_test
       write(*,'(a)') 'FAIL: the C++ kinds (ReKi, Logical, ...) do not match this Fortran build'
    end if
    call test_mesh(nfail)
+   call test_outparm(nfail)
+   call test_alloc(nfail)
    call RunAll_AirfoilInfo(nfail, ntypes, nfields)
    call RunAll_UnsteadyAero(nfail, ntypes, nfields)
    call RunAll_AeroAcoustics(nfail, ntypes, nfields)
@@ -50,6 +65,37 @@ program ofk_types_views_test
    write(*,'(a)') 'types-views: PASS'
 
 contains
+
+   !> OutParmType (hand-written view): C++ checks the four fields and overwrites them.
+   subroutine test_outparm(nfail)
+      integer, intent(inout) :: nfail
+      type(OutParmType), target :: op(2)
+      integer(c_int) :: nc
+      op(1)%Indx = 7;  op(1)%Name = 'RtAeroFxh'; op(1)%Units = '(N)'; op(1)%SignM = -1
+      op(2)%Indx = 0;  op(2)%Name = 'x';         op(2)%Units = '';    op(2)%SignM = 1
+      nc = 0
+      call ofk_vt_outparm(ofk_handle(op(1)), nc)
+      nfail = nfail + nc
+      if (op(1)%Indx /= 8 .or. op(1)%SignM /= 1 .or. op(1)%Name /= 'B1N1Fx' .or. op(1)%Units /= '(kN)' &
+          .or. op(2)%Indx /= 0 .or. op(2)%SignM /= 1 .or. op(2)%Name /= 'x') then
+         nfail = nfail + 1
+         write(*,'(a)') 'FAIL (Fortran reads what C++ wrote): OutParmType'
+      end if
+   end subroutine
+
+   !> allocated() of a view is Fortran's: false when not allocated, true when allocated with no elements.
+   subroutine test_alloc(nfail)
+      integer, intent(inout) :: nfail
+      type(BEMT_ConstraintStateType), target :: z
+      integer(c_int) :: nc
+      nc = 0
+      call ofk_vt_alloc(ofk_handle(z), 0_c_int, nc)
+      allocate(z%phi(0,3))
+      call ofk_vt_alloc(ofk_handle(z), 1_c_int, nc)
+      deallocate(z%phi); allocate(z%phi(2,3))
+      call ofk_vt_alloc(ofk_handle(z), 2_c_int, nc)
+      nfail = nfail + nc
+   end subroutine
 
    subroutine test_mesh(nfail)
       integer, intent(inout) :: nfail

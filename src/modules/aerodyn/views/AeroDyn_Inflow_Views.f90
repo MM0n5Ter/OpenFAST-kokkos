@@ -4,9 +4,10 @@ module AeroDyn_Inflow_Views
    use iso_c_binding
    use ofk_views_base
    use AeroDyn_Inflow_Types
+   use AeroDyn_Views, only: ofk_views_anchor_AeroDyn
    implicit none
    private
-   public :: ofk_handle
+   public :: ofk_handle, ofk_views_anchor_AeroDyn_Inflow
 
    interface ofk_handle
       module procedure H_ADI_InflowWindData
@@ -263,6 +264,7 @@ contains
       v%WriteOutputHdr%rank = 1
       v%WriteOutputHdr%elem_bytes = len(p%WriteOutputHdr)
       if (allocated(p%WriteOutputHdr)) then
+         v%WriteOutputHdr%alloc = 1
          v%WriteOutputHdr%lb(1:1) = lbound(p%WriteOutputHdr)
          v%WriteOutputHdr%n(1:1) = shape(p%WriteOutputHdr)
          if (size(p%WriteOutputHdr) > 0) v%WriteOutputHdr%data = c_loc(p%WriteOutputHdr(lbound(p%WriteOutputHdr,1))(1:1))
@@ -270,6 +272,7 @@ contains
       v%WriteOutputUnt%rank = 1
       v%WriteOutputUnt%elem_bytes = len(p%WriteOutputUnt)
       if (allocated(p%WriteOutputUnt)) then
+         v%WriteOutputUnt%alloc = 1
          v%WriteOutputUnt%lb(1:1) = lbound(p%WriteOutputUnt)
          v%WriteOutputUnt%n(1:1) = shape(p%WriteOutputUnt)
          if (size(p%WriteOutputUnt) > 0) v%WriteOutputUnt%data = c_loc(p%WriteOutputUnt(lbound(p%WriteOutputUnt,1))(1:1))
@@ -348,6 +351,7 @@ contains
       v%VTK_surfaces%rank = 1
       v%VTK_surfaces%elem_bytes = storage_size(p%VTK_surfaces)/8
       if (allocated(p%VTK_surfaces)) then
+         v%VTK_surfaces%alloc = 1
          v%VTK_surfaces%lb(1:1) = lbound(p%VTK_surfaces)
          v%VTK_surfaces%n(1:1) = shape(p%VTK_surfaces)
          if (size(p%VTK_surfaces) > 0) v%VTK_surfaces%data = c_loc(p%VTK_surfaces(lbound(p%VTK_surfaces,1)))
@@ -404,6 +408,7 @@ contains
       v%HHVel%rank = 2
       v%HHVel%elem_bytes = storage_size(p%HHVel)/8
       if (allocated(p%HHVel)) then
+         v%HHVel%alloc = 1
          v%HHVel%lb(1:2) = lbound(p%HHVel)
          v%HHVel%n(1:2) = shape(p%HHVel)
          if (size(p%HHVel) > 0) v%HHVel%data = c_loc(p%HHVel(lbound(p%HHVel,1),lbound(p%HHVel,2)))
@@ -412,6 +417,7 @@ contains
       v%IW_WriteOutput%rank = 1
       v%IW_WriteOutput%elem_bytes = storage_size(p%IW_WriteOutput)/8
       if (allocated(p%IW_WriteOutput)) then
+         v%IW_WriteOutput%alloc = 1
          v%IW_WriteOutput%lb(1:1) = lbound(p%IW_WriteOutput)
          v%IW_WriteOutput%n(1:1) = shape(p%IW_WriteOutput)
          if (size(p%IW_WriteOutput) > 0) v%IW_WriteOutput%data = c_loc(p%IW_WriteOutput(lbound(p%IW_WriteOutput,1)))
@@ -419,6 +425,7 @@ contains
       v%WriteOutput%rank = 1
       v%WriteOutput%elem_bytes = storage_size(p%WriteOutput)/8
       if (allocated(p%WriteOutput)) then
+         v%WriteOutput%alloc = 1
          v%WriteOutput%lb(1:1) = lbound(p%WriteOutput)
          v%WriteOutput%n(1:1) = shape(p%WriteOutput)
          if (size(p%WriteOutput) > 0) v%WriteOutput%data = c_loc(p%WriteOutput(lbound(p%WriteOutput,1)))
@@ -439,6 +446,7 @@ contains
       v%x%rank = 1
       v%x%elem_bytes = storage_size(p%x)/8
       if (allocated(p%x)) then
+         v%x%alloc = 1
          v%x%lb(1:1) = lbound(p%x)
          v%x%n(1:1) = shape(p%x)
          if (size(p%x) > 0) v%x%data = c_loc(p%x(lbound(p%x,1)))
@@ -446,6 +454,7 @@ contains
       v%xd%rank = 1
       v%xd%elem_bytes = storage_size(p%xd)/8
       if (allocated(p%xd)) then
+         v%xd%alloc = 1
          v%xd%lb(1:1) = lbound(p%xd)
          v%xd%n(1:1) = shape(p%xd)
          if (size(p%xd) > 0) v%xd%data = c_loc(p%xd(lbound(p%xd,1)))
@@ -453,6 +462,7 @@ contains
       v%z%rank = 1
       v%z%elem_bytes = storage_size(p%z)/8
       if (allocated(p%z)) then
+         v%z%alloc = 1
          v%z%lb(1:1) = lbound(p%z)
          v%z%n(1:1) = shape(p%z)
          if (size(p%z) > 0) v%z%data = c_loc(p%z(lbound(p%z,1)))
@@ -460,6 +470,7 @@ contains
       v%OtherState%rank = 1
       v%OtherState%elem_bytes = storage_size(p%OtherState)/8
       if (allocated(p%OtherState)) then
+         v%OtherState%alloc = 1
          v%OtherState%lb(1:1) = lbound(p%OtherState)
          v%OtherState%n(1:1) = shape(p%OtherState)
          if (size(p%OtherState) > 0) v%OtherState%data = c_loc(p%OtherState(lbound(p%OtherState,1)))
@@ -469,6 +480,7 @@ contains
       v%u%rank = 1
       v%u%elem_bytes = storage_size(p%u)/8
       if (allocated(p%u)) then
+         v%u%alloc = 1
          v%u%lb(1:1) = lbound(p%u)
          v%u%n(1:1) = shape(p%u)
          if (size(p%u) > 0) v%u%data = c_loc(p%u(lbound(p%u,1)))
@@ -477,6 +489,7 @@ contains
       v%inputTimes%rank = 1
       v%inputTimes%elem_bytes = storage_size(p%inputTimes)/8
       if (allocated(p%inputTimes)) then
+         v%inputTimes%alloc = 1
          v%inputTimes%lb(1:1) = lbound(p%inputTimes)
          v%inputTimes%n(1:1) = shape(p%inputTimes)
          if (size(p%inputTimes) > 0) v%inputTimes%data = c_loc(p%inputTimes(lbound(p%inputTimes,1)))
@@ -525,6 +538,7 @@ contains
       v%BladeRootMotion%rank = 1
       v%BladeRootMotion%elem_bytes = storage_size(p%BladeRootMotion)/8
       if (allocated(p%BladeRootMotion)) then
+         v%BladeRootMotion%alloc = 1
          v%BladeRootMotion%lb(1:1) = lbound(p%BladeRootMotion)
          v%BladeRootMotion%n(1:1) = shape(p%BladeRootMotion)
          if (size(p%BladeRootMotion) > 0) v%BladeRootMotion%data = c_loc(p%BladeRootMotion(lbound(p%BladeRootMotion,1)))
@@ -532,6 +546,7 @@ contains
       v%BladeLn2Mesh%rank = 1
       v%BladeLn2Mesh%elem_bytes = storage_size(p%BladeLn2Mesh)/8
       if (allocated(p%BladeLn2Mesh)) then
+         v%BladeLn2Mesh%alloc = 1
          v%BladeLn2Mesh%lb(1:1) = lbound(p%BladeLn2Mesh)
          v%BladeLn2Mesh%n(1:1) = shape(p%BladeLn2Mesh)
          if (size(p%BladeLn2Mesh) > 0) v%BladeLn2Mesh%data = c_loc(p%BladeLn2Mesh(lbound(p%BladeLn2Mesh,1)))
@@ -544,6 +559,7 @@ contains
       v%AD_P_2_AD_L_B%rank = 1
       v%AD_P_2_AD_L_B%elem_bytes = storage_size(p%AD_P_2_AD_L_B)/8
       if (allocated(p%AD_P_2_AD_L_B)) then
+         v%AD_P_2_AD_L_B%alloc = 1
          v%AD_P_2_AD_L_B%lb(1:1) = lbound(p%AD_P_2_AD_L_B)
          v%AD_P_2_AD_L_B%n(1:1) = shape(p%AD_P_2_AD_L_B)
          if (size(p%AD_P_2_AD_L_B) > 0) v%AD_P_2_AD_L_B%data = c_loc(p%AD_P_2_AD_L_B(lbound(p%AD_P_2_AD_L_B,1)))
@@ -552,6 +568,7 @@ contains
       v%ED_P_2_AD_P_R%rank = 1
       v%ED_P_2_AD_P_R%elem_bytes = storage_size(p%ED_P_2_AD_P_R)/8
       if (allocated(p%ED_P_2_AD_P_R)) then
+         v%ED_P_2_AD_P_R%alloc = 1
          v%ED_P_2_AD_P_R%lb(1:1) = lbound(p%ED_P_2_AD_P_R)
          v%ED_P_2_AD_P_R%n(1:1) = shape(p%ED_P_2_AD_P_R)
          if (size(p%ED_P_2_AD_P_R) > 0) v%ED_P_2_AD_P_R%data = c_loc(p%ED_P_2_AD_P_R(lbound(p%ED_P_2_AD_P_R,1)))
@@ -574,10 +591,17 @@ contains
       v%WT%rank = 1
       v%WT%elem_bytes = storage_size(p%WT)/8
       if (allocated(p%WT)) then
+         v%WT%alloc = 1
          v%WT%lb(1:1) = lbound(p%WT)
          v%WT%n(1:1) = shape(p%WT)
          if (size(p%WT) > 0) v%WT%data = c_loc(p%WT(lbound(p%WT,1)))
       end if
+   end subroutine
+
+   !> Link anchor (notes/types-views.md, rule 8): does nothing; call it from the Fortran side of a shim.
+   subroutine ofk_views_anchor_AeroDyn_Inflow()
+      call ofk_views_anchor_base()
+      call ofk_views_anchor_AeroDyn()
    end subroutine
 
 end module AeroDyn_Inflow_Views

@@ -236,6 +236,7 @@ class AFI_Table_Type {
   ofk::types::Logical& ConstData() const { return *static_cast<ofk::types::Logical*>(v_.ConstData_); }
   ofk::types::Logical& InclUAdata() const { return *static_cast<ofk::types::Logical*>(v_.InclUAdata_); }
   ofk::types::AirfoilInfo::AFI_UA_BL_Type UA_BL() const { return ofk::types::AirfoilInfo::AFI_UA_BL_Type(v_.UA_BL_); }
+  void* UA_BL_handle() const { return v_.UA_BL_; }
 };
 
 struct AFI_InitInputType_cview {
@@ -288,6 +289,7 @@ class AFI_InitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Ver() const { return ofk::types::Opaque(v_.Ver_); }
+  void* Ver_handle() const { return v_.Ver_; }
 };
 
 struct AFI_ParameterType_cview {

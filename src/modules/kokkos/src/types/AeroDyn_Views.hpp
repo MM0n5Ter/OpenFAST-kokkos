@@ -298,6 +298,7 @@ class AD_InitInputType {
   Str RootName() const { return Str(v_.RootName_); }
   ofk::types::Logical& UsePrimaryInputFile() const { return *static_cast<ofk::types::Logical*>(v_.UsePrimaryInputFile_); }
   ofk::types::Opaque PassedPrimaryInputData() const { return ofk::types::Opaque(v_.PassedPrimaryInputData_); }
+  void* PassedPrimaryInputData_handle() const { return v_.PassedPrimaryInputData_; }
   ofk::types::Logical& Linearize() const { return *static_cast<ofk::types::Logical*>(v_.Linearize_); }
   ofk::types::Logical& CompAeroMaps() const { return *static_cast<ofk::types::Logical*>(v_.CompAeroMaps_); }
   ofk::types::ReKi& Gravity() const { return *static_cast<ofk::types::ReKi*>(v_.Gravity_); }
@@ -311,6 +312,7 @@ class AD_InitInputType {
   ofk::types::ReKi& WtrDpth() const { return *static_cast<ofk::types::ReKi*>(v_.WtrDpth_); }
   ofk::types::ReKi& MSL2SWL() const { return *static_cast<ofk::types::ReKi*>(v_.MSL2SWL_); }
   ofk::types::Opaque FlowField() const { return ofk::types::Opaque(v_.FlowField_); }
+  void* FlowField_handle() const { return v_.FlowField_; }
 };
 
 struct AD_BladePropsType_cview {
@@ -407,6 +409,7 @@ class RotInitOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Vars() const { return ofk::types::Opaque(v_.Vars_); }
+  void* Vars_handle() const { return v_.Vars_; }
   ofk::types::ReKi& AirDens() const { return *static_cast<ofk::types::ReKi*>(v_.AirDens_); }
   StrArr<1> WriteOutputHdr() const { return StrArr<1>(v_.WriteOutputHdr_, "RotInitOutputType%WriteOutputHdr"); }
   StrArr<1> WriteOutputUnt() const { return StrArr<1>(v_.WriteOutputUnt_, "RotInitOutputType%WriteOutputUnt"); }
@@ -436,6 +439,7 @@ class AD_InitOutputType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::RotInitOutputType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotInitOutputType, 1>(v_.rotors_, "AD_InitOutputType%rotors"); }
   ofk::types::Opaque Ver() const { return ofk::types::Opaque(v_.Ver_); }
+  void* Ver_handle() const { return v_.Ver_; }
   std::int32_t& nNodesVel() const { return *static_cast<std::int32_t*>(v_.nNodesVel_); }
 };
 
@@ -492,6 +496,7 @@ class RotInputFile {
   ofk::types::Logical& TFinAero() const { return *static_cast<ofk::types::Logical*>(v_.TFinAero_); }
   Str TFinFile() const { return Str(v_.TFinFile_); }
   ofk::types::AeroDyn::TFinInputFileType TFin() const { return ofk::types::AeroDyn::TFinInputFileType(v_.TFin_); }
+  void* TFin_handle() const { return v_.TFin_; }
 };
 
 struct GSInputFile_cview {
@@ -637,6 +642,7 @@ class AD_InputFile {
   std::int32_t& SA_nPerSec() const { return *static_cast<std::int32_t*>(v_.SA_nPerSec_); }
   ofk::types::Logical& AoA34() const { return *static_cast<ofk::types::Logical*>(v_.AoA34_); }
   ofk::types::UnsteadyAero::UA_InitInputType UA_Init() const { return ofk::types::UnsteadyAero::UA_InitInputType(v_.UA_Init_); }
+  void* UA_Init_handle() const { return v_.UA_Init_; }
   ofk::types::ReKi& InCol_Alfa() const { return *static_cast<ofk::types::ReKi*>(v_.InCol_Alfa_); }
   ofk::types::ReKi& InCol_Cl() const { return *static_cast<ofk::types::ReKi*>(v_.InCol_Cl_); }
   ofk::types::ReKi& InCol_Cd() const { return *static_cast<ofk::types::ReKi*>(v_.InCol_Cd_); }
@@ -664,6 +670,7 @@ class AD_InputFile {
   ofk::types::ReKi& UAEndRad() const { return *static_cast<ofk::types::ReKi*>(v_.UAEndRad_); }
   ArrOf<ofk::types::AeroDyn::RotInputFile, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotInputFile, 1>(v_.rotors_, "AD_InputFile%rotors"); }
   ofk::types::AeroDyn::GSInputFile GS() const { return ofk::types::AeroDyn::GSInputFile(v_.GS_); }
+  void* GS_handle() const { return v_.GS_; }
 };
 
 struct RotContinuousStateType_cview {
@@ -683,6 +690,7 @@ class RotContinuousStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::BEMT::BEMT_ContinuousStateType BEMT() const { return ofk::types::BEMT::BEMT_ContinuousStateType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
 };
 
 struct AD_ContinuousStateType_cview {
@@ -704,6 +712,7 @@ class AD_ContinuousStateType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::RotContinuousStateType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotContinuousStateType, 1>(v_.rotors_, "AD_ContinuousStateType%rotors"); }
   ofk::types::FVW::FVW_ContinuousStateType FVW() const { return ofk::types::FVW::FVW_ContinuousStateType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
 };
 
 struct RotDiscreteStateType_cview {
@@ -724,7 +733,9 @@ class RotDiscreteStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::BEMT::BEMT_DiscreteStateType BEMT() const { return ofk::types::BEMT::BEMT_DiscreteStateType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
   ofk::types::AeroAcoustics::AA_DiscreteStateType AA() const { return ofk::types::AeroAcoustics::AA_DiscreteStateType(v_.AA_); }
+  void* AA_handle() const { return v_.AA_; }
 };
 
 struct AD_DiscreteStateType_cview {
@@ -746,6 +757,7 @@ class AD_DiscreteStateType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::RotDiscreteStateType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotDiscreteStateType, 1>(v_.rotors_, "AD_DiscreteStateType%rotors"); }
   ofk::types::FVW::FVW_DiscreteStateType FVW() const { return ofk::types::FVW::FVW_DiscreteStateType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
 };
 
 struct RotConstraintStateType_cview {
@@ -765,6 +777,7 @@ class RotConstraintStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::BEMT::BEMT_ConstraintStateType BEMT() const { return ofk::types::BEMT::BEMT_ConstraintStateType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
 };
 
 struct AD_ConstraintStateType_cview {
@@ -786,6 +799,7 @@ class AD_ConstraintStateType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::RotConstraintStateType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotConstraintStateType, 1>(v_.rotors_, "AD_ConstraintStateType%rotors"); }
   ofk::types::FVW::FVW_ConstraintStateType FVW() const { return ofk::types::FVW::FVW_ConstraintStateType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
 };
 
 struct RotOtherStateType_cview {
@@ -806,7 +820,9 @@ class RotOtherStateType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::BEMT::BEMT_OtherStateType BEMT() const { return ofk::types::BEMT::BEMT_OtherStateType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
   ofk::types::AeroAcoustics::AA_OtherStateType AA() const { return ofk::types::AeroAcoustics::AA_OtherStateType(v_.AA_); }
+  void* AA_handle() const { return v_.AA_; }
 };
 
 struct AD_OtherStateType_cview {
@@ -829,6 +845,7 @@ class AD_OtherStateType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::RotOtherStateType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotOtherStateType, 1>(v_.rotors_, "AD_OtherStateType%rotors"); }
   ofk::types::FVW::FVW_OtherStateType FVW() const { return ofk::types::FVW::FVW_OtherStateType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
   Arr<ofk::types::ReKi, 2> WakeLocationPoints() const { return Arr<ofk::types::ReKi, 2>(v_.WakeLocationPoints_, "AD_OtherStateType%WakeLocationPoints"); }
 };
 
@@ -876,6 +893,7 @@ class RotInflowType {
   explicit operator bool() const { return h_ != nullptr; }
   ArrOf<ofk::types::AeroDyn::ElemInflowType, 1> Blade() const { return ArrOf<ofk::types::AeroDyn::ElemInflowType, 1>(v_.Blade_, "RotInflowType%Blade"); }
   ofk::types::AeroDyn::ElemInflowType Tower() const { return ofk::types::AeroDyn::ElemInflowType(v_.Tower_); }
+  void* Tower_handle() const { return v_.Tower_; }
   Arr<ofk::types::ReKi, 2> InflowOnHub() const { return Arr<ofk::types::ReKi, 2>(v_.InflowOnHub_, "RotInflowType%InflowOnHub"); }
   Arr<ofk::types::ReKi, 2> InflowOnNacelle() const { return Arr<ofk::types::ReKi, 2>(v_.InflowOnNacelle_, "RotInflowType%InflowOnNacelle"); }
   Arr<ofk::types::ReKi, 2> InflowOnTailFin() const { return Arr<ofk::types::ReKi, 2>(v_.InflowOnTailFin_, "RotInflowType%InflowOnTailFin"); }
@@ -903,6 +921,7 @@ class AD_InflowType {
   Arr<ofk::types::ReKi, 2> InflowWakeVel() const { return Arr<ofk::types::ReKi, 2>(v_.InflowWakeVel_, "AD_InflowType%InflowWakeVel"); }
   ArrOf<ofk::types::AeroDyn::RotInflowType, 1> RotInflow() const { return ArrOf<ofk::types::AeroDyn::RotInflowType, 1>(v_.RotInflow_, "AD_InflowType%RotInflow"); }
   ofk::types::AeroDyn::ElemInflowType GSInflow() const { return ofk::types::AeroDyn::ElemInflowType(v_.GSInflow_); }
+  void* GSInflow_handle() const { return v_.GSInflow_; }
 };
 
 struct RotParameterType_cview {
@@ -1037,7 +1056,9 @@ class RotParameterType {
   Arr<ofk::types::ReKi, 1> TwrIT() const { return Arr<ofk::types::ReKi, 1>(v_.TwrIT_, "RotParameterType%TwrIT"); }
   Arr<ofk::types::ReKi, 1> TwrAT() const { return Arr<ofk::types::ReKi, 1>(v_.TwrAT_, "RotParameterType%TwrAT"); }
   ofk::types::BEMT::BEMT_ParameterType BEMT() const { return ofk::types::BEMT::BEMT_ParameterType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
   ofk::types::AeroAcoustics::AA_ParameterType AA() const { return ofk::types::AeroAcoustics::AA_ParameterType(v_.AA_); }
+  void* AA_handle() const { return v_.AA_; }
   std::int32_t& NumExtendedInputs() const { return *static_cast<std::int32_t*>(v_.NumExtendedInputs_); }
   Arr<ofk::types::ReKi, 1> du() const { return Arr<ofk::types::ReKi, 1>(v_.du_, "RotParameterType%du"); }
   Arr<ofk::types::ReKi, 1> dx() const { return Arr<ofk::types::ReKi, 1>(v_.dx_, "RotParameterType%dx"); }
@@ -1063,19 +1084,20 @@ class RotParameterType {
   std::int32_t& BEM_Mod() const { return *static_cast<std::int32_t*>(v_.BEM_Mod_); }
   std::int32_t& NumOuts() const { return *static_cast<std::int32_t*>(v_.NumOuts_); }
   Str RootName() const { return Str(v_.RootName_); }
-  ArrOf<ofk::types::Opaque, 1> OutParam() const { return ArrOf<ofk::types::Opaque, 1>(v_.OutParam_, "RotParameterType%OutParam"); }
+  ArrOf<ofk::types::OutParmType, 1> OutParam() const { return ArrOf<ofk::types::OutParmType, 1>(v_.OutParam_, "RotParameterType%OutParam"); }
   std::int32_t& NBlOuts() const { return *static_cast<std::int32_t*>(v_.NBlOuts_); }
   Arr<std::int32_t, 1> BlOutNd() const { return Arr<std::int32_t, 1>(v_.BlOutNd_, "RotParameterType%BlOutNd"); }
   std::int32_t& NTwOuts() const { return *static_cast<std::int32_t*>(v_.NTwOuts_); }
   Arr<std::int32_t, 1> TwOutNd() const { return Arr<std::int32_t, 1>(v_.TwOutNd_, "RotParameterType%TwOutNd"); }
   std::int32_t& BldNd_NumOuts() const { return *static_cast<std::int32_t*>(v_.BldNd_NumOuts_); }
   std::int32_t& BldNd_TotNumOuts() const { return *static_cast<std::int32_t*>(v_.BldNd_TotNumOuts_); }
-  ArrOf<ofk::types::Opaque, 1> BldNd_OutParam() const { return ArrOf<ofk::types::Opaque, 1>(v_.BldNd_OutParam_, "RotParameterType%BldNd_OutParam"); }
+  ArrOf<ofk::types::OutParmType, 1> BldNd_OutParam() const { return ArrOf<ofk::types::OutParmType, 1>(v_.BldNd_OutParam_, "RotParameterType%BldNd_OutParam"); }
   Arr<std::int32_t, 1> BldNd_BlOutNd() const { return Arr<std::int32_t, 1>(v_.BldNd_BlOutNd_, "RotParameterType%BldNd_BlOutNd"); }
   std::int32_t& BldNd_BladesOut() const { return *static_cast<std::int32_t*>(v_.BldNd_BladesOut_); }
   std::int32_t& BldNd_NumNodesOut() const { return *static_cast<std::int32_t*>(v_.BldNd_NumNodesOut_); }
   ofk::types::Logical& TFinAero() const { return *static_cast<ofk::types::Logical*>(v_.TFinAero_); }
   ofk::types::AeroDyn::TFinParameterType TFin() const { return ofk::types::AeroDyn::TFinParameterType(v_.TFin_); }
+  void* TFin_handle() const { return v_.TFin_; }
   ofk::types::Logical& hasGSMod() const { return *static_cast<ofk::types::Logical*>(v_.hasGSMod_); }
   std::int32_t& GSPotent() const { return *static_cast<std::int32_t*>(v_.GSPotent_); }
   std::int32_t& GSShadow() const { return *static_cast<std::int32_t*>(v_.GSShadow_); }
@@ -1163,17 +1185,21 @@ class AD_ParameterType {
   std::int32_t& Skew_Mod() const { return *static_cast<std::int32_t*>(v_.Skew_Mod_); }
   std::int32_t& Wake_Mod() const { return *static_cast<std::int32_t*>(v_.Wake_Mod_); }
   ofk::types::FVW::FVW_ParameterType FVW() const { return ofk::types::FVW::FVW_ParameterType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
   ofk::types::Logical& CompAeroMaps() const { return *static_cast<ofk::types::Logical*>(v_.CompAeroMaps_); }
   ofk::types::Logical& UA_Flag() const { return *static_cast<ofk::types::Logical*>(v_.UA_Flag_); }
   ofk::types::Logical& CompSeaSt() const { return *static_cast<ofk::types::Logical*>(v_.CompSeaSt_); }
   ofk::types::Opaque FlowField() const { return ofk::types::Opaque(v_.FlowField_); }
+  void* FlowField_handle() const { return v_.FlowField_; }
   ofk::types::Logical& SectAvg() const { return *static_cast<ofk::types::Logical*>(v_.SectAvg_); }
   std::int32_t& SA_Weighting() const { return *static_cast<std::int32_t*>(v_.SA_Weighting_); }
   ofk::types::ReKi& SA_PsiBwd() const { return *static_cast<ofk::types::ReKi*>(v_.SA_PsiBwd_); }
   ofk::types::ReKi& SA_PsiFwd() const { return *static_cast<ofk::types::ReKi*>(v_.SA_PsiFwd_); }
   std::int32_t& SA_nPerSec() const { return *static_cast<std::int32_t*>(v_.SA_nPerSec_); }
   ofk::types::Opaque WaveField() const { return ofk::types::Opaque(v_.WaveField_); }
+  void* WaveField_handle() const { return v_.WaveField_; }
   ofk::types::AeroDyn::GSParameterType GS() const { return ofk::types::AeroDyn::GSParameterType(v_.GS_); }
+  void* GS_handle() const { return v_.GS_; }
 };
 
 struct RotInputType_cview {
@@ -1200,12 +1226,17 @@ class RotInputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::MeshType NacelleMotion() const { return ofk::types::MeshType(v_.NacelleMotion_); }
+  void* NacelleMotion_handle() const { return v_.NacelleMotion_; }
   ofk::types::MeshType TowerMotion() const { return ofk::types::MeshType(v_.TowerMotion_); }
+  void* TowerMotion_handle() const { return v_.TowerMotion_; }
   ofk::types::MeshType HubMotion() const { return ofk::types::MeshType(v_.HubMotion_); }
+  void* HubMotion_handle() const { return v_.HubMotion_; }
   ArrOf<ofk::types::MeshType, 1> BladeRootMotion() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeRootMotion_, "RotInputType%BladeRootMotion"); }
   ArrOf<ofk::types::MeshType, 1> BladeMotion() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeMotion_, "RotInputType%BladeMotion"); }
   ofk::types::MeshType TFinMotion() const { return ofk::types::MeshType(v_.TFinMotion_); }
+  void* TFinMotion_handle() const { return v_.TFinMotion_; }
   ofk::types::MeshType GSMotion() const { return ofk::types::MeshType(v_.GSMotion_); }
+  void* GSMotion_handle() const { return v_.GSMotion_; }
   Arr<ofk::types::ReKi, 2> UserProp() const { return Arr<ofk::types::ReKi, 2>(v_.UserProp_, "RotInputType%UserProp"); }
 };
 
@@ -1251,11 +1282,16 @@ class RotOutputType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::MeshType NacelleLoad() const { return ofk::types::MeshType(v_.NacelleLoad_); }
+  void* NacelleLoad_handle() const { return v_.NacelleLoad_; }
   ofk::types::MeshType HubLoad() const { return ofk::types::MeshType(v_.HubLoad_); }
+  void* HubLoad_handle() const { return v_.HubLoad_; }
   ofk::types::MeshType TowerLoad() const { return ofk::types::MeshType(v_.TowerLoad_); }
+  void* TowerLoad_handle() const { return v_.TowerLoad_; }
   ArrOf<ofk::types::MeshType, 1> BladeLoad() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeLoad_, "RotOutputType%BladeLoad"); }
   ofk::types::MeshType TFinLoad() const { return ofk::types::MeshType(v_.TFinLoad_); }
+  void* TFinLoad_handle() const { return v_.TFinLoad_; }
   ofk::types::MeshType GSLoad() const { return ofk::types::MeshType(v_.GSLoad_); }
+  void* GSLoad_handle() const { return v_.GSLoad_; }
   Arr<ofk::types::ReKi, 1> WriteOutput() const { return Arr<ofk::types::ReKi, 1>(v_.WriteOutput_, "RotOutputType%WriteOutput"); }
 };
 
@@ -1375,20 +1411,34 @@ class RotMiscVarType {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque Jac() const { return ofk::types::Opaque(v_.Jac_); }
+  void* Jac_handle() const { return v_.Jac_; }
   ofk::types::AeroDyn::RotContinuousStateType x_init() const { return ofk::types::AeroDyn::RotContinuousStateType(v_.x_init_); }
+  void* x_init_handle() const { return v_.x_init_; }
   ofk::types::AeroDyn::RotContinuousStateType x_perturb() const { return ofk::types::AeroDyn::RotContinuousStateType(v_.x_perturb_); }
+  void* x_perturb_handle() const { return v_.x_perturb_; }
   ofk::types::AeroDyn::RotContinuousStateType dxdt_lin() const { return ofk::types::AeroDyn::RotContinuousStateType(v_.dxdt_lin_); }
+  void* dxdt_lin_handle() const { return v_.dxdt_lin_; }
   ofk::types::AeroDyn::RotInputType u_perturb() const { return ofk::types::AeroDyn::RotInputType(v_.u_perturb_); }
+  void* u_perturb_handle() const { return v_.u_perturb_; }
   ofk::types::AeroDyn::RotOutputType y_lin() const { return ofk::types::AeroDyn::RotOutputType(v_.y_lin_); }
+  void* y_lin_handle() const { return v_.y_lin_; }
   ofk::types::AeroDyn::RotConstraintStateType z_lin() const { return ofk::types::AeroDyn::RotConstraintStateType(v_.z_lin_); }
+  void* z_lin_handle() const { return v_.z_lin_; }
   ofk::types::AeroDyn::RotOtherStateType OtherState_init() const { return ofk::types::AeroDyn::RotOtherStateType(v_.OtherState_init_); }
+  void* OtherState_init_handle() const { return v_.OtherState_init_; }
   ofk::types::AeroDyn::RotOtherStateType OtherState_jac() const { return ofk::types::AeroDyn::RotOtherStateType(v_.OtherState_jac_); }
+  void* OtherState_jac_handle() const { return v_.OtherState_jac_; }
   ofk::types::BEMT::BEMT_MiscVarType BEMT() const { return ofk::types::BEMT::BEMT_MiscVarType(v_.BEMT_); }
+  void* BEMT_handle() const { return v_.BEMT_; }
   ofk::types::BEMT::BEMT_OutputType BEMT_y() const { return ofk::types::BEMT::BEMT_OutputType(v_.BEMT_y_); }
+  void* BEMT_y_handle() const { return v_.BEMT_y_; }
   ArrOf<ofk::types::BEMT::BEMT_InputType, 1> BEMT_u() const { return ArrOf<ofk::types::BEMT::BEMT_InputType, 1>(v_.BEMT_u_, "RotMiscVarType%BEMT_u"); }
   ofk::types::AeroAcoustics::AA_MiscVarType AA() const { return ofk::types::AeroAcoustics::AA_MiscVarType(v_.AA_); }
+  void* AA_handle() const { return v_.AA_; }
   ofk::types::AeroAcoustics::AA_OutputType AA_y() const { return ofk::types::AeroAcoustics::AA_OutputType(v_.AA_y_); }
+  void* AA_y_handle() const { return v_.AA_y_; }
   ofk::types::AeroAcoustics::AA_InputType AA_u() const { return ofk::types::AeroAcoustics::AA_InputType(v_.AA_u_); }
+  void* AA_u_handle() const { return v_.AA_u_; }
   Arr<ofk::types::ReKi, 3> DisturbedInflow() const { return Arr<ofk::types::ReKi, 3>(v_.DisturbedInflow_, "RotMiscVarType%DisturbedInflow"); }
   Arr<ofk::types::ReKi, 3> SectAvgInflow() const { return Arr<ofk::types::ReKi, 3>(v_.SectAvgInflow_, "RotMiscVarType%SectAvgInflow"); }
   Arr<double, 4> orientationAnnulus() const { return Arr<double, 4>(v_.orientationAnnulus_, "RotMiscVarType%orientationAnnulus"); }
@@ -1415,6 +1465,7 @@ class RotMiscVarType {
   Arr<ofk::types::ReKi, 1> hub_theta_x_root() const { return Arr<ofk::types::ReKi, 1>(v_.hub_theta_x_root_, "RotMiscVarType%hub_theta_x_root"); }
   ofk::types::ReKi& V_dot_x() const { return *static_cast<ofk::types::ReKi*>(v_.V_dot_x_); }
   ofk::types::MeshType HubLoad() const { return ofk::types::MeshType(v_.HubLoad_); }
+  void* HubLoad_handle() const { return v_.HubLoad_; }
   ArrOf<ofk::types::Opaque, 1> B_L_2_H_P() const { return ArrOf<ofk::types::Opaque, 1>(v_.B_L_2_H_P_, "RotMiscVarType%B_L_2_H_P"); }
   Arr<ofk::types::ReKi, 2> SigmaCavitCrit() const { return Arr<ofk::types::ReKi, 2>(v_.SigmaCavitCrit_, "RotMiscVarType%SigmaCavitCrit"); }
   Arr<ofk::types::ReKi, 2> SigmaCavit() const { return Arr<ofk::types::ReKi, 2>(v_.SigmaCavit_, "RotMiscVarType%SigmaCavit"); }
@@ -1440,8 +1491,11 @@ class RotMiscVarType {
   ArrOf<ofk::types::MeshType, 1> BladeBuoyLoad() const { return ArrOf<ofk::types::MeshType, 1>(v_.BladeBuoyLoad_, "RotMiscVarType%BladeBuoyLoad"); }
   ArrOf<ofk::types::Opaque, 1> B_P_2_B_L() const { return ArrOf<ofk::types::Opaque, 1>(v_.B_P_2_B_L_, "RotMiscVarType%B_P_2_B_L"); }
   ofk::types::MeshType TwrBuoyLoadPoint() const { return ofk::types::MeshType(v_.TwrBuoyLoadPoint_); }
+  void* TwrBuoyLoadPoint_handle() const { return v_.TwrBuoyLoadPoint_; }
   ofk::types::MeshType TwrBuoyLoad() const { return ofk::types::MeshType(v_.TwrBuoyLoad_); }
+  void* TwrBuoyLoad_handle() const { return v_.TwrBuoyLoad_; }
   ofk::types::Opaque T_P_2_T_L() const { return ofk::types::Opaque(v_.T_P_2_T_L_); }
+  void* T_P_2_T_L_handle() const { return v_.T_P_2_T_L_; }
   ofk::types::Logical& FirstWarn_TowerStrike() const { return *static_cast<ofk::types::Logical*>(v_.FirstWarn_TowerStrike_); }
   Arr<ofk::types::ReKi, 1> AvgDiskVel() const { return Arr<ofk::types::ReKi, 1>(v_.AvgDiskVel_, "RotMiscVarType%AvgDiskVel"); }
   Arr<ofk::types::ReKi, 1> AvgDiskVelDist() const { return Arr<ofk::types::ReKi, 1>(v_.AvgDiskVelDist_, "RotMiscVarType%AvgDiskVelDist"); }
@@ -1455,6 +1509,7 @@ class RotMiscVarType {
   Arr<ofk::types::ReKi, 1> TFinF_i() const { return Arr<ofk::types::ReKi, 1>(v_.TFinF_i_, "RotMiscVarType%TFinF_i"); }
   Arr<ofk::types::ReKi, 1> TFinM_i() const { return Arr<ofk::types::ReKi, 1>(v_.TFinM_i_, "RotMiscVarType%TFinM_i"); }
   ofk::types::Opaque WaveField_m() const { return ofk::types::Opaque(v_.WaveField_m_); }
+  void* WaveField_m_handle() const { return v_.WaveField_m_; }
 };
 
 struct AD_MiscVarType_cview {
@@ -1486,14 +1541,19 @@ class AD_MiscVarType {
   ArrOf<ofk::types::AeroDyn::RotMiscVarType, 1> rotors() const { return ArrOf<ofk::types::AeroDyn::RotMiscVarType, 1>(v_.rotors_, "AD_MiscVarType%rotors"); }
   ArrOf<ofk::types::FVW::FVW_InputType, 1> FVW_u() const { return ArrOf<ofk::types::FVW::FVW_InputType, 1>(v_.FVW_u_, "AD_MiscVarType%FVW_u"); }
   ofk::types::FVW::FVW_OutputType FVW_y() const { return ofk::types::FVW::FVW_OutputType(v_.FVW_y_); }
+  void* FVW_y_handle() const { return v_.FVW_y_; }
   ofk::types::FVW::FVW_MiscVarType FVW() const { return ofk::types::FVW::FVW_MiscVarType(v_.FVW_); }
+  void* FVW_handle() const { return v_.FVW_; }
   Arr<ofk::types::ReKi, 2> WindPos() const { return Arr<ofk::types::ReKi, 2>(v_.WindPos_, "AD_MiscVarType%WindPos"); }
   Arr<ofk::types::ReKi, 2> WindVel() const { return Arr<ofk::types::ReKi, 2>(v_.WindVel_, "AD_MiscVarType%WindVel"); }
   Arr<ofk::types::ReKi, 2> WindAcc() const { return Arr<ofk::types::ReKi, 2>(v_.WindAcc_, "AD_MiscVarType%WindAcc"); }
   ofk::types::Opaque WaveField_m() const { return ofk::types::Opaque(v_.WaveField_m_); }
+  void* WaveField_m_handle() const { return v_.WaveField_m_; }
   ArrOf<ofk::types::AeroDyn::AD_InflowType, 1> Inflow() const { return ArrOf<ofk::types::AeroDyn::AD_InflowType, 1>(v_.Inflow_, "AD_MiscVarType%Inflow"); }
   ofk::types::AeroDyn::AD_InputType u_perturb() const { return ofk::types::AeroDyn::AD_InputType(v_.u_perturb_); }
+  void* u_perturb_handle() const { return v_.u_perturb_; }
   ofk::types::AeroDyn::AD_OutputType y_lin() const { return ofk::types::AeroDyn::AD_OutputType(v_.y_lin_); }
+  void* y_lin_handle() const { return v_.y_lin_; }
 };
 
 }  // namespace AeroDyn

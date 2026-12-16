@@ -114,6 +114,7 @@ class Dvr_Outputs {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::Opaque AD_ver() const { return ofk::types::Opaque(v_.AD_ver_); }
+  void* AD_ver_handle() const { return v_.AD_ver_; }
   Arr<std::int32_t, 1> unOutFile() const { return Arr<std::int32_t, 1>(v_.unOutFile_, "Dvr_Outputs%unOutFile"); }
   std::int32_t& ActualChanLen() const { return *static_cast<std::int32_t*>(v_.ActualChanLen_); }
   std::int32_t& nDvrOutputs() const { return *static_cast<std::int32_t*>(v_.nDvrOutputs_); }
@@ -310,13 +311,19 @@ class WTData {
   Arr<ofk::types::ReKi, 1> originInit() const { return Arr<ofk::types::ReKi, 1>(v_.originInit_, "WTData%originInit"); }
   Arr<ofk::types::ReKi, 1> orientationInit() const { return Arr<ofk::types::ReKi, 1>(v_.orientationInit_, "WTData%orientationInit"); }
   ofk::types::Opaque map2twrPt() const { return ofk::types::Opaque(v_.map2twrPt_); }
+  void* map2twrPt_handle() const { return v_.map2twrPt_; }
   ofk::types::Opaque map2nacPt() const { return ofk::types::Opaque(v_.map2nacPt_); }
+  void* map2nacPt_handle() const { return v_.map2nacPt_; }
   ofk::types::Opaque map2hubPt() const { return ofk::types::Opaque(v_.map2hubPt_); }
+  void* map2hubPt_handle() const { return v_.map2hubPt_; }
   ArrOf<ofk::types::Opaque, 1> map2BldPt() const { return ArrOf<ofk::types::Opaque, 1>(v_.map2BldPt_, "WTData%map2BldPt"); }
   ArrOf<ofk::types::AeroDyn_Driver::BladeData, 1> bld() const { return ArrOf<ofk::types::AeroDyn_Driver::BladeData, 1>(v_.bld_, "WTData%bld"); }
   ofk::types::AeroDyn_Driver::HubData hub() const { return ofk::types::AeroDyn_Driver::HubData(v_.hub_); }
+  void* hub_handle() const { return v_.hub_; }
   ofk::types::AeroDyn_Driver::NacData nac() const { return ofk::types::AeroDyn_Driver::NacData(v_.nac_); }
+  void* nac_handle() const { return v_.nac_; }
   ofk::types::AeroDyn_Driver::TwrData twr() const { return ofk::types::AeroDyn_Driver::TwrData(v_.twr_); }
+  void* twr_handle() const { return v_.twr_; }
   std::int32_t& numBlades() const { return *static_cast<std::int32_t*>(v_.numBlades_); }
   ofk::types::Logical& basicHAWTFormat() const { return *static_cast<ofk::types::Logical*>(v_.basicHAWTFormat_); }
   ofk::types::Logical& hasTower() const { return *static_cast<ofk::types::Logical*>(v_.hasTower_); }
@@ -395,8 +402,11 @@ class Dvr_SimData {
   std::int32_t& iTimeSeries() const { return *static_cast<std::int32_t*>(v_.iTimeSeries_); }
   Str root() const { return Str(v_.root_); }
   ofk::types::AeroDyn_Driver::Dvr_Outputs out() const { return ofk::types::AeroDyn_Driver::Dvr_Outputs(v_.out_); }
+  void* out_handle() const { return v_.out_; }
   ofk::types::AeroDyn_Inflow::ADI_IW_InputData IW_InitInp() const { return ofk::types::AeroDyn_Inflow::ADI_IW_InputData(v_.IW_InitInp_); }
+  void* IW_InitInp_handle() const { return v_.IW_InitInp_; }
   ofk::types::Opaque SS_InitInp() const { return ofk::types::Opaque(v_.SS_InitInp_); }
+  void* SS_InitInp_handle() const { return v_.SS_InitInp_; }
 };
 
 struct AllData_cview {
@@ -422,12 +432,16 @@ class AllData {
   void* handle() const { return h_; }
   explicit operator bool() const { return h_ != nullptr; }
   ofk::types::AeroDyn_Driver::Dvr_SimData dvr() const { return ofk::types::AeroDyn_Driver::Dvr_SimData(v_.dvr_); }
+  void* dvr_handle() const { return v_.dvr_; }
   ofk::types::AeroDyn_Inflow::ADI_Data ADI() const { return ofk::types::AeroDyn_Inflow::ADI_Data(v_.ADI_); }
+  void* ADI_handle() const { return v_.ADI_; }
   ofk::types::AeroDyn_Inflow::FED_Data FED() const { return ofk::types::AeroDyn_Inflow::FED_Data(v_.FED_); }
+  void* FED_handle() const { return v_.FED_; }
   std::int32_t& errStat() const { return *static_cast<std::int32_t*>(v_.errStat_); }
   Str errMsg() const { return Str(v_.errMsg_); }
   ofk::types::Logical& initialized() const { return *static_cast<ofk::types::Logical*>(v_.initialized_); }
   ofk::types::AeroDyn_Inflow::SeaState_Data SeaSt() const { return ofk::types::AeroDyn_Inflow::SeaState_Data(v_.SeaSt_); }
+  void* SeaSt_handle() const { return v_.SeaSt_; }
 };
 
 }  // namespace AeroDyn_Driver

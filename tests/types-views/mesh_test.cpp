@@ -1,6 +1,9 @@
 // Hand-written half of the type-view test: the kinds and the MeshType view (tests/types-views/main.f90).
 #include <cstdio>
 
+#include <cstring>
+
+#include "types/BEMT_Views.hpp"
 #include "types/ofk_views.hpp"
 
 #define CHK(cond)                                                              \
@@ -40,4 +43,33 @@ extern "C" void ofk_vt_mesh(void* h, int* nfail) {
       CHK(td(j, i) == static_cast<R8Ki>(20 * i + j));
       mo(j, i) = static_cast<ReKi>(100 * i + j);
     }
+}
+
+#undef CHK
+#define CHK(cond)                                                    \
+  do {                                                               \
+    if (!(cond)) {                                                   \
+      ++*nfail;                                                      \
+      std::fprintf(stderr, "FAIL (C++ reads the view): %s\n", #cond); \
+    }                                                                \
+  } while (0)
+
+extern "C" void ofk_vt_outparm(void* h, int* nfail) {
+  OutParmType op(h);
+  CHK(op.handle() == h);
+  CHK(op.Indx() == 7 && op.SignM() == -1);
+  CHK(op.Name().str() == "RtAeroFxh" && op.Units().str() == "(N)");
+  CHK(op.Name().len == op.Units().len && op.Name().len >= 10);
+  op.Indx() = 8;
+  op.SignM() = 1;
+  op.Name().assign("B1N1Fx");
+  op.Units().assign("(kN)");
+}
+
+// state 0: phi not allocated; 1: allocated(0,3); 2: allocated(2,3)
+extern "C" void ofk_vt_alloc(void* h, int state, int* nfail) {
+  const auto phi = BEMT::BEMT_ConstraintStateType(h).phi();
+  CHK(phi.allocated() == (state != 0));
+  CHK(phi.has_data() == (state == 2));
+  CHK(phi.extent(0) == (state == 2 ? 2 : 0) && phi.extent(1) == (state == 0 ? 0 : 3));
 }

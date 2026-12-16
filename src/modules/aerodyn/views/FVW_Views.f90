@@ -4,9 +4,10 @@ module FVW_Views
    use iso_c_binding
    use ofk_views_base
    use FVW_Types
+   use UnsteadyAero_Views, only: ofk_views_anchor_UnsteadyAero
    implicit none
    private
-   public :: ofk_handle
+   public :: ofk_handle, ofk_views_anchor_FVW
 
    interface ofk_handle
       module procedure H_GridOutType
@@ -412,6 +413,7 @@ contains
       v%uGrid%rank = 4
       v%uGrid%elem_bytes = storage_size(p%uGrid)/8
       if (allocated(p%uGrid)) then
+         v%uGrid%alloc = 1
          v%uGrid%lb(1:4) = lbound(p%uGrid)
          v%uGrid%n(1:4) = shape(p%uGrid)
          if (size(p%uGrid) > 0) v%uGrid%data = c_loc(p%uGrid(lbound(p%uGrid,1),lbound(p%uGrid,2),lbound(p%uGrid,3),lbound(p%uGrid,4)))
@@ -419,6 +421,7 @@ contains
       v%omGrid%rank = 4
       v%omGrid%elem_bytes = storage_size(p%omGrid)/8
       if (allocated(p%omGrid)) then
+         v%omGrid%alloc = 1
          v%omGrid%lb(1:4) = lbound(p%omGrid)
          v%omGrid%n(1:4) = shape(p%omGrid)
          if (size(p%omGrid) > 0) v%omGrid%data = c_loc(p%omGrid(lbound(p%omGrid,1),lbound(p%omGrid,2),lbound(p%omGrid,3),lbound(p%omGrid,4)))
@@ -427,6 +430,7 @@ contains
       v%xPts%rank = 1
       v%xPts%elem_bytes = storage_size(p%xPts)/8
       if (allocated(p%xPts)) then
+         v%xPts%alloc = 1
          v%xPts%lb(1:1) = lbound(p%xPts)
          v%xPts%n(1:1) = shape(p%xPts)
          if (size(p%xPts) > 0) v%xPts%data = c_loc(p%xPts(lbound(p%xPts,1)))
@@ -434,6 +438,7 @@ contains
       v%yPts%rank = 1
       v%yPts%elem_bytes = storage_size(p%yPts)/8
       if (allocated(p%yPts)) then
+         v%yPts%alloc = 1
          v%yPts%lb(1:1) = lbound(p%yPts)
          v%yPts%n(1:1) = shape(p%yPts)
          if (size(p%yPts) > 0) v%yPts%data = c_loc(p%yPts(lbound(p%yPts,1)))
@@ -441,6 +446,7 @@ contains
       v%zPts%rank = 1
       v%zPts%elem_bytes = storage_size(p%zPts)/8
       if (allocated(p%zPts)) then
+         v%zPts%alloc = 1
          v%zPts%lb(1:1) = lbound(p%zPts)
          v%zPts%n(1:1) = shape(p%zPts)
          if (size(p%zPts) > 0) v%zPts%data = c_loc(p%zPts(lbound(p%zPts,1)))
@@ -467,6 +473,7 @@ contains
       v%Points%rank = 2
       v%Points%elem_bytes = storage_size(p%Points)/8
       if (allocated(p%Points)) then
+         v%Points%alloc = 1
          v%Points%lb(1:2) = lbound(p%Points)
          v%Points%n(1:2) = shape(p%Points)
          if (size(p%Points) > 0) v%Points%data = c_loc(p%Points(lbound(p%Points,1),lbound(p%Points,2)))
@@ -474,6 +481,7 @@ contains
       v%Connct%rank = 2
       v%Connct%elem_bytes = storage_size(p%Connct)/8
       if (allocated(p%Connct)) then
+         v%Connct%alloc = 1
          v%Connct%lb(1:2) = lbound(p%Connct)
          v%Connct%n(1:2) = shape(p%Connct)
          if (size(p%Connct) > 0) v%Connct%data = c_loc(p%Connct(lbound(p%Connct,1),lbound(p%Connct,2)))
@@ -481,6 +489,7 @@ contains
       v%Gamma%rank = 1
       v%Gamma%elem_bytes = storage_size(p%Gamma)/8
       if (allocated(p%Gamma)) then
+         v%Gamma%alloc = 1
          v%Gamma%lb(1:1) = lbound(p%Gamma)
          v%Gamma%n(1:1) = shape(p%Gamma)
          if (size(p%Gamma) > 0) v%Gamma%data = c_loc(p%Gamma(lbound(p%Gamma,1)))
@@ -488,6 +497,7 @@ contains
       v%Epsilon%rank = 1
       v%Epsilon%elem_bytes = storage_size(p%Epsilon)/8
       if (allocated(p%Epsilon)) then
+         v%Epsilon%alloc = 1
          v%Epsilon%lb(1:1) = lbound(p%Epsilon)
          v%Epsilon%n(1:1) = shape(p%Epsilon)
          if (size(p%Epsilon) > 0) v%Epsilon%data = c_loc(p%Epsilon(lbound(p%Epsilon,1)))
@@ -511,6 +521,7 @@ contains
       v%P%rank = 2
       v%P%elem_bytes = storage_size(p%P)/8
       if (allocated(p%P)) then
+         v%P%alloc = 1
          v%P%lb(1:2) = lbound(p%P)
          v%P%n(1:2) = shape(p%P)
          if (size(p%P) > 0) v%P%data = c_loc(p%P(lbound(p%P,1),lbound(p%P,2)))
@@ -518,6 +529,7 @@ contains
       v%Alpha%rank = 2
       v%Alpha%elem_bytes = storage_size(p%Alpha)/8
       if (allocated(p%Alpha)) then
+         v%Alpha%alloc = 1
          v%Alpha%lb(1:2) = lbound(p%Alpha)
          v%Alpha%n(1:2) = shape(p%Alpha)
          if (size(p%Alpha) > 0) v%Alpha%data = c_loc(p%Alpha(lbound(p%Alpha,1),lbound(p%Alpha,2)))
@@ -525,6 +537,7 @@ contains
       v%RegParam%rank = 1
       v%RegParam%elem_bytes = storage_size(p%RegParam)/8
       if (allocated(p%RegParam)) then
+         v%RegParam%alloc = 1
          v%RegParam%lb(1:1) = lbound(p%RegParam)
          v%RegParam%n(1:1) = shape(p%RegParam)
          if (size(p%RegParam) > 0) v%RegParam%data = c_loc(p%RegParam(lbound(p%RegParam,1)))
@@ -550,6 +563,7 @@ contains
       v%Area%rank = 1
       v%Area%elem_bytes = storage_size(p%Area)/8
       if (allocated(p%Area)) then
+         v%Area%alloc = 1
          v%Area%lb(1:1) = lbound(p%Area)
          v%Area%n(1:1) = shape(p%Area)
          if (size(p%Area) > 0) v%Area%data = c_loc(p%Area(lbound(p%Area,1)))
@@ -557,6 +571,7 @@ contains
       v%P%rank = 2
       v%P%elem_bytes = storage_size(p%P)/8
       if (allocated(p%P)) then
+         v%P%alloc = 1
          v%P%lb(1:2) = lbound(p%P)
          v%P%n(1:2) = shape(p%P)
          if (size(p%P) > 0) v%P%data = c_loc(p%P(lbound(p%P,1),lbound(p%P,2)))
@@ -564,6 +579,7 @@ contains
       v%IDs%rank = 2
       v%IDs%elem_bytes = storage_size(p%IDs)/8
       if (allocated(p%IDs)) then
+         v%IDs%alloc = 1
          v%IDs%lb(1:2) = lbound(p%IDs)
          v%IDs%n(1:2) = shape(p%IDs)
          if (size(p%IDs) > 0) v%IDs%data = c_loc(p%IDs(lbound(p%IDs,1),lbound(p%IDs,2)))
@@ -571,6 +587,7 @@ contains
       v%BodyIDs%rank = 1
       v%BodyIDs%elem_bytes = storage_size(p%BodyIDs)/8
       if (allocated(p%BodyIDs)) then
+         v%BodyIDs%alloc = 1
          v%BodyIDs%lb(1:1) = lbound(p%BodyIDs)
          v%BodyIDs%n(1:1) = shape(p%BodyIDs)
          if (size(p%BodyIDs) > 0) v%BodyIDs%data = c_loc(p%BodyIDs(lbound(p%BodyIDs,1)))
@@ -578,6 +595,7 @@ contains
       v%Pcent%rank = 2
       v%Pcent%elem_bytes = storage_size(p%Pcent)/8
       if (allocated(p%Pcent)) then
+         v%Pcent%alloc = 1
          v%Pcent%lb(1:2) = lbound(p%Pcent)
          v%Pcent%n(1:2) = shape(p%Pcent)
          if (size(p%Pcent) > 0) v%Pcent%data = c_loc(p%Pcent(lbound(p%Pcent,1),lbound(p%Pcent,2)))
@@ -585,6 +603,7 @@ contains
       v%Pmid%rank = 2
       v%Pmid%elem_bytes = storage_size(p%Pmid)/8
       if (allocated(p%Pmid)) then
+         v%Pmid%alloc = 1
          v%Pmid%lb(1:2) = lbound(p%Pmid)
          v%Pmid%n(1:2) = shape(p%Pmid)
          if (size(p%Pmid) > 0) v%Pmid%data = c_loc(p%Pmid(lbound(p%Pmid,1),lbound(p%Pmid,2)))
@@ -592,6 +611,7 @@ contains
       v%Normal%rank = 2
       v%Normal%elem_bytes = storage_size(p%Normal)/8
       if (allocated(p%Normal)) then
+         v%Normal%alloc = 1
          v%Normal%lb(1:2) = lbound(p%Normal)
          v%Normal%n(1:2) = shape(p%Normal)
          if (size(p%Normal) > 0) v%Normal%data = c_loc(p%Normal(lbound(p%Normal,1),lbound(p%Normal,2)))
@@ -599,6 +619,7 @@ contains
       v%xi%rank = 2
       v%xi%elem_bytes = storage_size(p%xi)/8
       if (allocated(p%xi)) then
+         v%xi%alloc = 1
          v%xi%lb(1:2) = lbound(p%xi)
          v%xi%n(1:2) = shape(p%xi)
          if (size(p%xi) > 0) v%xi%data = c_loc(p%xi(lbound(p%xi,1),lbound(p%xi,2)))
@@ -606,6 +627,7 @@ contains
       v%eta%rank = 2
       v%eta%elem_bytes = storage_size(p%eta)/8
       if (allocated(p%eta)) then
+         v%eta%alloc = 1
          v%eta%lb(1:2) = lbound(p%eta)
          v%eta%n(1:2) = shape(p%eta)
          if (size(p%eta) > 0) v%eta%data = c_loc(p%eta(lbound(p%eta,1),lbound(p%eta,2)))
@@ -613,6 +635,7 @@ contains
       v%R_g2p%rank = 3
       v%R_g2p%elem_bytes = storage_size(p%R_g2p)/8
       if (allocated(p%R_g2p)) then
+         v%R_g2p%alloc = 1
          v%R_g2p%lb(1:3) = lbound(p%R_g2p)
          v%R_g2p%n(1:3) = shape(p%R_g2p)
          if (size(p%R_g2p) > 0) v%R_g2p%data = c_loc(p%R_g2p(lbound(p%R_g2p,1),lbound(p%R_g2p,2),lbound(p%R_g2p,3)))
@@ -633,6 +656,7 @@ contains
       v%Sigma%rank = 1
       v%Sigma%elem_bytes = storage_size(p%Sigma)/8
       if (allocated(p%Sigma)) then
+         v%Sigma%alloc = 1
          v%Sigma%lb(1:1) = lbound(p%Sigma)
          v%Sigma%n(1:1) = shape(p%Sigma)
          if (size(p%Sigma) > 0) v%Sigma%data = c_loc(p%Sigma(lbound(p%Sigma,1)))
@@ -653,6 +677,7 @@ contains
       v%AI%rank = 2
       v%AI%elem_bytes = storage_size(p%AI)/8
       if (allocated(p%AI)) then
+         v%AI%alloc = 1
          v%AI%lb(1:2) = lbound(p%AI)
          v%AI%n(1:2) = shape(p%AI)
          if (size(p%AI) > 0) v%AI%data = c_loc(p%AI(lbound(p%AI,1),lbound(p%AI,2)))
@@ -660,6 +685,7 @@ contains
       v%UUI%rank = 3
       v%UUI%elem_bytes = storage_size(p%UUI)/8
       if (allocated(p%UUI)) then
+         v%UUI%alloc = 1
          v%UUI%lb(1:3) = lbound(p%UUI)
          v%UUI%n(1:3) = shape(p%UUI)
          if (size(p%UUI) > 0) v%UUI%data = c_loc(p%UUI(lbound(p%UUI,1),lbound(p%UUI,2),lbound(p%UUI,3)))
@@ -667,6 +693,7 @@ contains
       v%Uext%rank = 2
       v%Uext%elem_bytes = storage_size(p%Uext)/8
       if (allocated(p%Uext)) then
+         v%Uext%alloc = 1
          v%Uext%lb(1:2) = lbound(p%Uext)
          v%Uext%n(1:2) = shape(p%Uext)
          if (size(p%Uext) > 0) v%Uext%data = c_loc(p%Uext(lbound(p%Uext,1),lbound(p%Uext,2)))
@@ -674,6 +701,7 @@ contains
       v%Uwnd%rank = 2
       v%Uwnd%elem_bytes = storage_size(p%Uwnd)/8
       if (allocated(p%Uwnd)) then
+         v%Uwnd%alloc = 1
          v%Uwnd%lb(1:2) = lbound(p%Uwnd)
          v%Uwnd%n(1:2) = shape(p%Uwnd)
          if (size(p%Uwnd) > 0) v%Uwnd%data = c_loc(p%Uwnd(lbound(p%Uwnd,1),lbound(p%Uwnd,2)))
@@ -681,6 +709,7 @@ contains
       v%Uind%rank = 2
       v%Uind%elem_bytes = storage_size(p%Uind)/8
       if (allocated(p%Uind)) then
+         v%Uind%alloc = 1
          v%Uind%lb(1:2) = lbound(p%Uind)
          v%Uind%n(1:2) = shape(p%Uind)
          if (size(p%Uind) > 0) v%Uind%data = c_loc(p%Uind(lbound(p%Uind,1),lbound(p%Uind,2)))
@@ -688,6 +717,7 @@ contains
       v%Utot%rank = 2
       v%Utot%elem_bytes = storage_size(p%Utot)/8
       if (allocated(p%Utot)) then
+         v%Utot%alloc = 1
          v%Utot%lb(1:2) = lbound(p%Utot)
          v%Utot%n(1:2) = shape(p%Utot)
          if (size(p%Utot) > 0) v%Utot%data = c_loc(p%Utot(lbound(p%Utot,1),lbound(p%Utot,2)))
@@ -695,6 +725,7 @@ contains
       v%Cp%rank = 1
       v%Cp%elem_bytes = storage_size(p%Cp)/8
       if (allocated(p%Cp)) then
+         v%Cp%alloc = 1
          v%Cp%lb(1:1) = lbound(p%Cp)
          v%Cp%n(1:1) = shape(p%Cp)
          if (size(p%Cp) > 0) v%Cp%data = c_loc(p%Cp(lbound(p%Cp,1)))
@@ -702,6 +733,7 @@ contains
       v%p%rank = 1
       v%p%elem_bytes = storage_size(p%p)/8
       if (allocated(p%p)) then
+         v%p%alloc = 1
          v%p%lb(1:1) = lbound(p%p)
          v%p%n(1:1) = shape(p%p)
          if (size(p%p) > 0) v%p%data = c_loc(p%p(lbound(p%p,1)))
@@ -709,6 +741,7 @@ contains
       v%F%rank = 2
       v%F%elem_bytes = storage_size(p%F)/8
       if (allocated(p%F)) then
+         v%F%alloc = 1
          v%F%lb(1:2) = lbound(p%F)
          v%F%n(1:2) = shape(p%F)
          if (size(p%F) > 0) v%F%data = c_loc(p%F(lbound(p%F,1),lbound(p%F,2)))
@@ -716,6 +749,7 @@ contains
       v%FpA%rank = 2
       v%FpA%elem_bytes = storage_size(p%FpA)/8
       if (allocated(p%FpA)) then
+         v%FpA%alloc = 1
          v%FpA%lb(1:2) = lbound(p%FpA)
          v%FpA%n(1:2) = shape(p%FpA)
          if (size(p%FpA) > 0) v%FpA%data = c_loc(p%FpA(lbound(p%FpA,1),lbound(p%FpA,2)))
@@ -723,6 +757,7 @@ contains
       v%RHS%rank = 1
       v%RHS%elem_bytes = storage_size(p%RHS)/8
       if (allocated(p%RHS)) then
+         v%RHS%alloc = 1
          v%RHS%lb(1:1) = lbound(p%RHS)
          v%RHS%n(1:1) = shape(p%RHS)
          if (size(p%RHS) > 0) v%RHS%data = c_loc(p%RHS(lbound(p%RHS,1)))
@@ -730,6 +765,7 @@ contains
       v%IPIV%rank = 1
       v%IPIV%elem_bytes = storage_size(p%IPIV)/8
       if (allocated(p%IPIV)) then
+         v%IPIV%alloc = 1
          v%IPIV%lb(1:1) = lbound(p%IPIV)
          v%IPIV%n(1:1) = shape(p%IPIV)
          if (size(p%IPIV) > 0) v%IPIV%data = c_loc(p%IPIV(lbound(p%IPIV,1)))
@@ -750,6 +786,7 @@ contains
       v%chord_LL%rank = 1
       v%chord_LL%elem_bytes = storage_size(p%chord_LL)/8
       if (allocated(p%chord_LL)) then
+         v%chord_LL%alloc = 1
          v%chord_LL%lb(1:1) = lbound(p%chord_LL)
          v%chord_LL%n(1:1) = shape(p%chord_LL)
          if (size(p%chord_LL) > 0) v%chord_LL%data = c_loc(p%chord_LL(lbound(p%chord_LL,1)))
@@ -757,6 +794,7 @@ contains
       v%chord_CP%rank = 1
       v%chord_CP%elem_bytes = storage_size(p%chord_CP)/8
       if (allocated(p%chord_CP)) then
+         v%chord_CP%alloc = 1
          v%chord_CP%lb(1:1) = lbound(p%chord_CP)
          v%chord_CP%n(1:1) = shape(p%chord_CP)
          if (size(p%chord_CP) > 0) v%chord_CP%data = c_loc(p%chord_CP(lbound(p%chord_CP,1)))
@@ -764,6 +802,7 @@ contains
       v%s_LL%rank = 1
       v%s_LL%elem_bytes = storage_size(p%s_LL)/8
       if (allocated(p%s_LL)) then
+         v%s_LL%alloc = 1
          v%s_LL%lb(1:1) = lbound(p%s_LL)
          v%s_LL%n(1:1) = shape(p%s_LL)
          if (size(p%s_LL) > 0) v%s_LL%data = c_loc(p%s_LL(lbound(p%s_LL,1)))
@@ -771,6 +810,7 @@ contains
       v%s_CP%rank = 1
       v%s_CP%elem_bytes = storage_size(p%s_CP)/8
       if (allocated(p%s_CP)) then
+         v%s_CP%alloc = 1
          v%s_CP%lb(1:1) = lbound(p%s_CP)
          v%s_CP%n(1:1) = shape(p%s_CP)
          if (size(p%s_CP) > 0) v%s_CP%data = c_loc(p%s_CP(lbound(p%s_CP,1)))
@@ -779,6 +819,7 @@ contains
       v%AFindx%rank = 2
       v%AFindx%elem_bytes = storage_size(p%AFindx)/8
       if (allocated(p%AFindx)) then
+         v%AFindx%alloc = 1
          v%AFindx%lb(1:2) = lbound(p%AFindx)
          v%AFindx%n(1:2) = shape(p%AFindx)
          if (size(p%AFindx) > 0) v%AFindx%data = c_loc(p%AFindx(lbound(p%AFindx,1),lbound(p%AFindx,2)))
@@ -787,6 +828,7 @@ contains
       v%PrescribedCirculation%rank = 1
       v%PrescribedCirculation%elem_bytes = storage_size(p%PrescribedCirculation)/8
       if (allocated(p%PrescribedCirculation)) then
+         v%PrescribedCirculation%alloc = 1
          v%PrescribedCirculation%lb(1:1) = lbound(p%PrescribedCirculation)
          v%PrescribedCirculation%n(1:1) = shape(p%PrescribedCirculation)
          if (size(p%PrescribedCirculation) > 0) v%PrescribedCirculation%data = c_loc(p%PrescribedCirculation(lbound(p%PrescribedCirculation,1)))
@@ -809,6 +851,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -816,6 +859,7 @@ contains
       v%Bld2Wings%rank = 2
       v%Bld2Wings%elem_bytes = storage_size(p%Bld2Wings)/8
       if (allocated(p%Bld2Wings)) then
+         v%Bld2Wings%alloc = 1
          v%Bld2Wings%lb(1:2) = lbound(p%Bld2Wings)
          v%Bld2Wings%n(1:2) = shape(p%Bld2Wings)
          if (size(p%Bld2Wings) > 0) v%Bld2Wings%data = c_loc(p%Bld2Wings(lbound(p%Bld2Wings,1),lbound(p%Bld2Wings,2)))
@@ -846,16 +890,19 @@ contains
       v%TwrShadowOnWake = c_loc(p%TwrShadowOnWake)
       v%VelocityMethod%rank = 1
       v%VelocityMethod%elem_bytes = storage_size(p%VelocityMethod)/8
+      v%VelocityMethod%alloc = 1
       v%VelocityMethod%lb(1:1) = lbound(p%VelocityMethod)
       v%VelocityMethod%n(1:1) = shape(p%VelocityMethod)
       if (size(p%VelocityMethod) > 0) v%VelocityMethod%data = c_loc(p%VelocityMethod(lbound(p%VelocityMethod,1)))
       v%TreeBranchFactor%rank = 1
       v%TreeBranchFactor%elem_bytes = storage_size(p%TreeBranchFactor)/8
+      v%TreeBranchFactor%alloc = 1
       v%TreeBranchFactor%lb(1:1) = lbound(p%TreeBranchFactor)
       v%TreeBranchFactor%n(1:1) = shape(p%TreeBranchFactor)
       if (size(p%TreeBranchFactor) > 0) v%TreeBranchFactor%data = c_loc(p%TreeBranchFactor(lbound(p%TreeBranchFactor,1)))
       v%PartPerSegment%rank = 1
       v%PartPerSegment%elem_bytes = storage_size(p%PartPerSegment)/8
+      v%PartPerSegment%alloc = 1
       v%PartPerSegment%lb(1:1) = lbound(p%PartPerSegment)
       v%PartPerSegment%n(1:1) = shape(p%PartPerSegment)
       if (size(p%PartPerSegment) > 0) v%PartPerSegment%data = c_loc(p%PartPerSegment(lbound(p%PartPerSegment,1)))
@@ -902,6 +949,7 @@ contains
       v%Gamma_NW%rank = 2
       v%Gamma_NW%elem_bytes = storage_size(p%Gamma_NW)/8
       if (allocated(p%Gamma_NW)) then
+         v%Gamma_NW%alloc = 1
          v%Gamma_NW%lb(1:2) = lbound(p%Gamma_NW)
          v%Gamma_NW%n(1:2) = shape(p%Gamma_NW)
          if (size(p%Gamma_NW) > 0) v%Gamma_NW%data = c_loc(p%Gamma_NW(lbound(p%Gamma_NW,1),lbound(p%Gamma_NW,2)))
@@ -909,6 +957,7 @@ contains
       v%Gamma_FW%rank = 2
       v%Gamma_FW%elem_bytes = storage_size(p%Gamma_FW)/8
       if (allocated(p%Gamma_FW)) then
+         v%Gamma_FW%alloc = 1
          v%Gamma_FW%lb(1:2) = lbound(p%Gamma_FW)
          v%Gamma_FW%n(1:2) = shape(p%Gamma_FW)
          if (size(p%Gamma_FW) > 0) v%Gamma_FW%data = c_loc(p%Gamma_FW(lbound(p%Gamma_FW,1),lbound(p%Gamma_FW,2)))
@@ -916,6 +965,7 @@ contains
       v%Eps_NW%rank = 3
       v%Eps_NW%elem_bytes = storage_size(p%Eps_NW)/8
       if (allocated(p%Eps_NW)) then
+         v%Eps_NW%alloc = 1
          v%Eps_NW%lb(1:3) = lbound(p%Eps_NW)
          v%Eps_NW%n(1:3) = shape(p%Eps_NW)
          if (size(p%Eps_NW) > 0) v%Eps_NW%data = c_loc(p%Eps_NW(lbound(p%Eps_NW,1),lbound(p%Eps_NW,2),lbound(p%Eps_NW,3)))
@@ -923,6 +973,7 @@ contains
       v%Eps_FW%rank = 3
       v%Eps_FW%elem_bytes = storage_size(p%Eps_FW)/8
       if (allocated(p%Eps_FW)) then
+         v%Eps_FW%alloc = 1
          v%Eps_FW%lb(1:3) = lbound(p%Eps_FW)
          v%Eps_FW%n(1:3) = shape(p%Eps_FW)
          if (size(p%Eps_FW) > 0) v%Eps_FW%data = c_loc(p%Eps_FW(lbound(p%Eps_FW,1),lbound(p%Eps_FW,2),lbound(p%Eps_FW,3)))
@@ -930,6 +981,7 @@ contains
       v%r_NW%rank = 3
       v%r_NW%elem_bytes = storage_size(p%r_NW)/8
       if (allocated(p%r_NW)) then
+         v%r_NW%alloc = 1
          v%r_NW%lb(1:3) = lbound(p%r_NW)
          v%r_NW%n(1:3) = shape(p%r_NW)
          if (size(p%r_NW) > 0) v%r_NW%data = c_loc(p%r_NW(lbound(p%r_NW,1),lbound(p%r_NW,2),lbound(p%r_NW,3)))
@@ -937,6 +989,7 @@ contains
       v%r_FW%rank = 3
       v%r_FW%elem_bytes = storage_size(p%r_FW)/8
       if (allocated(p%r_FW)) then
+         v%r_FW%alloc = 1
          v%r_FW%lb(1:3) = lbound(p%r_FW)
          v%r_FW%n(1:3) = shape(p%r_FW)
          if (size(p%r_FW) > 0) v%r_FW%data = c_loc(p%r_FW(lbound(p%r_FW,1),lbound(p%r_FW,2),lbound(p%r_FW,3)))
@@ -957,6 +1010,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -964,6 +1018,7 @@ contains
       v%UA%rank = 1
       v%UA%elem_bytes = storage_size(p%UA)/8
       if (allocated(p%UA)) then
+         v%UA%alloc = 1
          v%UA%lb(1:1) = lbound(p%UA)
          v%UA%n(1:1) = shape(p%UA)
          if (size(p%UA) > 0) v%UA%data = c_loc(p%UA(lbound(p%UA,1)))
@@ -984,6 +1039,7 @@ contains
       v%Vind%rank = 2
       v%Vind%elem_bytes = storage_size(p%Vind)/8
       if (allocated(p%Vind)) then
+         v%Vind%alloc = 1
          v%Vind%lb(1:2) = lbound(p%Vind)
          v%Vind%n(1:2) = shape(p%Vind)
          if (size(p%Vind) > 0) v%Vind%data = c_loc(p%Vind(lbound(p%Vind,1),lbound(p%Vind,2)))
@@ -1004,6 +1060,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -1024,6 +1081,7 @@ contains
       v%LE%rank = 2
       v%LE%elem_bytes = storage_size(p%LE)/8
       if (allocated(p%LE)) then
+         v%LE%alloc = 1
          v%LE%lb(1:2) = lbound(p%LE)
          v%LE%n(1:2) = shape(p%LE)
          if (size(p%LE) > 0) v%LE%data = c_loc(p%LE(lbound(p%LE,1),lbound(p%LE,2)))
@@ -1031,6 +1089,7 @@ contains
       v%TE%rank = 2
       v%TE%elem_bytes = storage_size(p%TE)/8
       if (allocated(p%TE)) then
+         v%TE%alloc = 1
          v%TE%lb(1:2) = lbound(p%TE)
          v%TE%n(1:2) = shape(p%TE)
          if (size(p%TE) > 0) v%TE%data = c_loc(p%TE(lbound(p%TE,1),lbound(p%TE,2)))
@@ -1038,6 +1097,7 @@ contains
       v%r_LL%rank = 3
       v%r_LL%elem_bytes = storage_size(p%r_LL)/8
       if (allocated(p%r_LL)) then
+         v%r_LL%alloc = 1
          v%r_LL%lb(1:3) = lbound(p%r_LL)
          v%r_LL%n(1:3) = shape(p%r_LL)
          if (size(p%r_LL) > 0) v%r_LL%data = c_loc(p%r_LL(lbound(p%r_LL,1),lbound(p%r_LL,2),lbound(p%r_LL,3)))
@@ -1045,6 +1105,7 @@ contains
       v%CP%rank = 2
       v%CP%elem_bytes = storage_size(p%CP)/8
       if (allocated(p%CP)) then
+         v%CP%alloc = 1
          v%CP%lb(1:2) = lbound(p%CP)
          v%CP%n(1:2) = shape(p%CP)
          if (size(p%CP) > 0) v%CP%data = c_loc(p%CP(lbound(p%CP,1),lbound(p%CP,2)))
@@ -1052,6 +1113,7 @@ contains
       v%Tang%rank = 2
       v%Tang%elem_bytes = storage_size(p%Tang)/8
       if (allocated(p%Tang)) then
+         v%Tang%alloc = 1
          v%Tang%lb(1:2) = lbound(p%Tang)
          v%Tang%n(1:2) = shape(p%Tang)
          if (size(p%Tang) > 0) v%Tang%data = c_loc(p%Tang(lbound(p%Tang,1),lbound(p%Tang,2)))
@@ -1059,6 +1121,7 @@ contains
       v%Norm%rank = 2
       v%Norm%elem_bytes = storage_size(p%Norm)/8
       if (allocated(p%Norm)) then
+         v%Norm%alloc = 1
          v%Norm%lb(1:2) = lbound(p%Norm)
          v%Norm%n(1:2) = shape(p%Norm)
          if (size(p%Norm) > 0) v%Norm%data = c_loc(p%Norm(lbound(p%Norm,1),lbound(p%Norm,2)))
@@ -1066,6 +1129,7 @@ contains
       v%Orth%rank = 2
       v%Orth%elem_bytes = storage_size(p%Orth)/8
       if (allocated(p%Orth)) then
+         v%Orth%alloc = 1
          v%Orth%lb(1:2) = lbound(p%Orth)
          v%Orth%n(1:2) = shape(p%Orth)
          if (size(p%Orth) > 0) v%Orth%data = c_loc(p%Orth(lbound(p%Orth,1),lbound(p%Orth,2)))
@@ -1073,6 +1137,7 @@ contains
       v%dl%rank = 2
       v%dl%elem_bytes = storage_size(p%dl)/8
       if (allocated(p%dl)) then
+         v%dl%alloc = 1
          v%dl%lb(1:2) = lbound(p%dl)
          v%dl%n(1:2) = shape(p%dl)
          if (size(p%dl) > 0) v%dl%data = c_loc(p%dl(lbound(p%dl,1),lbound(p%dl,2)))
@@ -1080,6 +1145,7 @@ contains
       v%Area%rank = 1
       v%Area%elem_bytes = storage_size(p%Area)/8
       if (allocated(p%Area)) then
+         v%Area%alloc = 1
          v%Area%lb(1:1) = lbound(p%Area)
          v%Area%n(1:1) = shape(p%Area)
          if (size(p%Area) > 0) v%Area%data = c_loc(p%Area(lbound(p%Area,1)))
@@ -1087,6 +1153,7 @@ contains
       v%diag_LL%rank = 1
       v%diag_LL%elem_bytes = storage_size(p%diag_LL)/8
       if (allocated(p%diag_LL)) then
+         v%diag_LL%alloc = 1
          v%diag_LL%lb(1:1) = lbound(p%diag_LL)
          v%diag_LL%n(1:1) = shape(p%diag_LL)
          if (size(p%diag_LL) > 0) v%diag_LL%data = c_loc(p%diag_LL(lbound(p%diag_LL,1)))
@@ -1094,6 +1161,7 @@ contains
       v%Vind_CP%rank = 2
       v%Vind_CP%elem_bytes = storage_size(p%Vind_CP)/8
       if (allocated(p%Vind_CP)) then
+         v%Vind_CP%alloc = 1
          v%Vind_CP%lb(1:2) = lbound(p%Vind_CP)
          v%Vind_CP%n(1:2) = shape(p%Vind_CP)
          if (size(p%Vind_CP) > 0) v%Vind_CP%data = c_loc(p%Vind_CP(lbound(p%Vind_CP,1),lbound(p%Vind_CP,2)))
@@ -1101,6 +1169,7 @@ contains
       v%Vtot_CP%rank = 2
       v%Vtot_CP%elem_bytes = storage_size(p%Vtot_CP)/8
       if (allocated(p%Vtot_CP)) then
+         v%Vtot_CP%alloc = 1
          v%Vtot_CP%lb(1:2) = lbound(p%Vtot_CP)
          v%Vtot_CP%n(1:2) = shape(p%Vtot_CP)
          if (size(p%Vtot_CP) > 0) v%Vtot_CP%data = c_loc(p%Vtot_CP(lbound(p%Vtot_CP,1),lbound(p%Vtot_CP,2)))
@@ -1108,6 +1177,7 @@ contains
       v%Vstr_CP%rank = 2
       v%Vstr_CP%elem_bytes = storage_size(p%Vstr_CP)/8
       if (allocated(p%Vstr_CP)) then
+         v%Vstr_CP%alloc = 1
          v%Vstr_CP%lb(1:2) = lbound(p%Vstr_CP)
          v%Vstr_CP%n(1:2) = shape(p%Vstr_CP)
          if (size(p%Vstr_CP) > 0) v%Vstr_CP%data = c_loc(p%Vstr_CP(lbound(p%Vstr_CP,1),lbound(p%Vstr_CP,2)))
@@ -1115,6 +1185,7 @@ contains
       v%Vwnd_CP%rank = 2
       v%Vwnd_CP%elem_bytes = storage_size(p%Vwnd_CP)/8
       if (allocated(p%Vwnd_CP)) then
+         v%Vwnd_CP%alloc = 1
          v%Vwnd_CP%lb(1:2) = lbound(p%Vwnd_CP)
          v%Vwnd_CP%n(1:2) = shape(p%Vwnd_CP)
          if (size(p%Vwnd_CP) > 0) v%Vwnd_CP%data = c_loc(p%Vwnd_CP(lbound(p%Vwnd_CP,1),lbound(p%Vwnd_CP,2)))
@@ -1122,6 +1193,7 @@ contains
       v%Vwnd_NW%rank = 3
       v%Vwnd_NW%elem_bytes = storage_size(p%Vwnd_NW)/8
       if (allocated(p%Vwnd_NW)) then
+         v%Vwnd_NW%alloc = 1
          v%Vwnd_NW%lb(1:3) = lbound(p%Vwnd_NW)
          v%Vwnd_NW%n(1:3) = shape(p%Vwnd_NW)
          if (size(p%Vwnd_NW) > 0) v%Vwnd_NW%data = c_loc(p%Vwnd_NW(lbound(p%Vwnd_NW,1),lbound(p%Vwnd_NW,2),lbound(p%Vwnd_NW,3)))
@@ -1129,6 +1201,7 @@ contains
       v%Vwnd_FW%rank = 3
       v%Vwnd_FW%elem_bytes = storage_size(p%Vwnd_FW)/8
       if (allocated(p%Vwnd_FW)) then
+         v%Vwnd_FW%alloc = 1
          v%Vwnd_FW%lb(1:3) = lbound(p%Vwnd_FW)
          v%Vwnd_FW%n(1:3) = shape(p%Vwnd_FW)
          if (size(p%Vwnd_FW) > 0) v%Vwnd_FW%data = c_loc(p%Vwnd_FW(lbound(p%Vwnd_FW,1),lbound(p%Vwnd_FW,2),lbound(p%Vwnd_FW,3)))
@@ -1136,6 +1209,7 @@ contains
       v%Vind_NW%rank = 3
       v%Vind_NW%elem_bytes = storage_size(p%Vind_NW)/8
       if (allocated(p%Vind_NW)) then
+         v%Vind_NW%alloc = 1
          v%Vind_NW%lb(1:3) = lbound(p%Vind_NW)
          v%Vind_NW%n(1:3) = shape(p%Vind_NW)
          if (size(p%Vind_NW) > 0) v%Vind_NW%data = c_loc(p%Vind_NW(lbound(p%Vind_NW,1),lbound(p%Vind_NW,2),lbound(p%Vind_NW,3)))
@@ -1143,6 +1217,7 @@ contains
       v%Vind_FW%rank = 3
       v%Vind_FW%elem_bytes = storage_size(p%Vind_FW)/8
       if (allocated(p%Vind_FW)) then
+         v%Vind_FW%alloc = 1
          v%Vind_FW%lb(1:3) = lbound(p%Vind_FW)
          v%Vind_FW%n(1:3) = shape(p%Vind_FW)
          if (size(p%Vind_FW) > 0) v%Vind_FW%data = c_loc(p%Vind_FW(lbound(p%Vind_FW,1),lbound(p%Vind_FW,2),lbound(p%Vind_FW,3)))
@@ -1150,6 +1225,7 @@ contains
       v%PitchAndTwist%rank = 1
       v%PitchAndTwist%elem_bytes = storage_size(p%PitchAndTwist)/8
       if (allocated(p%PitchAndTwist)) then
+         v%PitchAndTwist%alloc = 1
          v%PitchAndTwist%lb(1:1) = lbound(p%PitchAndTwist)
          v%PitchAndTwist%n(1:1) = shape(p%PitchAndTwist)
          if (size(p%PitchAndTwist) > 0) v%PitchAndTwist%data = c_loc(p%PitchAndTwist(lbound(p%PitchAndTwist,1)))
@@ -1159,6 +1235,7 @@ contains
       v%alpha_LL%rank = 1
       v%alpha_LL%elem_bytes = storage_size(p%alpha_LL)/8
       if (allocated(p%alpha_LL)) then
+         v%alpha_LL%alloc = 1
          v%alpha_LL%lb(1:1) = lbound(p%alpha_LL)
          v%alpha_LL%n(1:1) = shape(p%alpha_LL)
          if (size(p%alpha_LL) > 0) v%alpha_LL%data = c_loc(p%alpha_LL(lbound(p%alpha_LL,1)))
@@ -1166,6 +1243,7 @@ contains
       v%Vreln_LL%rank = 1
       v%Vreln_LL%elem_bytes = storage_size(p%Vreln_LL)/8
       if (allocated(p%Vreln_LL)) then
+         v%Vreln_LL%alloc = 1
          v%Vreln_LL%lb(1:1) = lbound(p%Vreln_LL)
          v%Vreln_LL%n(1:1) = shape(p%Vreln_LL)
          if (size(p%Vreln_LL) > 0) v%Vreln_LL%data = c_loc(p%Vreln_LL(lbound(p%Vreln_LL,1)))
@@ -1173,6 +1251,7 @@ contains
       v%u_UA%rank = 2
       v%u_UA%elem_bytes = storage_size(p%u_UA)/8
       if (allocated(p%u_UA)) then
+         v%u_UA%alloc = 1
          v%u_UA%lb(1:2) = lbound(p%u_UA)
          v%u_UA%n(1:2) = shape(p%u_UA)
          if (size(p%u_UA) > 0) v%u_UA%data = c_loc(p%u_UA(lbound(p%u_UA,1),lbound(p%u_UA,2)))
@@ -1183,6 +1262,7 @@ contains
       v%Vind_LL%rank = 2
       v%Vind_LL%elem_bytes = storage_size(p%Vind_LL)/8
       if (allocated(p%Vind_LL)) then
+         v%Vind_LL%alloc = 1
          v%Vind_LL%lb(1:2) = lbound(p%Vind_LL)
          v%Vind_LL%n(1:2) = shape(p%Vind_LL)
          if (size(p%Vind_LL) > 0) v%Vind_LL%data = c_loc(p%Vind_LL(lbound(p%Vind_LL,1),lbound(p%Vind_LL,2)))
@@ -1190,6 +1270,7 @@ contains
       v%BN_AxInd%rank = 1
       v%BN_AxInd%elem_bytes = storage_size(p%BN_AxInd)/8
       if (allocated(p%BN_AxInd)) then
+         v%BN_AxInd%alloc = 1
          v%BN_AxInd%lb(1:1) = lbound(p%BN_AxInd)
          v%BN_AxInd%n(1:1) = shape(p%BN_AxInd)
          if (size(p%BN_AxInd) > 0) v%BN_AxInd%data = c_loc(p%BN_AxInd(lbound(p%BN_AxInd,1)))
@@ -1197,6 +1278,7 @@ contains
       v%BN_TanInd%rank = 1
       v%BN_TanInd%elem_bytes = storage_size(p%BN_TanInd)/8
       if (allocated(p%BN_TanInd)) then
+         v%BN_TanInd%alloc = 1
          v%BN_TanInd%lb(1:1) = lbound(p%BN_TanInd)
          v%BN_TanInd%n(1:1) = shape(p%BN_TanInd)
          if (size(p%BN_TanInd) > 0) v%BN_TanInd%data = c_loc(p%BN_TanInd(lbound(p%BN_TanInd,1)))
@@ -1204,6 +1286,7 @@ contains
       v%BN_Vrel%rank = 1
       v%BN_Vrel%elem_bytes = storage_size(p%BN_Vrel)/8
       if (allocated(p%BN_Vrel)) then
+         v%BN_Vrel%alloc = 1
          v%BN_Vrel%lb(1:1) = lbound(p%BN_Vrel)
          v%BN_Vrel%n(1:1) = shape(p%BN_Vrel)
          if (size(p%BN_Vrel) > 0) v%BN_Vrel%data = c_loc(p%BN_Vrel(lbound(p%BN_Vrel,1)))
@@ -1211,6 +1294,7 @@ contains
       v%BN_alpha%rank = 1
       v%BN_alpha%elem_bytes = storage_size(p%BN_alpha)/8
       if (allocated(p%BN_alpha)) then
+         v%BN_alpha%alloc = 1
          v%BN_alpha%lb(1:1) = lbound(p%BN_alpha)
          v%BN_alpha%n(1:1) = shape(p%BN_alpha)
          if (size(p%BN_alpha) > 0) v%BN_alpha%data = c_loc(p%BN_alpha(lbound(p%BN_alpha,1)))
@@ -1218,6 +1302,7 @@ contains
       v%BN_phi%rank = 1
       v%BN_phi%elem_bytes = storage_size(p%BN_phi)/8
       if (allocated(p%BN_phi)) then
+         v%BN_phi%alloc = 1
          v%BN_phi%lb(1:1) = lbound(p%BN_phi)
          v%BN_phi%n(1:1) = shape(p%BN_phi)
          if (size(p%BN_phi) > 0) v%BN_phi%data = c_loc(p%BN_phi(lbound(p%BN_phi,1)))
@@ -1225,6 +1310,7 @@ contains
       v%BN_Re%rank = 1
       v%BN_Re%elem_bytes = storage_size(p%BN_Re)/8
       if (allocated(p%BN_Re)) then
+         v%BN_Re%alloc = 1
          v%BN_Re%lb(1:1) = lbound(p%BN_Re)
          v%BN_Re%n(1:1) = shape(p%BN_Re)
          if (size(p%BN_Re) > 0) v%BN_Re%data = c_loc(p%BN_Re(lbound(p%BN_Re,1)))
@@ -1232,6 +1318,7 @@ contains
       v%BN_URelWind_s%rank = 2
       v%BN_URelWind_s%elem_bytes = storage_size(p%BN_URelWind_s)/8
       if (allocated(p%BN_URelWind_s)) then
+         v%BN_URelWind_s%alloc = 1
          v%BN_URelWind_s%lb(1:2) = lbound(p%BN_URelWind_s)
          v%BN_URelWind_s%n(1:2) = shape(p%BN_URelWind_s)
          if (size(p%BN_URelWind_s) > 0) v%BN_URelWind_s%data = c_loc(p%BN_URelWind_s(lbound(p%BN_URelWind_s,1),lbound(p%BN_URelWind_s,2)))
@@ -1239,6 +1326,7 @@ contains
       v%BN_Cl_Static%rank = 1
       v%BN_Cl_Static%elem_bytes = storage_size(p%BN_Cl_Static)/8
       if (allocated(p%BN_Cl_Static)) then
+         v%BN_Cl_Static%alloc = 1
          v%BN_Cl_Static%lb(1:1) = lbound(p%BN_Cl_Static)
          v%BN_Cl_Static%n(1:1) = shape(p%BN_Cl_Static)
          if (size(p%BN_Cl_Static) > 0) v%BN_Cl_Static%data = c_loc(p%BN_Cl_Static(lbound(p%BN_Cl_Static,1)))
@@ -1246,6 +1334,7 @@ contains
       v%BN_Cd_Static%rank = 1
       v%BN_Cd_Static%elem_bytes = storage_size(p%BN_Cd_Static)/8
       if (allocated(p%BN_Cd_Static)) then
+         v%BN_Cd_Static%alloc = 1
          v%BN_Cd_Static%lb(1:1) = lbound(p%BN_Cd_Static)
          v%BN_Cd_Static%n(1:1) = shape(p%BN_Cd_Static)
          if (size(p%BN_Cd_Static) > 0) v%BN_Cd_Static%data = c_loc(p%BN_Cd_Static(lbound(p%BN_Cd_Static,1)))
@@ -1253,6 +1342,7 @@ contains
       v%BN_Cm_Static%rank = 1
       v%BN_Cm_Static%elem_bytes = storage_size(p%BN_Cm_Static)/8
       if (allocated(p%BN_Cm_Static)) then
+         v%BN_Cm_Static%alloc = 1
          v%BN_Cm_Static%lb(1:1) = lbound(p%BN_Cm_Static)
          v%BN_Cm_Static%n(1:1) = shape(p%BN_Cm_Static)
          if (size(p%BN_Cm_Static) > 0) v%BN_Cm_Static%data = c_loc(p%BN_Cm_Static(lbound(p%BN_Cm_Static,1)))
@@ -1260,6 +1350,7 @@ contains
       v%BN_Cpmin%rank = 1
       v%BN_Cpmin%elem_bytes = storage_size(p%BN_Cpmin)/8
       if (allocated(p%BN_Cpmin)) then
+         v%BN_Cpmin%alloc = 1
          v%BN_Cpmin%lb(1:1) = lbound(p%BN_Cpmin)
          v%BN_Cpmin%n(1:1) = shape(p%BN_Cpmin)
          if (size(p%BN_Cpmin) > 0) v%BN_Cpmin%data = c_loc(p%BN_Cpmin(lbound(p%BN_Cpmin,1)))
@@ -1267,6 +1358,7 @@ contains
       v%BN_Cl%rank = 1
       v%BN_Cl%elem_bytes = storage_size(p%BN_Cl)/8
       if (allocated(p%BN_Cl)) then
+         v%BN_Cl%alloc = 1
          v%BN_Cl%lb(1:1) = lbound(p%BN_Cl)
          v%BN_Cl%n(1:1) = shape(p%BN_Cl)
          if (size(p%BN_Cl) > 0) v%BN_Cl%data = c_loc(p%BN_Cl(lbound(p%BN_Cl,1)))
@@ -1274,6 +1366,7 @@ contains
       v%BN_Cd%rank = 1
       v%BN_Cd%elem_bytes = storage_size(p%BN_Cd)/8
       if (allocated(p%BN_Cd)) then
+         v%BN_Cd%alloc = 1
          v%BN_Cd%lb(1:1) = lbound(p%BN_Cd)
          v%BN_Cd%n(1:1) = shape(p%BN_Cd)
          if (size(p%BN_Cd) > 0) v%BN_Cd%data = c_loc(p%BN_Cd(lbound(p%BN_Cd,1)))
@@ -1281,6 +1374,7 @@ contains
       v%BN_Cm%rank = 1
       v%BN_Cm%elem_bytes = storage_size(p%BN_Cm)/8
       if (allocated(p%BN_Cm)) then
+         v%BN_Cm%alloc = 1
          v%BN_Cm%lb(1:1) = lbound(p%BN_Cm)
          v%BN_Cm%n(1:1) = shape(p%BN_Cm)
          if (size(p%BN_Cm) > 0) v%BN_Cm%data = c_loc(p%BN_Cm(lbound(p%BN_Cm,1)))
@@ -1288,6 +1382,7 @@ contains
       v%BN_Cx%rank = 1
       v%BN_Cx%elem_bytes = storage_size(p%BN_Cx)/8
       if (allocated(p%BN_Cx)) then
+         v%BN_Cx%alloc = 1
          v%BN_Cx%lb(1:1) = lbound(p%BN_Cx)
          v%BN_Cx%n(1:1) = shape(p%BN_Cx)
          if (size(p%BN_Cx) > 0) v%BN_Cx%data = c_loc(p%BN_Cx(lbound(p%BN_Cx,1)))
@@ -1295,6 +1390,7 @@ contains
       v%BN_Cy%rank = 1
       v%BN_Cy%elem_bytes = storage_size(p%BN_Cy)/8
       if (allocated(p%BN_Cy)) then
+         v%BN_Cy%alloc = 1
          v%BN_Cy%lb(1:1) = lbound(p%BN_Cy)
          v%BN_Cy%n(1:1) = shape(p%BN_Cy)
          if (size(p%BN_Cy) > 0) v%BN_Cy%data = c_loc(p%BN_Cy(lbound(p%BN_Cy,1)))
@@ -1315,6 +1411,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -1328,6 +1425,7 @@ contains
       v%r_wind%rank = 2
       v%r_wind%elem_bytes = storage_size(p%r_wind)/8
       if (allocated(p%r_wind)) then
+         v%r_wind%alloc = 1
          v%r_wind%lb(1:2) = lbound(p%r_wind)
          v%r_wind%n(1:2) = shape(p%r_wind)
          if (size(p%r_wind) > 0) v%r_wind%data = c_loc(p%r_wind(lbound(p%r_wind,1),lbound(p%r_wind,2)))
@@ -1346,6 +1444,7 @@ contains
       v%CPs%rank = 2
       v%CPs%elem_bytes = storage_size(p%CPs)/8
       if (allocated(p%CPs)) then
+         v%CPs%alloc = 1
          v%CPs%lb(1:2) = lbound(p%CPs)
          v%CPs%n(1:2) = shape(p%CPs)
          if (size(p%CPs) > 0) v%CPs%data = c_loc(p%CPs(lbound(p%CPs,1),lbound(p%CPs,2)))
@@ -1353,6 +1452,7 @@ contains
       v%Uind%rank = 2
       v%Uind%elem_bytes = storage_size(p%Uind)/8
       if (allocated(p%Uind)) then
+         v%Uind%alloc = 1
          v%Uind%lb(1:2) = lbound(p%Uind)
          v%Uind%n(1:2) = shape(p%Uind)
          if (size(p%Uind) > 0) v%Uind%data = c_loc(p%Uind(lbound(p%Uind,1),lbound(p%Uind,2)))
@@ -1360,6 +1460,7 @@ contains
       v%GridOutputs%rank = 1
       v%GridOutputs%elem_bytes = storage_size(p%GridOutputs)/8
       if (allocated(p%GridOutputs)) then
+         v%GridOutputs%alloc = 1
          v%GridOutputs%lb(1:1) = lbound(p%GridOutputs)
          v%GridOutputs%n(1:1) = shape(p%GridOutputs)
          if (size(p%GridOutputs) > 0) v%GridOutputs%data = c_loc(p%GridOutputs(lbound(p%GridOutputs,1)))
@@ -1380,11 +1481,13 @@ contains
       call c_f_pointer(obj, p)
       v%HubOrientation%rank = 2
       v%HubOrientation%elem_bytes = storage_size(p%HubOrientation)/8
+      v%HubOrientation%alloc = 1
       v%HubOrientation%lb(1:2) = lbound(p%HubOrientation)
       v%HubOrientation%n(1:2) = shape(p%HubOrientation)
       if (size(p%HubOrientation) > 0) v%HubOrientation%data = c_loc(p%HubOrientation(lbound(p%HubOrientation,1),lbound(p%HubOrientation,2)))
       v%HubPosition%rank = 1
       v%HubPosition%elem_bytes = storage_size(p%HubPosition)/8
+      v%HubPosition%alloc = 1
       v%HubPosition%lb(1:1) = lbound(p%HubPosition)
       v%HubPosition%n(1:1) = shape(p%HubPosition)
       if (size(p%HubPosition) > 0) v%HubPosition%data = c_loc(p%HubPosition(lbound(p%HubPosition,1)))
@@ -1404,6 +1507,7 @@ contains
       v%Vwnd_LL%rank = 2
       v%Vwnd_LL%elem_bytes = storage_size(p%Vwnd_LL)/8
       if (allocated(p%Vwnd_LL)) then
+         v%Vwnd_LL%alloc = 1
          v%Vwnd_LL%lb(1:2) = lbound(p%Vwnd_LL)
          v%Vwnd_LL%n(1:2) = shape(p%Vwnd_LL)
          if (size(p%Vwnd_LL) > 0) v%Vwnd_LL%data = c_loc(p%Vwnd_LL(lbound(p%Vwnd_LL,1),lbound(p%Vwnd_LL,2)))
@@ -1411,6 +1515,7 @@ contains
       v%omega_z%rank = 1
       v%omega_z%elem_bytes = storage_size(p%omega_z)/8
       if (allocated(p%omega_z)) then
+         v%omega_z%alloc = 1
          v%omega_z%lb(1:1) = lbound(p%omega_z)
          v%omega_z%n(1:1) = shape(p%omega_z)
          if (size(p%omega_z) > 0) v%omega_z%data = c_loc(p%omega_z(lbound(p%omega_z,1)))
@@ -1431,6 +1536,7 @@ contains
       v%rotors%rank = 1
       v%rotors%elem_bytes = storage_size(p%rotors)/8
       if (allocated(p%rotors)) then
+         v%rotors%alloc = 1
          v%rotors%lb(1:1) = lbound(p%rotors)
          v%rotors%n(1:1) = shape(p%rotors)
          if (size(p%rotors) > 0) v%rotors%data = c_loc(p%rotors(lbound(p%rotors,1)))
@@ -1438,6 +1544,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -1445,6 +1552,7 @@ contains
       v%WingsMesh%rank = 1
       v%WingsMesh%elem_bytes = storage_size(p%WingsMesh)/8
       if (allocated(p%WingsMesh)) then
+         v%WingsMesh%alloc = 1
          v%WingsMesh%lb(1:1) = lbound(p%WingsMesh)
          v%WingsMesh%n(1:1) = shape(p%WingsMesh)
          if (size(p%WingsMesh) > 0) v%WingsMesh%data = c_loc(p%WingsMesh(lbound(p%WingsMesh,1)))
@@ -1452,6 +1560,7 @@ contains
       v%V_wind%rank = 2
       v%V_wind%elem_bytes = storage_size(p%V_wind)/8
       if (allocated(p%V_wind)) then
+         v%V_wind%alloc = 1
          v%V_wind%lb(1:2) = lbound(p%V_wind)
          v%V_wind%n(1:2) = shape(p%V_wind)
          if (size(p%V_wind) > 0) v%V_wind%data = c_loc(p%V_wind(lbound(p%V_wind,1),lbound(p%V_wind,2)))
@@ -1473,6 +1582,7 @@ contains
       v%UA%rank = 1
       v%UA%elem_bytes = storage_size(p%UA)/8
       if (allocated(p%UA)) then
+         v%UA%alloc = 1
          v%UA%lb(1:1) = lbound(p%UA)
          v%UA%n(1:1) = shape(p%UA)
          if (size(p%UA) > 0) v%UA%data = c_loc(p%UA(lbound(p%UA,1)))
@@ -1493,6 +1603,7 @@ contains
       v%Gamma_LL%rank = 1
       v%Gamma_LL%elem_bytes = storage_size(p%Gamma_LL)/8
       if (allocated(p%Gamma_LL)) then
+         v%Gamma_LL%alloc = 1
          v%Gamma_LL%lb(1:1) = lbound(p%Gamma_LL)
          v%Gamma_LL%n(1:1) = shape(p%Gamma_LL)
          if (size(p%Gamma_LL) > 0) v%Gamma_LL%data = c_loc(p%Gamma_LL(lbound(p%Gamma_LL,1)))
@@ -1513,6 +1624,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -1536,6 +1648,7 @@ contains
       v%UA%rank = 1
       v%UA%elem_bytes = storage_size(p%UA)/8
       if (allocated(p%UA)) then
+         v%UA%alloc = 1
          v%UA%lb(1:1) = lbound(p%UA)
          v%UA%n(1:1) = shape(p%UA)
          if (size(p%UA) > 0) v%UA%data = c_loc(p%UA(lbound(p%UA,1)))
@@ -1557,6 +1670,7 @@ contains
       v%AFindx%rank = 2
       v%AFindx%elem_bytes = storage_size(p%AFindx)/8
       if (allocated(p%AFindx)) then
+         v%AFindx%alloc = 1
          v%AFindx%lb(1:2) = lbound(p%AFindx)
          v%AFindx%n(1:2) = shape(p%AFindx)
          if (size(p%AFindx) > 0) v%AFindx%data = c_loc(p%AFindx(lbound(p%AFindx,1),lbound(p%AFindx,2)))
@@ -1564,6 +1678,7 @@ contains
       v%chord%rank = 1
       v%chord%elem_bytes = storage_size(p%chord)/8
       if (allocated(p%chord)) then
+         v%chord%alloc = 1
          v%chord%lb(1:1) = lbound(p%chord)
          v%chord%n(1:1) = shape(p%chord)
          if (size(p%chord) > 0) v%chord%data = c_loc(p%chord(lbound(p%chord,1)))
@@ -1571,6 +1686,7 @@ contains
       v%RElm%rank = 1
       v%RElm%elem_bytes = storage_size(p%RElm)/8
       if (allocated(p%RElm)) then
+         v%RElm%alloc = 1
          v%RElm%lb(1:1) = lbound(p%RElm)
          v%RElm%n(1:1) = shape(p%RElm)
          if (size(p%RElm) > 0) v%RElm%data = c_loc(p%RElm(lbound(p%RElm,1)))
@@ -1598,6 +1714,7 @@ contains
       v%W%rank = 1
       v%W%elem_bytes = storage_size(p%W)/8
       if (allocated(p%W)) then
+         v%W%alloc = 1
          v%W%lb(1:1) = lbound(p%W)
          v%W%n(1:1) = shape(p%W)
          if (size(p%W) > 0) v%W%data = c_loc(p%W(lbound(p%W,1)))
@@ -1605,6 +1722,7 @@ contains
       v%WingsMesh%rank = 1
       v%WingsMesh%elem_bytes = storage_size(p%WingsMesh)/8
       if (allocated(p%WingsMesh)) then
+         v%WingsMesh%alloc = 1
          v%WingsMesh%lb(1:1) = lbound(p%WingsMesh)
          v%WingsMesh%n(1:1) = shape(p%WingsMesh)
          if (size(p%WingsMesh) > 0) v%WingsMesh%data = c_loc(p%WingsMesh(lbound(p%WingsMesh,1)))
@@ -1659,16 +1777,19 @@ contains
       v%TwrShadowOnWake = c_loc(p%TwrShadowOnWake)
       v%VelocityMethod%rank = 1
       v%VelocityMethod%elem_bytes = storage_size(p%VelocityMethod)/8
+      v%VelocityMethod%alloc = 1
       v%VelocityMethod%lb(1:1) = lbound(p%VelocityMethod)
       v%VelocityMethod%n(1:1) = shape(p%VelocityMethod)
       if (size(p%VelocityMethod) > 0) v%VelocityMethod%data = c_loc(p%VelocityMethod(lbound(p%VelocityMethod,1)))
       v%TreeBranchFactor%rank = 1
       v%TreeBranchFactor%elem_bytes = storage_size(p%TreeBranchFactor)/8
+      v%TreeBranchFactor%alloc = 1
       v%TreeBranchFactor%lb(1:1) = lbound(p%TreeBranchFactor)
       v%TreeBranchFactor%n(1:1) = shape(p%TreeBranchFactor)
       if (size(p%TreeBranchFactor) > 0) v%TreeBranchFactor%data = c_loc(p%TreeBranchFactor(lbound(p%TreeBranchFactor,1)))
       v%PartPerSegment%rank = 1
       v%PartPerSegment%elem_bytes = storage_size(p%PartPerSegment)/8
+      v%PartPerSegment%alloc = 1
       v%PartPerSegment%lb(1:1) = lbound(p%PartPerSegment)
       v%PartPerSegment%n(1:1) = shape(p%PartPerSegment)
       if (size(p%PartPerSegment) > 0) v%PartPerSegment%data = c_loc(p%PartPerSegment(lbound(p%PartPerSegment,1)))
@@ -1692,6 +1813,12 @@ contains
       type(FVW_InitOutputType), pointer :: p
       call c_f_pointer(obj, p)
       v%Dummy = c_loc(p%Dummy)
+   end subroutine
+
+   !> Link anchor (notes/types-views.md, rule 8): does nothing; call it from the Fortran side of a shim.
+   subroutine ofk_views_anchor_FVW()
+      call ofk_views_anchor_base()
+      call ofk_views_anchor_UnsteadyAero()
    end subroutine
 
 end module FVW_Views

@@ -40,5 +40,6 @@ function(_ofk_views_apply)
   endforeach()
   if(BUILD_TESTING)
     include("${OFK_REPO}/tests/types-views/test.cmake")
+    include("${OFK_REPO}/tests/ad-glue/test.cmake")   # the first unit written on the views
   endif()
 endfunction()
