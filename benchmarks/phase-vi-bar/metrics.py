@@ -85,6 +85,8 @@ def profile(run):
     entries = [l for l in (run/"stdout.log").read_text().splitlines() if "[ofk_iv]" in l and "t[s]" in l]
     if not entries:
         raise ValueError(f"Missing diagnostic counters in {run}")
+    # The prefix also contains D2H in MB. Read only fields after the time marker.
+    entries = [line.split("t[s]", 1)[1] for line in entries]
     data = {}
     for key in ["sync", "upload", "pack", "cpH2D", "kernel", "D2H", "hostadd", "build", "treeH2D"]:
         data[key+"_s"] = sum(float(re.search(rf"\b{key}=([\d.]+)", row)[1]) for row in entries)

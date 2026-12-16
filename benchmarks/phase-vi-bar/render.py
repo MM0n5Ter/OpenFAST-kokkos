@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.ticker import MaxNLocator
+from matplotlib.ticker import MaxNLocator, NullLocator
 import numpy as np
 
 from bar.extract import extract
@@ -46,13 +46,13 @@ def performance(costs, dest):
     base = "pin-omp1" if omp else "pin-serial"
     cases = [by_case[base, name] for name in BAR]
     node, job = cases[0]["node"], cases[0]["job"]
-    series = [(base, "OpenFAST · 1 CPU", NAVY, "o", "-")]
+    series = [(base, "OpenFAST · 1 thread", NAVY, "o", "-")]
     if omp:
-        series += [("pin-omp8", "OpenFAST · 8 CPU", BLUE, "D", "--"),
-                   ("port-fast-omp1", "Kokkos · 1 CPU", TEAL, "^", "-"),
-                   ("port-fast-omp8", "Kokkos · 8 CPU", TEAL, "s", "--")]
+        series += [("pin-omp8", "OpenFAST · 8 threads", BLUE, "D", "--"),
+                   ("port-fast-omp1", "Kokkos · 1 thread", TEAL, "^", "-"),
+                   ("port-fast-omp8", "Kokkos · 8 threads", TEAL, "s", "--")]
     else:
-        series += [("port-fast-serial", "Kokkos · 1 CPU", TEAL, "^", "-")]
+        series += [("port-fast-serial", "Kokkos · 1 thread", TEAL, "^", "-")]
     if gpu:
         series += [("port-fast-h100", "Kokkos · H100", RED, "o", "-")]
     subtitle = "Fast mode   /   " + (f"Discovery {node}" if omp else cases[0]["cpu"])
@@ -68,8 +68,14 @@ def performance(costs, dest):
         ax.set_title(title, loc="left", fontsize=14, pad=12, weight="bold", color=NAVY)
         ax.set_xticks(range(4), [f"{int(r['full_segments']):,}" for r in cases])
         ax.set_xlim(-.13, 3.13)
-        ax.set_ylim(bottom=0)
-        ax.yaxis.set_major_locator(MaxNLocator(5))
+        if gpu:
+            ticks = [1, 2, 5, 10, 20, 50, 100] if field == "wall_s" else [10, 20, 50, 100, 200, 400]
+            ax.set_yscale("log")
+            ax.set_yticks(ticks, [str(t) for t in ticks])
+            ax.yaxis.set_minor_locator(NullLocator())
+        else:
+            ax.set_ylim(bottom=0)
+            ax.yaxis.set_major_locator(MaxNLocator(5))
     legend(fig, axes[0], len(series))
     fig.text(.5, .045, "Vortex segments at full wake length", color=NAVY, ha="center", fontsize=12)
     fig.savefig(dest, dpi=165)
