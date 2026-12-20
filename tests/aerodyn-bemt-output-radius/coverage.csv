@@ -1,0 +1,5 @@
+file,symbol,lines_hit,lines_total,edges_hit,edges_total
+AeroDyn_IO_ref.f90,_MOD_calc_writeoutput,11,11,8,8
+AeroDyn_IO.f90,_MOD_calc_writeoutput,10,10,6,6
+calc_write_output.cpp,bemt_radiusId,7,7,4,4
+calc_write_output.cpp,ofk_output_bemt_radius_r8,1,1,0,0

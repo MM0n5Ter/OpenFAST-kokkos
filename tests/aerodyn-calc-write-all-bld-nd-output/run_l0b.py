@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from compare_driver import CASES, stage, enable_mhk
-from run_l0 import HERE, MODULE, build_parts, run_checked
+from run_l0 import build_nodal_cpp, HERE, MODULE, build_parts, run_checked
 
 
 def instrument(source):
@@ -63,11 +63,9 @@ def main():
             run_checked([work / "probe.exe", "ad_driver.dvr"], folder, folder / "capture.log")
             print("Captured", case, len(list(snaps.glob("*.in"))), flush=True)
 
-    cpp = modules / "kokkos/src" / HERE.name / "nodal_output.cpp"
-    run_checked(["g++", "-std=c++20", "-O3", "-ffp-contract=off", "-fno-trapping-math",
-                 "-fno-math-errno", "-c", cpp, "-o", "nodal.o"], work)
+    extra_cpp = build_nodal_cpp(work)
     compile_f("-DOPENFAST_KOKKOS", "-c", modules / f"aerodyn/src/{MODULE}.f90", "-o", "candidate.o")
-    for label, extra in (("pin", []), ("on", ["candidate.o", "nodal.o", "-lstdc++"])):
+    for label, extra in (("pin", []), ("on", ["candidate.o", *extra_cpp])):
         compile_f(*stack, HERE / "l0b_replay.f90", "capture.o", *extra, *libs, "-o", label+".exe")
         for case in CASES:
             snaps = root / "captures/modules/aerodyn" / case / "snapshots"

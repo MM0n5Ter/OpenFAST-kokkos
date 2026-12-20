@@ -1,0 +1,6 @@
+flags,matmul_import,elements,distinguishing,differences,fortran_first,cpp_first
+-O0,1,771,264,264,0x1.66f7e65be48dcp+6,0x1.66f7e65be48dep+6
+-O0 -ffrontend-optimize,0,771,264,0,0x1.66f7e65be48dep+6,0x1.66f7e65be48dep+6
+-Og,1,771,264,264,0x1.66f7e65be48dcp+6,0x1.66f7e65be48dep+6
+-O3,0,771,264,0,0x1.66f7e65be48dep+6,0x1.66f7e65be48dep+6
+-O3 -finline-matmul-limit=0,1,771,264,264,0x1.66f7e65be48dcp+6,0x1.66f7e65be48dep+6

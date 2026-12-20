@@ -1,0 +1,9 @@
+mode,file,symbol,lines_hit,lines_total,edges_hit,edges_total
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_bemt.,4,4,17,24
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_bemt.,4,4,3,4
+inlinecov,calc_write_output.cpp,induced_velocityId,10,10,6,6
+inlinecov,calc_write_output.cpp,ofk_output_induced_r8,1,1,0,0
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_bemt.,4,4,16,22
+releasecov,AeroDyn_IO.f90,calc_writeoutput_bemt.,4,4,3,4
+releasecov,calc_write_output.cpp,induced_velocityId,10,10,6,6
+releasecov,calc_write_output.cpp,ofk_output_induced_r8,1,1,0,0

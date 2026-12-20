@@ -64,6 +64,18 @@ def generate_channels(source, output):
                       + ", &\n".join(rows) + "]\n", encoding="ascii")
 
 
+def build_nodal_cpp(work):
+    """Both C bindings are referenced by the same overlay Fortran object."""
+    src = HERE.parents[1] / "src/modules/kokkos/src"
+    objects = []
+    for source, obj in (("aerodyn-calc-write-all-bld-nd-output/nodal_output.cpp", "nodal.o"),
+                        ("aerodyn-setoutparam/setoutparam.cpp", "lookup.o")):
+        run_checked(["g++", "-std=c++20", "-O3", "-ffp-contract=off", "-fno-math-errno",
+                     "-fno-trapping-math", "-c", src / source, "-o", obj], work)
+        objects.append(obj)
+    return objects + ["-lstdc++"]
+
+
 def build_l0(pin, fc, flags, libs, work, candidate, debug, overlay):
     raw = pin / f"modules/aerodyn/src/{MODULE}.f90"
     source = raw.read_text(encoding="utf-8")
@@ -76,10 +88,7 @@ def build_l0(pin, fc, flags, libs, work, candidate, debug, overlay):
         candidate = repo / f"src/modules/aerodyn/src/{MODULE}.f90"
     extra = []
     if overlay == "on":
-        cpp = repo / "src/modules/kokkos/src/aerodyn-calc-write-all-bld-nd-output/nodal_output.cpp"
-        run_checked(["g++", "-std=c++20", "-O3", "-ffp-contract=off", "-fno-math-errno",
-                     "-fno-trapping-math", "-c", cpp, "-o", "nodal.o"], work)
-        extra = ["nodal.o", "-lstdc++"]
+        extra = build_nodal_cpp(work)
     for src, obj in ((work / "oracle.f90", "oracle.o"), (candidate or raw, "candidate.o")):
         defines = ["-DOPENFAST_KOKKOS"] if extra and obj == "candidate.o" else []
         run_checked([fc, *flags, *defines, "-c", src, "-o", obj], work)
