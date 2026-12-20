@@ -156,5 +156,9 @@ Worst L0 difference per build: 0 (DP OpenMP, SP OpenMP, DP Serial; strict and fa
 | Phase | Session | USD (API-equivalent) | Active h | Human prompts |
 |---|---|---|---|---|
 | analysis | `a0ac2ca4` (2026-12-20, from 22:43 UTC) | 4.81 | 0.19 | 3 |
+| port (phase agent) | `a0ac2ca4`/subagent | 13.49 | 0.58 | 0 |
+| review (orchestrator) | `a0ac2ca4` main, from 22:55 UTC | 1.82 | 0.24 | 3 |
+
+Compute: 1.68 CPU core-hours (jobs 3005818, 3006138, `med`); 0.26 for the cancelled profiling job 3005111; no GPU.
 
 Interventions: 1. The user stopped a profiling job (2026-12-20): the unit is ported because it is Fortran, not because of its share of run time.
