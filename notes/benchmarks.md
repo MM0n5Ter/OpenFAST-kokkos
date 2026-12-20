@@ -2,7 +2,7 @@
 
 Plan of 2026-12-15 (user direction). The final presentation of this project is three benchmark applications run with the original OpenFAST (the pin, `deps/openfast` at `12fa3fc`) and with this port, reporting precision and performance. This note fixes the cases, what each must deliver, the metrics, and the work packages that can be handed out. Sources for every number and dataset below are in [validation-literature.md](validation-literature.md) (benchmark table B1–B8, campaigns A1–A10).
 
-Status: **plan; nothing below has been run.** The system gate run on `main` (`tests/overlay/gate_main.sbatch`) comes first, because every benchmark runs on those trees.
+Status (2026-12-20): first results for all three benchmarks are on `main`. Benchmark 1 is a PDF only (`benchmarks/benchmark_elliptical_wing.pdf`), not yet in the layout of §2. Benchmark 2 is in `benchmarks/cylinder/` (CPU only) and benchmark 3 in `benchmarks/phase-vi-bar/` (CPU and H100); their reports are `report/README.md`. Still open: package E (`plot.py`, reference comparison, layout check), F (wake convection on the GPU), G (the AirfoilInfo, UnsteadyAero and BEMT gates), strict bitwise agreement on H100 and Serial (benchmark 3), and the full system gate on `main` (`tests/overlay/gate_main.sbatch`).
 
 ## 1. The three benchmarks
 
