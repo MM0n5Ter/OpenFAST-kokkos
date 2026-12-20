@@ -7,6 +7,10 @@ module FVW_SUBS
 #ifdef OPENFAST_KOKKOS
    use, intrinsic :: iso_c_binding, only: c_int, c_long_long
 #endif
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_ptr  ! OpenFAST-kokkos unit wake-convection
+   use FVW_Views, only: ofk_handle               ! unit wake-convection: type views (notes/types-views.md)
+#endif
 
    implicit none
    type :: T_Panl
@@ -147,6 +151,13 @@ module FVW_SUBS
    private :: ofk_iv_set_sources, ofk_iv_sources_from_packed, ofk_iv_direct, ofk_iv_cap_seg, ofk_iv_cap_part
    private :: ofk_iv_tree_build, ofk_iv_eval_tree, ofk_tc_enabled, ofk_tc_grow, ofk_tc_ui
    private :: c_int, c_long_long
+#endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection (tests/wake-convection/unit.md): K1-K7 of the wake time-stepping run in
+   ! C++/Kokkos, host space (modules/kokkos/src/wake-convection/). The ofk_wc_* interfaces stay public: the
+   ! FVW.f90 shims call them. No handle, no state between calls.
+#include "wake-convection/ofk_wake_convection.inc"
+   private :: c_ptr, ofk_handle
 #endif
 contains
 
@@ -422,6 +433,14 @@ subroutine PropagateWake(p, m, z, x, ErrStat, ErrMsg)
    ErrStat = ErrID_None
    ErrMsg  = ""
 
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K5: the same shifts and sentinels (audit C17-C20), column-serial in place
+   if (ofk_wc_propagate(ofk_handle(p), ofk_handle(m), ofk_handle(x), -999.9_ReKi) /= 0) then
+      ErrStat = ErrID_Fatal
+      ErrMsg  = 'PropagateWake: ofk_wc_propagate failed'
+      return
+   endif
+#else
    ! -- Propagate far wake
       do iW=1,p%nWings
          do iAge=p%nFWMax+1,2,-1 !
@@ -483,6 +502,7 @@ subroutine PropagateWake(p, m, z, x, ErrStat, ErrMsg)
       m%dxdt%W(iW)%r_NW(1:3,:,1:p%iNWStart) = 0.0_ReKi ! Nullified, wing do no convect, handled by LL,NW mapping
    enddo
 
+#endif
    if (.false.) print*,m%nNW,z%W(iW)%Gamma_LL(1) ! Just to avoid unused var warning
 end subroutine PropagateWake
 
@@ -678,6 +698,12 @@ subroutine SetRequestedWindPoints(r_wind, x, p, m)
       iP_end   = iP_start-1 + p%W(iW)%nSpan
       r_wind(1:3,iP_start:iP_end) = m%W(iW)%CP(1:3,1:p%W(iW)%nSpan)
    enddo
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K7: NW and FW points, every row, at the same offsets (audit C26). The
+   ! pin's statements below run only if the kernel refuses (r_wind too small: the pin would write out of bounds).
+   if (ofk_wc_windpack(ofk_handle(p), ofk_handle(x), r_wind, int(size(r_wind,1),IntKi), int(size(r_wind,2),IntKi), &
+                       iP_end) /= 0) then
+#endif
    ! --- NW points
    do iW=1,p%nWings
       iP_start = iP_end+1
@@ -692,6 +718,9 @@ subroutine SetRequestedWindPoints(r_wind, x, p, m)
          r_wind(1:3,iP_start:iP_end) = reshape( x%W(iW)%r_FW(1:3,1:FWnSpan+1,1:p%nFWMax+1) , (/ 3, (FWnSpan+1)*(p%nFWMax+1) /))
       enddo
    endif
+#ifdef OPENFAST_KOKKOS
+   endif
+#endif
    ! --- VTK points
    ! TODO optimize this, and do it only once
    iP_start=iP_end+1
@@ -809,6 +838,12 @@ subroutine DistributeRequestedWind_NWFW(V_wind, p, m)
       iP_start = iP_end+1
       iP_end   = iP_start-1 + p%W(iW)%nSpan
    enddo
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K7: unpack at the offsets of SetRequestedWindPoints (audit C26); the pin's
+   ! statements below run only if the kernel refuses (V_wind too small).
+   if (ofk_wc_windunpack(ofk_handle(p), ofk_handle(m), V_wind, int(size(V_wind,1),IntKi), int(size(V_wind,2),IntKi), &
+                         iP_end) /= 0) then
+#endif
    ! --- NW points
    do iW=1,p%nWings
       iP_start = iP_end+1
@@ -823,6 +858,9 @@ subroutine DistributeRequestedWind_NWFW(V_wind, p, m)
          m%W(iW)%Vwnd_FW(1:3,1:FWnSpan+1,1:p%nFWMax+1) = reshape( V_wind(1:3,iP_start:iP_end), (/ 3, FWnSpan+1, p%nFWMax+1 /))
       enddo
    endif
+#ifdef OPENFAST_KOKKOS
+   endif
+#endif
 end subroutine DistributeRequestedWind_NWFW
 
 !> Set the requested wind into the correponding misc variables
@@ -2019,6 +2057,15 @@ subroutine FakeGroundEffect(p, x, m, ErrStat, ErrMsg)
    endif
    ABOVE_GROUND = GROUND + p%zGroundPush ! Typically 0.1m above ground
 
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K6: clamp and counts in C++ (audit C21); GROUND and ABOVE_GROUND are
+   ! computed above (1.e-4_ReKi, zGroundPush: C27); the warnings stay here. ErrStat is reset above, as the pin (C22).
+   if (ofk_wc_ground(ofk_handle(p), ofk_handle(x), ofk_handle(m), GROUND, ABOVE_GROUND, nBelow, nBelowFW) /= 0) then
+      ErrStat = ErrID_Fatal
+      ErrMsg  = 'FakeGroundEffect: ofk_wc_ground failed'
+      return
+   endif
+#else
    nBelow=0
    nBelowFW=0
    do iW = 1,p%nWings
@@ -2044,6 +2091,7 @@ subroutine FakeGroundEffect(p, x, m, ErrStat, ErrMsg)
          enddo
       enddo
    endif
+#endif
    if (nBelow>0) then
       print*,'[WARN] Check the simulation, some vortices were found below the ground: ',nBelow
    endif

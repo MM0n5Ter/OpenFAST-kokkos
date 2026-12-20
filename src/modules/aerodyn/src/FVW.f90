@@ -804,6 +804,9 @@ end subroutine FVW_UpdateStates
 !> This is a tight coupling routine for computing derivatives of continuous states. (CCSD)
 subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrStat, ErrMsg )
 !..................................................................................................................................
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit wake-convection (type views)
+#endif
    real(DbKi),                    intent(in   ) :: t          !< Current simulation time in seconds
    type(FVW_InputType),           intent(in   ) :: u          !< Inputs at t
    type(FVW_ParameterType),       intent(in   ) :: p          !< Parameters
@@ -827,6 +830,9 @@ subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrSt
    real(ReKi), dimension(3) :: VmeanFWFree, VmeanNW, VmeanNWFree ! Mean velocity of the near wake and far wake
    real(ReKi), dimension(3) :: VmeanNWFixed
    integer(IntKi), parameter :: nNWFreeAvg=20 ! Number of parameters used to compute velocity for frozen wake
+#ifdef OPENFAST_KOKKOS
+   integer(IntKi)       :: bFree  ! unit wake-convection: t >= p%FreeWakeStart
+#endif
    ErrStat = ErrID_None
    ErrMsg  = ""
 
@@ -846,6 +852,19 @@ subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrSt
    !       Call to inflow wind sould be done here at actual positions.
    !CALL DistributeRequestedWind_NWFW(u%V_wind, p, m%Vwnd_NW, m%Vwnd_FW)
 
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K1 (FVW.f90:846-970 of the pin): the induced velocities stay a call to
+   ! WakeInducedVelocities (other units); the means, frozen and FW fills, dxdt%r and the first rows run in C++.
+   ! The DbKi >= ReKi comparison is evaluated here (audit C13).
+   bFree = 0
+   if ((t>= p%FreeWakeStart)) then
+      call WakeInducedVelocities(p, x, m, ErrStat2, ErrMsg2); if(Failed()) return
+      bFree = 1
+   endif
+   if (ofk_wc_ccsd_r(ofk_handle(p), ofk_handle(m), ofk_handle(dxdt), bFree) /= 0) then
+      ErrStat2 = ErrID_Fatal; ErrMsg2 = 'ofk_wc_ccsd_r failed'; if(Failed()) return
+   endif
+#else
    ! Only calculate freewake after start time and if on a timestep when it should be calculated.
    if ((t>= p%FreeWakeStart)) then
       nNWEff = min(m%nNW, p%nNWFree)
@@ -972,6 +991,7 @@ subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrSt
    do iW=1,p%nWings
       dxdt%W(iW)%r_NW(1:3, :, 1:p%iNWStart-1)=0.0_ReKi
    enddo
+#endif
    ! First FW point always convects (even if bound to NW)
    ! This is done for overcycling
    !dxdt%W(iW)%r_FW(1:3, :, 1, :)=0
@@ -984,6 +1004,21 @@ subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrSt
          if(Failed()) return
       endif
    enddo
+#ifdef OPENFAST_KOKKOS
+   ! unit wake-convection K1, Eps rates: visc_fact with the default-kind CoreSpreadAlpha is computed here (audit C1);
+   ! the unknown-method error is set here and the kernel then only zeroes rows 1:iNWStart, as the pin (C11)
+   visc_fact = 0.0_ReKi
+   if (p%WakeRegMethod==idRegAge) then
+      visc_fact = 2.0_ReKi * CoreSpreadAlpha * p%CoreSpreadEddyVisc * p%KinVisc
+   else if (p%WakeRegMethod/=idRegConstant .and. p%WakeRegMethod/=idRegStretching) then
+      ErrStat = ErrID_Fatal
+      ErrMsg ='Regularization method not implemented'
+   endif
+   if (ofk_wc_ccsd_eps(ofk_handle(p), ofk_handle(x), ofk_handle(dxdt), visc_fact) /= 0) then
+      ErrStat2 = ErrID_Fatal; ErrMsg2 = 'ofk_wc_ccsd_eps failed'; if(Failed()) return
+   endif
+
+#else
    if (p%WakeRegMethod==idRegConstant) then
       do iW=1,p%nWings
          dxdt%W(iW)%Eps_NW(1:3, :, :)=0.0_ReKi
@@ -1010,6 +1045,7 @@ subroutine FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, dxdt, ErrSt
       dxdt%W(iW)%Eps_NW(1:3,:,1:p%iNWStart) = 0.0_ReKi ! Important! LL and First NW panel epsilon does not change
    enddo
 
+#endif
    if(.false.) print*,u%W(1)%omega_z(1) ! unused var
    if(.false.) print*,xd%Dummy
    if(.false.) print*,z%W(1)%Gamma_LL(1)
@@ -1025,6 +1061,9 @@ end subroutine FVW_CalcContStateDeriv
 !> Interpolate states to the current time
 !! For now: linear interpolation, two states, with t1<t2
 subroutine FVW_ContStates_Interp(t, states, times, p, x, ErrStat, ErrMsg )
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit wake-convection (type views)
+#endif
    real(DbKi),                      intent(in   )  :: t         !< Current simulation time in seconds
    type(FVW_ContinuousStateType),   intent(in   )  :: states(:) !< States at times
    real(DbKi),                      intent(in   )  :: times(:)  !< Times associated with states(:), in seconds
@@ -1047,6 +1086,15 @@ subroutine FVW_ContStates_Interp(t, states, times, p, x, ErrStat, ErrMsg )
 
    fact = (t-times(1))/(times(2)-times(1))
 
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K4 (audit C2, C3, C23): whole arrays in C++ when x already has the shapes
+   ! of states(1) and states(2); otherwise the pin's statements (allocation on assignment).
+   if (ofk_wc_same(x, states(1)) .and. ofk_wc_same(states(1), states(2))) then
+      if (ofk_wc_interp(ofk_handle(p), ofk_handle(states(1)), ofk_handle(states(2)), ofk_handle(x), fact) /= 0) then
+         ErrStat = ErrID_Fatal
+         ErrMsg  = "FVW_ContStates_Interp: ofk_wc_interp failed"
+      endif
+   else
    do iW=1,p%nWings
       x%W(iW)%r_NW     = (1_ReKi-fact) * states(1)%W(iW)%r_NW     + fact * states(2)%W(iW)%r_NW
       x%W(iW)%r_FW     = (1_ReKi-fact) * states(1)%W(iW)%r_FW     + fact * states(2)%W(iW)%r_FW
@@ -1055,13 +1103,54 @@ subroutine FVW_ContStates_Interp(t, states, times, p, x, ErrStat, ErrMsg )
       x%W(iW)%Gamma_NW = (1_ReKi-fact) * states(1)%W(iW)%Gamma_NW + fact * states(2)%W(iW)%Gamma_NW
       x%W(iW)%Gamma_FW = (1_ReKi-fact) * states(1)%W(iW)%Gamma_FW + fact * states(2)%W(iW)%Gamma_FW
    enddo
+   endif
+#else
+   do iW=1,p%nWings
+      x%W(iW)%r_NW     = (1_ReKi-fact) * states(1)%W(iW)%r_NW     + fact * states(2)%W(iW)%r_NW
+      x%W(iW)%r_FW     = (1_ReKi-fact) * states(1)%W(iW)%r_FW     + fact * states(2)%W(iW)%r_FW
+      x%W(iW)%Eps_NW   = (1_ReKi-fact) * states(1)%W(iW)%Eps_NW   + fact * states(2)%W(iW)%Eps_NW
+      x%W(iW)%Eps_FW   = (1_ReKi-fact) * states(1)%W(iW)%Eps_FW   + fact * states(2)%W(iW)%Eps_FW
+      x%W(iW)%Gamma_NW = (1_ReKi-fact) * states(1)%W(iW)%Gamma_NW + fact * states(2)%W(iW)%Gamma_NW
+      x%W(iW)%Gamma_FW = (1_ReKi-fact) * states(1)%W(iW)%Gamma_FW + fact * states(2)%W(iW)%Gamma_FW
+   enddo
+#endif
    !print*,'fact',fact,states(1)%W(iW)%Gamma_NW(29,iNWStart+1,1),x%W(iW)%Gamma_NW(29,iNWStart+1,1),states(2)%W(iW)%Gamma_NW(29,iNWStart+1,1)
    !print*,'fact',fact,states(1)%W(iW)%r_NW(1,29,iNWStart+1,1),x%W(iW)%r_NW(1,29,iNWStart+1,1),states(2)%W(iW)%r_NW(1,29,iNWStart+1,1)
 
+#ifdef OPENFAST_KOKKOS
+contains
+   !> unit wake-convection: .true. when every state array of wings 1:nWings is allocated in a and b with equal shapes
+   logical function ofk_wc_same(a, b) result(same)
+      type(FVW_ContinuousStateType), intent(in) :: a, b
+      integer :: i
+      same = allocated(a%W) .and. allocated(b%W)
+      if (.not. same) return
+      same = size(a%W) >= p%nWings .and. size(b%W) >= p%nWings
+      do i = 1, p%nWings
+         if (.not. same) return
+         same = s3(a%W(i)%r_NW, b%W(i)%r_NW) .and. s3(a%W(i)%r_FW, b%W(i)%r_FW) .and. &
+                s3(a%W(i)%Eps_NW, b%W(i)%Eps_NW) .and. s3(a%W(i)%Eps_FW, b%W(i)%Eps_FW) .and. &
+                s2(a%W(i)%Gamma_NW, b%W(i)%Gamma_NW) .and. s2(a%W(i)%Gamma_FW, b%W(i)%Gamma_FW)
+      enddo
+   end function ofk_wc_same
+   logical function s3(u, v)
+      real(ReKi), allocatable, intent(in) :: u(:,:,:), v(:,:,:)
+      s3 = allocated(u) .and. allocated(v)
+      if (s3) s3 = all(shape(u) == shape(v))
+   end function s3
+   logical function s2(u, v)
+      real(ReKi), allocatable, intent(in) :: u(:,:), v(:,:)
+      s2 = allocated(u) .and. allocated(v)
+      if (s2) s2 = all(shape(u) == shape(v))
+   end function s2
+#endif
 end subroutine FVW_ContStates_Interp
 
 !----------------------------------------------------------------------------------------------------------------------------------
 subroutine FVW_Euler1( t, u, p, x, xd, z, OtherState, m, ErrStat, ErrMsg )
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit wake-convection (type views)
+#endif
    real(DbKi),                    intent(in   ) :: t          !< Current simulation time in seconds
    type(FVW_InputType),           intent(in   ) :: u          !< Input at t
    type(FVW_ParameterType),       intent(in   ) :: p          !< Parameters
@@ -1085,6 +1174,12 @@ subroutine FVW_Euler1( t, u, p, x, xd, z, OtherState, m, ErrStat, ErrMsg )
    ! Compute "right hand side"
    CALL FVW_CalcContStateDeriv( t, u, p, x, xd, z, OtherState, m, m%dxdt, ErrStat2, ErrMsg2); if (Failed()) return
 
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit wake-convection K2: x = x + dt*dxdt on the active sections, no FMA (audit C14)
+   if (ofk_wc_euler(ofk_handle(p), ofk_handle(x), ofk_handle(m), dt) /= 0) then
+      ErrStat2 = ErrID_Fatal; ErrMsg2 = 'ofk_wc_euler failed'; if (Failed()) return
+   endif
+#else
    ! Update of positions and reg param
    do iW = 1, p%nWings
       x%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = x%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) + dt * m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)
@@ -1094,6 +1189,7 @@ subroutine FVW_Euler1( t, u, p, x, xd, z, OtherState, m, ErrStat, ErrMsg )
          x%W(iW)%Eps_FW(1:3, 1:FWnSpan  , 1:m%nFW  ) = x%W(iW)%Eps_FW(1:3, 1:FWnSpan  , 1:m%nFW  ) + dt * m%dxdt%W(iW)%Eps_FW(1:3, 1:FWnSpan  , 1:m%nFW  )
       endif
    enddo
+#endif
    ! Update of Gamma TODO (viscous diffusion, stretching)
 
 
@@ -1154,6 +1250,9 @@ end subroutine FVW_Euler1
 !Art of Scientific Computing, 2nd ed. Cambridge, England:
 !!   Cambridge University Press, pp. 704-716, 1992.
 SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit wake-convection (type views)
+#endif
       REAL(DbKi),                   INTENT(IN   )  :: t           !< Current simulation time in seconds
       TYPE(FVW_InputType),           INTENT(INOUT)  :: u(:)        !< Inputs at t (out only for mesh record-keeping in ExtrapInterp routine)
       REAL(DbKi),                   INTENT(IN   )  :: utimes(:)   !< times of input
@@ -1214,6 +1313,12 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          enddo
       endif
 
+#ifdef OPENFAST_KOKKOS
+      ! OpenFAST-kokkos unit wake-convection K3: stage 1 arithmetic in C++ (audit C15, C16); copies stay Fortran (D4)
+      if (ofk_wc_rk4_stage(ofk_handle(p), ofk_handle(m), 1, ofk_handle(x), ofk_handle(k1), ofk_handle(x_tmp), dt) /= 0) &
+         CALL CheckError(ErrID_Fatal, 'ofk_wc_rk4_stage failed')
+      IF ( ErrStat >= AbortErrLev ) RETURN
+#else
       do iW = 1,p%nWings
          k1%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = dt * m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)
          k1%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) = dt * m%dxdt%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan,   1:m%nNW  )
@@ -1230,12 +1335,19 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          endif
       enddo
 
+#endif
       ! interpolate u to find u_interp = u(t + dt/2)
       CALL FVW_Input_ExtrapInterp(u(1:size(utimes)),utimes(:),u_interp, t+0.5*dt, ErrStat2, ErrMsg2); CALL CheckError(ErrStat2,ErrMsg2); IF ( ErrStat >= AbortErrLev ) RETURN
 
       ! find dxdt at t + dt/2
       CALL FVW_CalcContStateDeriv( t + 0.5*dt, u_interp, p, x_tmp, xd, z, OtherState, m, m%dxdt, ErrStat2, ErrMsg2 ); CALL CheckError(ErrStat2,ErrMsg2); IF ( ErrStat >= AbortErrLev ) RETURN
 
+#ifdef OPENFAST_KOKKOS
+      ! OpenFAST-kokkos unit wake-convection K3: stage 2 arithmetic in C++ (audit C15, C16); copies stay Fortran (D4)
+      if (ofk_wc_rk4_stage(ofk_handle(p), ofk_handle(m), 2, ofk_handle(x), ofk_handle(k2), ofk_handle(x_tmp), dt) /= 0) &
+         CALL CheckError(ErrID_Fatal, 'ofk_wc_rk4_stage failed')
+      IF ( ErrStat >= AbortErrLev ) RETURN
+#else
       do iW = 1,p%nWings
          k2%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = dt * m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)
          k2%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) = dt * m%dxdt%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan,   1:m%nNW  )
@@ -1252,9 +1364,16 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          endif
       enddo
 
+#endif
       ! find dxdt at t + dt/2
       CALL FVW_CalcContStateDeriv( t + 0.5*dt, u_interp, p, x_tmp, xd, z, OtherState, m, m%dxdt, ErrStat2, ErrMsg2 ); CALL CheckError(ErrStat2,ErrMsg2); IF ( ErrStat >= AbortErrLev ) RETURN
 
+#ifdef OPENFAST_KOKKOS
+      ! OpenFAST-kokkos unit wake-convection K3: stage 3 arithmetic in C++ (audit C15, C16); copies stay Fortran (D4)
+      if (ofk_wc_rk4_stage(ofk_handle(p), ofk_handle(m), 3, ofk_handle(x), ofk_handle(k3), ofk_handle(x_tmp), dt) /= 0) &
+         CALL CheckError(ErrID_Fatal, 'ofk_wc_rk4_stage failed')
+      IF ( ErrStat >= AbortErrLev ) RETURN
+#else
       do iW = 1,p%nWings
          k3%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = dt * m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)
          k3%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) = dt * m%dxdt%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan,   1:m%nNW)
@@ -1271,12 +1390,19 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          endif
       enddo
 
+#endif
       ! interpolate u to find u_interp = u(t + dt)
       CALL FVW_Input_ExtrapInterp(u(1:size(utimes)),utimes(:),u_interp, t + dt, ErrStat2, ErrMsg2); CALL CheckError(ErrStat2,ErrMsg2); IF ( ErrStat >= AbortErrLev ) RETURN
 
       ! find dxdt at t + dt
       CALL FVW_CalcContStateDeriv( t + dt, u_interp, p, x_tmp, xd, z, OtherState, m, m%dxdt, ErrStat2, ErrMsg2 ); CALL CheckError(ErrStat2,ErrMsg2); IF ( ErrStat >= AbortErrLev ) RETURN
 
+#ifdef OPENFAST_KOKKOS
+      ! OpenFAST-kokkos unit wake-convection K3: stage 4 arithmetic in C++ (audit C15, C16); copies stay Fortran (D4)
+      if (ofk_wc_rk4_stage(ofk_handle(p), ofk_handle(m), 4, ofk_handle(x), ofk_handle(k4), ofk_handle(x_tmp), dt) /= 0) &
+         CALL CheckError(ErrID_Fatal, 'ofk_wc_rk4_stage failed')
+      IF ( ErrStat >= AbortErrLev ) RETURN
+#else
       do iW = 1,p%nWings
          k4%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = dt * m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)
          k4%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) = dt * m%dxdt%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan,   1:m%nNW)
@@ -1286,7 +1412,15 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          endif
       enddo
 
+#endif
       ! Compute and store combined dx = (k1/6 + k2/3 + k3/3 + k4/6) ! NOTE: this has dt, it's not a true dxdt yet
+#ifdef OPENFAST_KOKKOS
+      ! OpenFAST-kokkos unit wake-convection K3: comb = (k1+2k2+2k3+k4)/6 into m%dxdt, x += comb, m%dxdt = comb/dt
+      if (ofk_wc_rk4_final(ofk_handle(p), ofk_handle(m), ofk_handle(x), ofk_handle(k1), ofk_handle(k2), ofk_handle(k3), &
+                           ofk_handle(k4), dt) /= 0) CALL CheckError(ErrID_Fatal, 'ofk_wc_rk4_final failed')
+      IF ( ErrStat >= AbortErrLev ) RETURN
+
+#else
       do iW = 1,p%nWings
          m%dxdt%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) = ( k1%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) + 2._ReKi * k2%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) + 2._ReKi * k3%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1) + k4%W(iW)%r_NW  (1:3, 1:p%W(iW)%nSpan+1, 1:m%nNW+1)  ) / 6._ReKi
          m%dxdt%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) = ( k1%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) + 2._ReKi * k2%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) + 2._ReKi * k3%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  ) + k4%W(iW)%Eps_NW(1:3, 1:p%W(iW)%nSpan  , 1:m%nNW  )  ) / 6._ReKi
@@ -1316,6 +1450,7 @@ SUBROUTINE FVW_RK4( t, u, utimes, p, x, xd, z, OtherState, m, ErrStat, ErrMsg)
          endif
       enddo
 
+#endif
       ! clean up local variables:
       CALL ExitThisRoutine(  )
 

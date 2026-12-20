@@ -163,6 +163,13 @@ Gates: `notes/criteria.md`. Harness: `notes/harness.md`. Process, gate order and
   - A/B switches that cover two items of one unit (`OFK_ADW` = W1-W3 + wake skip) do not time either item alone: time against a tree built from the previous commit, and use a no-feature control case.
   - Jobs that cross midnight change "Date:" lines in stdout: mask them in stdout comparisons.
 
+- **Unit wake-convection lessons (private module procedures, registry views in L0, tests/wake-convection/):**
+  - Private module procedures (`FVW.f90`'s `FVW_CalcContStateDeriv` etc.) cannot be called from L0: extract them by name (assert one begin/end line each) from the pin AND from the overlay into two test modules (`extract_fvw.py`); replace a cross-unit callee with `use M, X_unused => X` plus a stand-in module.
+  - Compile the registry `*_Types.f90` and `*_Views.f90` in the test tree: an SP L0 tree then needs only `openfast-pin-sp`'s NWTC library. Define `OPENFAST_DOUBLE_PRECISION` for C++ only in DP trees (`add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:...>)`) before `ofk_add_kernels()`.
+  - Keep random L0 configs inside the input domain: the pin can write out of bounds outside it (`nNWPanels=0` + `WakeAtTE`, audit C28) and corrupt the heap of both sides ("corrupted size vs. prev_size" in a later `Destroy`).
+  - `open(newunit=u)` gives a negative unit: test a logical, not `u > 0` (an R7 dump stayed empty).
+  - A Serial-backend L0 without a Serial-only Kokkos install: a test-only `OFK_<UNIT>_HOST_EXEC=Kokkos::Serial` define for the unit's execution space.
+
 ## Never
 - Edit `deps/openfast`.
 - Edit a caller to make a port fit (that fails A2).

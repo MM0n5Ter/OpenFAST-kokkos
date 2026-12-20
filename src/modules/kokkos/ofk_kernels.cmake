@@ -177,3 +177,12 @@ target_sources(ofk_kernels PRIVATE
   ${_ofk_dir}/src/rotor-outputs/rotor_outputs_fast.cpp)
 set_source_files_properties(${_ofk_dir}/src/rotor-outputs/rotor_outputs_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
 set_source_files_properties(${_ofk_dir}/src/rotor-outputs/rotor_outputs_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
+
+# ---- Unit wake-convection (OLAF wake time-stepping, package F; tests/wake-convection/unit.md). Host space only
+# (decision D3). Class B in both modes (decision D2): the fast TU is compiled without FMA, like circulation F0.
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/wake-convection/wake_convection.cpp
+  ${_ofk_dir}/src/wake-convection/wake_convection_strict.cpp
+  ${_ofk_dir}/src/wake-convection/wake_convection_fast.cpp)
+set_source_files_properties(${_ofk_dir}/src/wake-convection/wake_convection_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
+set_source_files_properties(${_ofk_dir}/src/wake-convection/wake_convection_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
