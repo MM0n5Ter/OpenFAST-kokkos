@@ -44,24 +44,68 @@ PURE REAL(ReKi) FUNCTION Calc_MaxRadius(p, u) result(rmax)
    implicit none
    TYPE(RotParameterType),    INTENT(IN   ) :: p    !< The module parameters
    TYPE(RotInputType),        INTENT(IN   ) :: u    !< Inputs
-   real(ReKi)     :: y_hat_disk(3), z_hat_disk(3), dr_gl(3), rLocal
-   integer(IntKi) :: iB, j
+   real(ReKi)     :: y_hat_disk(3), z_hat_disk(3)
+   integer(IntKi) :: iB
+#ifdef OPENFAST_KOKKOS
+   interface
+      pure function blade_max_radius(n, position, hub, y, z, initial) result(radius) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_radius_r8')
+#else
+            bind(C, name='ofk_output_radius_r4')
+#endif
+         use, intrinsic :: iso_c_binding, only: c_int
+         import :: ReKi
+         integer(c_int), value, intent(in) :: n
+         real(ReKi), intent(in) :: position(3,n), hub(3), y(3), z(3)
+         real(ReKi), value, intent(in) :: initial
+         real(ReKi) :: radius
+      end function
+   end interface
+#else
+   real(ReKi) :: dr_gl(3), rLocal
+   integer(IntKi) :: j
+#endif
    y_hat_disk = u%HubMotion%Orientation(2,:,1)
    z_hat_disk = u%HubMotion%Orientation(3,:,1)
    rmax = 0.0_ReKi
    do iB=1,p%numBlades
+#ifdef OPENFAST_KOKKOS
+      if (p%NumBlNds > 0) then
+         rmax = blade_max_radius(p%NumBlNds, u%BladeMotion(iB)%Position(:,1:p%NumBlNds), &
+                                 u%HubMotion%Position(:,1), y_hat_disk, z_hat_disk, rmax)
+      end if
+#else
       do j=1,p%NumBlNds
          dr_gl =  u%BladeMotion(iB)%Position(:,j) - u%HubMotion%Position(:,1) ! vector hub center to node j in global coord
          rLocal = sqrt( dot_product(dr_gl, y_hat_disk)**2 + dot_product(dr_gl, z_hat_disk)**2 )
          rmax   = max(rmax, rLocal)
       end do !j=nodes
+#endif
    end do !iB=blades
 END FUNCTION Calc_MaxRadius
 
 !> Rotor speed
 PURE REAL(ReKi) FUNCTION Calc_Omega(u)
    TYPE(RotInputType),        INTENT(IN   ) :: u    !< Inputs
+#ifdef OPENFAST_KOKKOS
+   interface
+      pure function rotor_speed(velocity, orientation) result(r) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_speed_r8')
+#else
+            bind(C, name='ofk_output_speed_r4')
+#endif
+         import :: ReKi, R8Ki
+         real(ReKi), intent(in) :: velocity(3)
+         real(R8Ki), intent(in) :: orientation(3,3)
+         real(ReKi) :: r
+      end function
+   end interface
+   Calc_Omega = rotor_speed(u%HubMotion%RotationVel(:,1), u%HubMotion%Orientation(:,:,1))
+#else
    Calc_Omega = dot_product(u%HubMotion%RotationVel(:,1), u%HubMotion%Orientation(1,:,1))
+#endif
 END FUNCTION Calc_Omega
 
 !> Mean skew angle
@@ -69,6 +113,24 @@ REAL(ReKi) FUNCTION Calc_Chi0(V_diskAvg, V_dot_x)
    implicit none
    REAL(ReKi), INTENT(IN  ) :: V_diskAvg(3)
    REAL(ReKi), INTENT(IN  ) :: V_dot_x
+#ifdef OPENFAST_KOKKOS
+   ! EqualRealNos4/8 in NWTC_Num use this tolerance with a magnitude floor of one.
+   real(ReKi), parameter :: tol = 100.0_ReKi * epsilon(1.0_ReKi) / 2.0_ReKi
+   interface
+      function rotor_skew(velocity, axial, tolerance) result(r) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_skew_r8')
+#else
+            bind(C, name='ofk_output_skew_r4')
+#endif
+         import :: ReKi
+         real(ReKi), intent(in) :: velocity(3)
+         real(ReKi), value, intent(in) :: axial, tolerance
+         real(ReKi) :: r
+      end function
+   end interface
+   Calc_Chi0 = rotor_skew(V_diskAvg, V_dot_x, tol)
+#else
    REAL(ReKi) :: V_norm, sy 
    V_norm = TwoNorm( V_diskAvg )
    if ( EqualRealNos( V_norm, 0.0_ReKi ) ) then
@@ -79,6 +141,7 @@ REAL(ReKi) FUNCTION Calc_Chi0(V_diskAvg, V_dot_x)
       sy = max( -1.0_ReKi, sy )
       Calc_Chi0 = acos( sy )
    end if
+#endif
 END FUNCTION Calc_Chi0
 
 
@@ -86,7 +149,7 @@ END FUNCTION Calc_Chi0
 SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, xd, indx, iRot, ErrStat, ErrMsg )
    
 #ifdef OPENFAST_KOKKOS
-   use, intrinsic :: iso_c_binding, only: c_int
+   use, intrinsic :: iso_c_binding, only: c_int, c_size_t
 #endif
    TYPE(RotParameterType),       INTENT(IN   )  :: p                                 ! The rotor parameters
    TYPE(AD_ParameterType),       INTENT(IN   )  :: p_AD                              ! The module parameters
@@ -119,7 +182,140 @@ SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, x
    REAL(ReKi)                                   :: cp, sp ! cosine, sine of phi
 #ifdef OPENFAST_KOKKOS
    real(ReKi) :: flow_out(3), section_out(9), rotor_out(3)
+   real(ReKi) :: local_moment(3)
+   real(ReKi) :: node_vel(3,3), kinematics(5)
+   real(ReKi) :: rotor_summary(4)
+   integer(c_int) :: compute_tsr
+   real(ReKi) :: angles(size(BAzimuth) + 2 + size(BNCurve))
+   integer(c_int) :: naz, nangle
+   integer :: skew_slot, tail_slot, curve_start
    interface
+      subroutine output_clearance(n, nodes, channels, all_out, primary, secondary) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_clearance_r8')
+#else
+            bind(C, name='ofk_output_clearance_r4')
+#endif
+         import :: c_int, ReKi
+         integer(c_int), value :: n
+         integer(c_int), intent(in) :: nodes(*), channels(*)
+         real(ReKi), intent(inout) :: all_out(0:*)
+         real(ReKi), intent(in) :: primary(*)
+         real(ReKi), intent(in), optional :: secondary(*)
+      end subroutine
+      subroutine output_angles(naz, n, deg, values) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_angles_r8')
+#else
+            bind(C, name='ofk_output_angles_r4')
+#endif
+         import :: c_int, ReKi
+         integer(c_int), value :: naz, n
+         real(ReKi), value :: deg
+         real(ReKi), intent(inout) :: values(*)
+      end subroutine
+      subroutine output_rotor_summary(speed, radius, torque, axial, rpm_factor, pi_factor, divide, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_rotor_summary_r8')
+#else
+            bind(C, name='ofk_output_rotor_summary_r4')
+#endif
+         import :: c_int, ReKi
+         real(ReKi), value :: speed, radius, torque, axial, rpm_factor, pi_factor
+         integer(c_int), value :: divide
+         real(ReKi), intent(out) :: out(4)
+      end subroutine
+      subroutine output_kinematics(vx, vy, axial, tangent, theta, phi, wake_alpha, from_wake, half_turn, turn, deg, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_kinematics_r8')
+#else
+            bind(C, name='ofk_output_kinematics_r4')
+#endif
+         import :: c_int, ReKi
+         real(ReKi), value :: vx, vy, axial, tangent, theta, phi, wake_alpha, half_turn, turn, deg
+         integer(c_int), value :: from_wake
+         real(ReKi), intent(out) :: out(5)
+      end subroutine
+      subroutine output_induced(n, dcm, vx, vy, axial, tangent, global) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_induced_r8')
+#else
+            bind(C, name='ofk_output_induced_r4')
+#endif
+         import :: c_int, R8Ki, ReKi
+         integer(c_int), value :: n
+         real(R8Ki), intent(in) :: dcm(3,3,n)
+         real(ReKi), intent(in) :: vx(n), vy(n), axial(n), tangent(n)
+         real(ReKi), intent(out) :: global(3,n)
+      end subroutine
+      subroutine output_tower_velocity(dcm, wind, motion, local) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_tower_velocity_r8')
+#else
+            bind(C, name='ofk_output_tower_velocity_r4')
+#endif
+         import :: R8Ki, ReKi
+         real(R8Ki), intent(in) :: dcm(3,3)
+         real(ReKi), intent(in) :: wind(3), motion(3)
+         real(ReKi), intent(out) :: local(3,2)
+      end subroutine
+      subroutine output_blade_velocity(dcm, wind, disturbed, motion, local) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_blade_velocity_r8')
+#else
+            bind(C, name='ofk_output_blade_velocity_r4')
+#endif
+         import :: R8Ki, ReKi
+         real(R8Ki), intent(in) :: dcm(3,3)
+         real(ReKi), intent(in) :: wind(3), disturbed(3), motion(3)
+         real(ReKi), intent(out) :: local(3,3)
+      end subroutine
+      subroutine output_hub_wind(dcm, wind, local) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_hub_wind_r8')
+#else
+            bind(C, name='ofk_output_hub_wind_r4')
+#endif
+         import :: R8Ki, ReKi
+         real(R8Ki), intent(in) :: dcm(3,3)
+         real(ReKi), intent(in) :: wind(3)
+         real(ReKi), intent(out) :: local(3)
+      end subroutine
+      function output_blade_power(dcm, blade_moment, speed) result(power) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_blade_power_r8')
+#else
+            bind(C, name='ofk_output_blade_power_r4')
+#endif
+         import :: R8Ki, ReKi
+         real(R8Ki), intent(in) :: dcm(3,3)
+         real(ReKi), intent(in) :: blade_moment(3)
+         real(ReKi), value, intent(in) :: speed
+         real(ReKi) :: power
+      end function
+      subroutine output_loads(dcm, global_f, global_m, local_f, local_m) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_loads_r8')
+#else
+            bind(C, name='ofk_output_loads_r4')
+#endif
+         import :: R8Ki, ReKi
+         real(R8Ki), intent(in) :: dcm(3,3)
+         real(ReKi), intent(in) :: global_f(3), global_m(3)
+         real(ReKi), intent(out) :: local_f(3), local_m(3)
+      end subroutine
+      function output_bemt_radius(nodes, blades, stride, radii) result(radius) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_output_bemt_radius_r8')
+#else
+            bind(C, name='ofk_output_bemt_radius_r4')
+#endif
+         import :: ReKi, c_int, c_size_t
+         integer(c_int), value :: nodes, blades
+         integer(c_size_t), value :: stride
+         real(ReKi), intent(in) :: radii(*)
+         real(ReKi) :: radius
+      end function
       subroutine output_flow(density, speed, sound_speed, chord, viscosity, wake_reynolds, from_wake, out) &
 #ifdef OPENFAST_DOUBLE_PRECISION
             bind(C, name='ofk_output_flow_r8')
@@ -168,11 +364,18 @@ SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, x
       omega = 0.0_ReKi
    elseif (p_AD%Wake_Mod /= WakeMod_FVW) then
       rmax = 0.0_ReKi
+#ifdef OPENFAST_KOKKOS
+      if (p%NumBlNds > 0) then
+         rmax = output_bemt_radius(p%NumBlNds, p%NumBlades, size(m%BEMT_u(indx)%rLocal,1,kind=c_size_t), &
+                                   m%BEMT_u(indx)%rLocal(1,1))
+      end if
+#else
       do k=1,p%NumBlades
          do j=1,p%NumBlNds
             rmax = max(rmax, m%BEMT_u(indx)%rLocal(j,k) )
          end do !j=nodes
       end do !k=blades
+#endif
       
 !     rmax  = p%BEMT%rTipFixMax
       omega = m%BEMT_u(indx)%omega
@@ -182,6 +385,35 @@ SUBROUTINE Calc_WriteOutput( p, p_AD, u, RotInflow, x, m, m_AD, y, OtherState, x
    endif
 
    
+#ifdef OPENFAST_KOKKOS
+   ! Only the leading BEMT azimuths wrap. Keep the other angles signed.
+   naz = 0
+   if (p_AD%Wake_Mod /= WakeMod_FVW .and. p%NumBlades > 0) then
+      naz = min(p%NumBlades, AD_MaxBl_Out)
+      angles(1:naz) = m%BEMT_u(indx)%psi_s(1:naz)
+   end if
+   skew_slot = naz + 1
+   if (p_AD%Wake_Mod == WakeMod_FVW) then
+      angles(skew_slot) = Calc_Chi0(m%V_diskAvg, m%V_dot_x)
+   else if (p%NumBlades > 0) then
+      angles(skew_slot) = m%BEMT_u(indx)%chi0
+   else
+      angles(skew_slot) = 0.0_ReKi
+   end if
+   tail_slot = skew_slot + 1
+   if (p%TFinAero) angles(tail_slot) = m%TFinAlpha
+   curve_start = skew_slot
+   if (p%TFinAero) curve_start = tail_slot
+   nangle = curve_start
+   do k=1,min(p%NumBlades,AD_MaxBl_Out)
+      do beta=1,p%NBlOuts
+         nangle = nangle + 1
+         angles(nangle) = m%Cant(p%BlOutNd(beta),k)
+      end do
+   end do
+   call output_angles(naz, nangle, R2D, angles)
+#endif
+
    ! Common outputs to all AeroDyn submodules
    call Calc_WriteOutput_AD() ! need to call this before calling the BEMT vs FVW versions of outputs so that the integrated output quantities are known
    
@@ -204,11 +436,18 @@ CONTAINS
       do beta=1,p%NTwOuts
          j = p%TwOutNd(beta)
       
+#ifdef OPENFAST_KOKKOS
+         call output_tower_velocity(u%TowerMotion%Orientation(:,:,j), RotInflow%Tower%InflowVel(:,j), &
+                                    u%TowerMotion%TranslationVel(:,j), node_vel(:,1:2))
+         m%AllOuts( TwNVUnd(:,beta) ) = node_vel(:,1)
+         m%AllOuts( TwNSTV(:,beta) ) = node_vel(:,2)
+#else
          tmp = matmul( u%TowerMotion%Orientation(:,:,j) , RotInflow%Tower%InflowVel(:,j) )
          m%AllOuts( TwNVUnd(:,beta) ) = tmp
       
          tmp = matmul( u%TowerMotion%Orientation(:,:,j) , u%TowerMotion%TranslationVel(:,j) )
          m%AllOuts( TwNSTV(:,beta) ) = tmp
+#endif
       
          m%AllOuts( TwNVrel(beta) ) = m%W_Twr(j)                           ! relative velocity   
 #ifdef OPENFAST_KOKKOS
@@ -227,12 +466,21 @@ CONTAINS
          do beta=1,p%NTwOuts
             j = p%TwOutNd(beta)
             
+#ifdef OPENFAST_KOKKOS
+            call output_loads(u%TowerMotion%Orientation(:,:,j), m%TwrBuoyLoad%Force(:,j), &
+                              m%TwrBuoyLoad%Moment(:,j), tmp, local_moment)
+#else
             tmp = matmul( u%TowerMotion%Orientation(:,:,j) , m%TwrBuoyLoad%Force(:,j) )
+#endif
             m%AllOuts( TwNFbx(beta) ) = tmp(1)
             m%AllOuts( TwNFby(beta) ) = tmp(2)
             m%AllOuts( TwNFbz(beta) ) = tmp(3)
    
+#ifdef OPENFAST_KOKKOS
+            tmp = local_moment
+#else
             tmp = matmul( u%TowerMotion%Orientation(:,:,j) , m%TwrBuoyLoad%Moment(:,j) )
+#endif
             m%AllOuts( TwNMbx(beta) ) = tmp(1)
             m%AllOuts( TwNMby(beta) ) = tmp(2)
             m%AllOuts( TwNMbz(beta) ) = tmp(3)
@@ -241,12 +489,19 @@ CONTAINS
       
          ! hub outputs
       if ( p%MHK /= MHK_None ) then
+#ifdef OPENFAST_KOKKOS
+         call output_loads(u%HubMotion%Orientation(:,:,1), m%HubFB, &
+                           m%HubMB, tmpHubFB, tmpHubMB)
+#else
          tmpHubFB = matmul( u%HubMotion%Orientation(:,:,1) , m%HubFB )
+#endif
          m%AllOuts( HbFbx ) = tmpHubFB(1)
          m%AllOuts( HbFby ) = tmpHubFB(2)
          m%AllOuts( HbFbz ) = tmpHubFB(3)
    
+#ifndef OPENFAST_KOKKOS
          tmpHubMB = matmul( u%HubMotion%Orientation(:,:,1) , m%HubMB )
+#endif
          m%AllOuts( HbMbx ) = tmpHubMB(1)
          m%AllOuts( HbMby ) = tmpHubMB(2)
          m%AllOuts( HbMbz ) = tmpHubMB(3)
@@ -257,12 +512,21 @@ CONTAINS
    
          ! nacelle buoyancy outputs
       if ( p%MHK /= MHK_None ) then
+#ifdef OPENFAST_KOKKOS
+         call output_loads(u%NacelleMotion%Orientation(:,:,1), m%NacFB, &
+                           m%NacMB, tmp, local_moment)
+#else
          tmp = matmul( u%NacelleMotion%Orientation(:,:,1) , m%NacFB )
+#endif
          m%AllOuts( NcFbx ) = tmp(1)
          m%AllOuts( NcFby ) = tmp(2)
          m%AllOuts( NcFbz ) = tmp(3)
    
+#ifdef OPENFAST_KOKKOS
+         tmp = local_moment
+#else
          tmp = matmul( u%NacelleMotion%Orientation(:,:,1) , m%NacMB )
+#endif
          m%AllOuts( NcMbx ) = tmp(1)
          m%AllOuts( NcMby ) = tmp(2)
          m%AllOuts( NcMbz ) = tmp(3)
@@ -271,12 +535,21 @@ CONTAINS
          ! nacelle drag outputs
       if ( p%NacelleDrag ) then
 
+#ifdef OPENFAST_KOKKOS
+         call output_loads(u%NacelleMotion%Orientation(:,:,1), m%NacDragF, &
+                           m%NacDragM, tmp, local_moment)
+#else
          tmp = matmul( u%NacelleMotion%Orientation(:,:,1) , m%NacDragF )
+#endif
          m%AllOuts( NcFdx ) = tmp(1)
          m%AllOuts( NcFdy ) = tmp(2)
          m%AllOuts( NcFdz ) = tmp(3)
    
+#ifdef OPENFAST_KOKKOS
+         tmp = local_moment
+#else
          tmp = matmul( u%NacelleMotion%Orientation(:,:,1) , m%NacDragM )
+#endif
          m%AllOuts( NcMdx ) = tmp(1)
          m%AllOuts( NcMdy ) = tmp(2)
          m%AllOuts( NcMdz ) = tmp(3)
@@ -301,6 +574,13 @@ CONTAINS
          do beta=1,p%NBlOuts
             j=p%BlOutNd(beta)
 
+#ifdef OPENFAST_KOKKOS
+            call output_blade_velocity(m%orientationAnnulus(:,:,j,k), RotInflow%Blade(k)%InflowVel(:,j), &
+                                       m%DisturbedInflow(:,j,k), u%BladeMotion(k)%TranslationVel(:,j), node_vel)
+            m%AllOuts([BNVUndx(beta,k), BNVUndy(beta,k), BNVUndz(beta,k)]) = node_vel(:,1)
+            m%AllOuts([BNVDisx(beta,k), BNVDisy(beta,k), BNVDisz(beta,k)]) = node_vel(:,2)
+            m%AllOuts([BNSTVx(beta,k), BNSTVy(beta,k), BNSTVz(beta,k)]) = node_vel(:,3)
+#else
             tmp = matmul( m%orientationAnnulus(:,:,j,k), RotInflow%Blade(k)%InflowVel(:,j) )
             m%AllOuts( BNVUndx(beta,k) ) = tmp(1)
             m%AllOuts( BNVUndy(beta,k) ) = tmp(2)
@@ -315,8 +595,13 @@ CONTAINS
             m%AllOuts( BNSTVx( beta,k) ) = tmp(1)
             m%AllOuts( BNSTVy( beta,k) ) = tmp(2)
             m%AllOuts( BNSTVz( beta,k) ) = tmp(3)
+#endif
          
+#ifdef OPENFAST_KOKKOS
+            m%AllOuts( BNCurve(beta,k) ) = angles(curve_start + (k-1)*p%NBlOuts + beta)
+#else
             m%AllOuts( BNCurve(beta,k) ) = m%Cant(j,k)*R2D
+#endif
                   
             m%AllOuts( BNSigCr(   beta,k) ) = m%SigmaCavitCrit(j,k)
             m%AllOuts( BNSgCav(   beta,k) ) = m%SigmaCavit(j,k)
@@ -329,12 +614,21 @@ CONTAINS
             do beta=1,p%NBlOuts
                j=p%BlOutNd(beta)
 
+#ifdef OPENFAST_KOKKOS
+               call output_loads(u%BladeMotion(k)%Orientation(:,:,j), m%BladeBuoyLoad(k)%Force(:,j), &
+                                 m%BladeBuoyLoad(k)%Moment(:,j), tmp, local_moment)
+#else
                tmp = matmul( u%BladeMotion(k)%Orientation(:,:,j), m%BladeBuoyLoad(k)%Force(:,j) )
+#endif
                m%AllOuts( BNFbn(beta,k) ) = tmp(1)
                m%AllOuts( BNFbt(beta,k) ) = tmp(2)
                m%AllOuts( BNFbs(beta,k) ) = tmp(3)
 
+#ifdef OPENFAST_KOKKOS
+               tmp = local_moment
+#else
                tmp = matmul( u%BladeMotion(k)%Orientation(:,:,j), m%BladeBuoyLoad(k)%Moment(:,j) )
+#endif
                m%AllOuts( BNMbn(beta,k) ) = tmp(1)
                m%AllOuts( BNMbt(beta,k) ) = tmp(2)
                m%AllOuts( BNMbs(beta,k) ) = tmp(3)
@@ -344,6 +638,21 @@ CONTAINS
       
       ! blade node clearance to tower and/or generalized support (requires influence calculation):
       ! each clearance array is allocated only when its model is active; report the smallest.
+#ifdef OPENFAST_KOKKOS
+      if (p%NBlOuts > 0) then
+         do k=1,min(p%numBlades,AD_MaxBl_Out)
+            if (allocated(m%TwrClrnc)) then
+               if (allocated(m%GSClrnc)) then
+                  call output_clearance(p%NBlOuts, p%BlOutNd, BNClrnc(:,k), m%AllOuts, m%TwrClrnc(:,k), m%GSClrnc(:,k))
+               else
+                  call output_clearance(p%NBlOuts, p%BlOutNd, BNClrnc(:,k), m%AllOuts, m%TwrClrnc(:,k))
+               end if
+            else if (allocated(m%GSClrnc)) then
+               call output_clearance(p%NBlOuts, p%BlOutNd, BNClrnc(:,k), m%AllOuts, m%GSClrnc(:,k))
+            end if
+         end do
+      end if
+#else
       if (allocated(m%TwrClrnc)) then
          do k=1,min(p%numBlades,AD_MaxBl_Out)
             do beta=1,p%NBlOuts
@@ -368,12 +677,19 @@ CONTAINS
             end do
          end do
       end if
+#endif
    
 
+#ifndef OPENFAST_KOKKOS
       m%AllOuts( RtSpeed ) = omega*RPS2RPM
       m%AllOuts( RtArea  ) = pi * rmax**2
+#endif
       
+#ifdef OPENFAST_KOKKOS
+      call output_hub_wind(u%HubMotion%Orientation(:,:,1), m%V_DiskAvg, tmp)
+#else
       tmp = matmul( u%HubMotion%Orientation(:,:,1), m%V_DiskAvg )
+#endif
       m%AllOuts( RtVAvgxh ) = tmp(1)
       m%AllOuts( RtVAvgyh ) = tmp(2)
       m%AllOuts( RtVAvgzh ) = tmp(3)
@@ -390,8 +706,12 @@ CONTAINS
          
          if (k<=size(BAeroFxi)) then
             ! Power contribution of blade wrt hub
+#ifdef OPENFAST_KOKKOS
+            m%AllOuts( BAeroPwr(k) ) = output_blade_power(u%HubMotion%Orientation(:,:,1), m%HubLoad%moment(:,1), omega)
+#else
             tmp = matmul( u%HubMotion%Orientation(:,:,1), m%HubLoad%moment(:,1) )
             m%AllOuts( BAeroPwr(k) ) = omega * tmp(1)
+#endif
             
             ! In global, wrt hub! 
             m%AllOuts( BAeroFxi(k) ) = m%HubLoad%force(1,1)
@@ -410,17 +730,37 @@ CONTAINS
       m%AllOuts( RtAeroMxi ) = moment(1)
       m%AllOuts( RtAeroMyi ) = moment(2)
       m%AllOuts( RtAeroMzi ) = moment(3)
+#ifdef OPENFAST_KOKKOS
+      call output_loads(u%HubMotion%Orientation(:,:,1), force, moment, tmp, local_moment)
+#else
       tmp = matmul( u%HubMotion%Orientation(:,:,1), force )
+#endif
       m%AllOuts( RtAeroFxh ) = tmp(1)
       m%AllOuts( RtAeroFyh ) = tmp(2)
       m%AllOuts( RtAeroFzh ) = tmp(3)
    
+#ifdef OPENFAST_KOKKOS
+      tmp = local_moment
+#else
       tmp = matmul( u%HubMotion%Orientation(:,:,1), moment )
+#endif
       m%AllOuts( RtAeroMxh ) = tmp(1)
       m%AllOuts( RtAeroMyh ) = tmp(2)
       m%AllOuts( RtAeroMzh ) = tmp(3)
       
+#ifdef OPENFAST_KOKKOS
+      ! The FVW guard deliberately uses SiKi even for double precision builds.
+      compute_tsr = 0_c_int
+      if (p_AD%Wake_Mod == WakeMod_FVW) then
+         if (.not. EqualRealNos(real(m%V_dot_x, SiKi), 0.0_SiKi)) compute_tsr = 1_c_int
+      end if
+      call output_rotor_summary(omega, rmax, m%AllOuts(RtAeroMxh), m%V_dot_x, RPS2RPM, Pi, compute_tsr, rotor_summary)
+      m%AllOuts(RtSpeed) = rotor_summary(1)
+      m%AllOuts(RtArea) = rotor_summary(2)
+      m%AllOuts(RtAeroPwr) = rotor_summary(3)
+#else
       m%AllOuts( RtAeroPwr ) = omega * m%AllOuts( RtAeroMxh )
+#endif
       
      
    
@@ -430,13 +770,22 @@ CONTAINS
       end do
       do k=1,min(p%NumBlades,size(BAeroFx))
          ! Transform force vector to blade root coordinate system
+#ifdef OPENFAST_KOKKOS
+         call output_loads(u%BladeRootMotion(k)%Orientation(:,:,1), m%BladeRootLoad(k)%force(:,1), &
+                           m%BladeRootLoad(k)%moment(:,1), tmp, local_moment)
+#else
          tmp = matmul( u%BladeRootMotion(k)%Orientation(:,:,1), m%BladeRootLoad(k)%force( :,1) )
+#endif
          m%AllOuts( BAeroFx(k) ) = tmp(1)
          m%AllOuts( BAeroFy(k) ) = tmp(2)
          m%AllOuts( BAeroFz(k) ) = tmp(3)
       
          ! Transform moment vector to blade root coordinate system
+#ifdef OPENFAST_KOKKOS
+         tmp = local_moment
+#else
          tmp = matmul( u%BladeRootMotion(k)%Orientation(:,:,1), m%BladeRootLoad(k)%moment( :,1) )
+#endif
          m%AllOuts( BAeroMx(k) ) = tmp(1)
          m%AllOuts( BAeroMy(k) ) = tmp(2)
          m%AllOuts( BAeroMz(k) ) = tmp(3)
@@ -465,7 +814,11 @@ CONTAINS
 
       ! TailFin
       if (p%TFinAero) then
+#ifdef OPENFAST_KOKKOS
+         m%AllOuts( TFAlpha )           = angles(tail_slot)
+#else
          m%AllOuts( TFAlpha )           = m%TFinAlpha*R2D ! [deg]
+#endif
          m%AllOuts( TFRe )              = m%TFinRe
          !m%AllOuts( TFM )              = m%TFinVrel/p%SpdSound
          m%AllOuts( TFVrel )            = m%TFinVrel
@@ -483,7 +836,11 @@ CONTAINS
    subroutine Calc_WriteOutput_BEMT()
       REAL(R8Ki)                                   :: orient(3,3)
       REAL(R8Ki)                                   :: theta(3)
+#ifdef OPENFAST_KOKKOS
+      integer(c_int) :: n
+#else
       REAL(ReKi)                                   :: Vind_s(3)  ! Induced velocity in "w" or "p" system
+#endif
       REAL(ReKi)                                   :: denom !, rmax
       REAL(ReKi)                                   :: ct, st ! cosine, sine of theta
       REAL(ReKi)                                   :: cp, sp ! cosine, sine of phi
@@ -491,6 +848,14 @@ CONTAINS
 
       ! Induced velocity in Global
       do k=1,min(p%numBlades,3)
+#ifdef OPENFAST_KOKKOS
+         n = u%BladeMotion(k)%NNodes
+         if (n > 0) then
+            call output_induced(n, m%orientationAnnulus(:,:,1:n,k), m%BEMT_u(indx)%Vx(1:n,k), &
+                                m%BEMT_u(indx)%Vy(1:n,k), m%BEMT_y%axInduction(1:n,k), &
+                                m%BEMT_y%tanInduction(1:n,k), m%Vind_i(:,1:n,k))
+         end if
+#else
          do j=1,u%BladeMotion(k)%NNodes
             !if(p%BEM_Mod==BEMMod_2D) then
             ! NOTE: if BEMMod_2D:   x & y are in "w" system (WithoutSweepPitchTwist)
@@ -498,13 +863,18 @@ CONTAINS
             Vind_s = (/ -m%BEMT_u(indx)%Vx(j,k)*m%BEMT_y%axInduction(j,k), m%BEMT_u(indx)%Vy(j,k)*m%BEMT_y%tanInduction(j,k), 0.0_ReKi /)
             m%Vind_i(:,j,k) = matmul(Vind_s, m%orientationAnnulus(:,:,j,k)) ! TODO rename orientationAnnulus
          enddo
+#endif
       enddo
 
 
    
          ! blade outputs
       do k=1,min(p%numBlades,AD_MaxBl_Out)    ! limit this
+#ifdef OPENFAST_KOKKOS
+         m%AllOuts( BAzimuth(k) ) = angles(k)
+#else
          m%AllOuts( BAzimuth(k) ) = MODULO( m%BEMT_u(indx)%psi_s(k)*R2D, 360.0_ReKi )
+#endif
        ! m%AllOuts( BPitch(  k) ) = calculated in SetInputsForBEMT
       
          do beta=1,p%NBlOuts
@@ -522,15 +892,26 @@ CONTAINS
             m%AllOuts( BNM(    beta,k) ) = m%BEMT_y%Vrel(j,k) / p%SpdSound
 #endif
 
+#ifdef OPENFAST_KOKKOS
+            call output_kinematics(m%BEMT_u(indx)%Vx(j,k), m%BEMT_u(indx)%Vy(j,k), &
+                 m%BEMT_y%axInduction(j,k), m%BEMT_y%tanInduction(j,k), m%BEMT_u(indx)%theta(j,k), &
+                 m%BEMT_y%phi(j,k), 0.0_ReKi, 0_c_int, Pi, TwoPi, R2D, kinematics)
+            m%AllOuts([BNVIndx(beta,k), BNVIndy(beta,k)]) = kinematics(1:2)
+#else
             m%AllOuts( BNVIndx(beta,k) ) = - m%BEMT_u(indx)%Vx(j,k) * m%BEMT_y%axInduction( j,k)
             m%AllOuts( BNVIndy(beta,k) ) =   m%BEMT_u(indx)%Vy(j,k) * m%BEMT_y%tanInduction(j,k)
+#endif
 
             m%AllOuts( BNAxInd(beta,k) ) = m%BEMT_y%axInduction(j,k)
             m%AllOuts( BNTnInd(beta,k) ) = m%BEMT_y%tanInduction(j,k)
 
+#ifdef OPENFAST_KOKKOS
+            m%AllOuts([BNAlpha(beta,k), BNTheta(beta,k), BNPhi(beta,k)]) = kinematics(3:5)
+#else
             m%AllOuts( BNAlpha(beta,k) ) = Rad2M180to180Deg( m%BEMT_y%phi(j,k) - m%BEMT_u(indx)%theta(j,k) )
             m%AllOuts( BNTheta(beta,k) ) = m%BEMT_u(indx)%theta(j,k)*R2D
             m%AllOuts( BNPhi(  beta,k) ) = m%BEMT_y%phi(j,k)*R2D
+#endif
 
             m%AllOuts( BNCpmin(   beta,k) ) = m%BEMT_y%Cpmin(j,k)
    !         m%AllOuts( BNSigCr(   beta,k) ) = m%SigmaCavitCrit(j,k)
@@ -587,7 +968,11 @@ CONTAINS
 
       ! rotor outputs:
       if (p%NumBlades > 0) then
+#ifdef OPENFAST_KOKKOS
+         m%AllOuts( RtSkew   ) = angles(skew_slot)
+#else
          m%AllOuts( RtSkew   ) = m%BEMT_u(indx)%chi0*R2D
+#endif
          m%AllOuts( RtTSR    ) = m%BEMT_u(indx)%TSR
          m%AllOuts( DBEMTau1 ) = OtherState%BEMT%DBEMT%tau1
       else
@@ -635,15 +1020,26 @@ CONTAINS
             m%AllOuts( BNM(    beta,k) ) = m_AD%FVW%W(iW)%BN_Vrel(j) / p%SpdSound
 #endif
 
+#ifdef OPENFAST_KOKKOS
+            call output_kinematics(m_AD%FVW%W(iW)%BN_UrelWind_s(1,j), m_AD%FVW%W(iW)%BN_UrelWind_s(2,j), &
+                 m_AD%FVW%W(iW)%BN_AxInd(j), m_AD%FVW%W(iW)%BN_TanInd(j), m_AD%FVW%W(iW)%PitchAndTwist(j), &
+                 m_AD%FVW%W(iW)%BN_phi(j), m_AD%FVW%W(iW)%BN_alpha(j), 1_c_int, Pi, TwoPi, R2D, kinematics)
+            m%AllOuts([BNVIndx(beta,k), BNVIndy(beta,k)]) = kinematics(1:2)
+#else
             m%AllOuts( BNVIndx(beta,k) ) = -m_AD%FVW%W(iW)%BN_UrelWind_s(1,j) * m_AD%FVW%W(iW)%BN_AxInd(j)
             m%AllOuts( BNVIndy(beta,k) ) =  m_AD%FVW%W(iW)%BN_UrelWind_s(2,j) * m_AD%FVW%W(iW)%BN_TanInd(j)
+#endif
 
             m%AllOuts( BNAxInd(beta,k) ) = m_AD%FVW%W(iW)%BN_AxInd(j)
             m%AllOuts( BNTnInd(beta,k) ) = m_AD%FVW%W(iW)%BN_TanInd(j)
 
+#ifdef OPENFAST_KOKKOS
+            m%AllOuts([BNAlpha(beta,k), BNTheta(beta,k), BNPhi(beta,k)]) = kinematics(3:5)
+#else
             m%AllOuts( BNAlpha(beta,k) ) = m_AD%FVW%W(iW)%BN_alpha(j)*R2D
             m%AllOuts( BNTheta(beta,k) ) = m_AD%FVW%W(iW)%PitchAndTwist(j)*R2D
             m%AllOuts( BNPhi(  beta,k) ) = m_AD%FVW%W(iW)%BN_phi(j)*R2D
+#endif
 
             m%AllOuts( BNCpmin(beta,k) ) = m_AD%FVW%W(iW)%BN_Cpmin(j)
             m%AllOuts( BNCl(   beta,k) ) = m_AD%FVW%W(iW)%BN_Cl(j)
@@ -690,13 +1086,21 @@ CONTAINS
 
 
 !     m%AllOuts( RtArea  ) = pi*rmax**2     ! TODO vertical axis
+#ifdef OPENFAST_KOKKOS
+      m%AllOuts( RtSkew  ) = angles(skew_slot)
+#else
       m%AllOuts( RtSkew  ) = Calc_Chi0(m%V_diskAvg, m%V_dot_x) * R2D 
+#endif
 
+#ifdef OPENFAST_KOKKOS
+      m%AllOuts(RtTSR) = rotor_summary(4)
+#else
       if ( EqualRealNos( REAL(m%V_dot_x, SiKi), 0.0_SiKi ) ) then
         m%AllOuts( RtTSR )    = 0.0_ReKi
       else
         m%AllOuts( RtTSR )    = omega * rmax / m%V_dot_x
       end if
+#endif
       m%AllOuts( DBEMTau1 ) = 0.0_ReKi ! not valid with FVW
 
    end subroutine Calc_WriteOutput_FVW
@@ -1637,6 +2041,25 @@ SUBROUTINE ReadBladeInputs ( ADBlFile, BladeKInputFileData, AeroProjMod, UnEc, c
    LOGICAL,        PARAMETER                 :: RequiredChanNames( MaxCols) = (/.true.    , .true.    ,.true.    ,.false.   ,.true.    ,.true.    , .true.    , .false.   , .false.   ,.false.   ,.false.   ,.false.   ,.false.   ,.false.   ,.false.   ,.false.   /)
 
    CHARACTER(*), PARAMETER                   :: RoutineName = 'ReadBladeInputs'
+#ifdef OPENFAST_KOKKOS
+   integer(IntKi) :: straight
+   interface
+      pure subroutine blade_angles(n, factor, twist, angle, offset, all_zero) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_blade_angles_r8')
+#else
+            bind(C, name='ofk_blade_angles_r4')
+#endif
+         use, intrinsic :: iso_c_binding, only: c_int
+         import :: ReKi
+         integer(c_int), intent(in), value :: n
+         real(ReKi), intent(in), value :: factor
+         real(ReKi), intent(inout) :: twist(n), angle(n)
+         real(ReKi), intent(in) :: offset(n)
+         integer(c_int), intent(out) :: all_zero
+      end subroutine
+   end interface
+#endif
 
    
    ErrStat = ErrID_None
@@ -1765,8 +2188,16 @@ SUBROUTINE ReadBladeInputs ( ADBlFile, BladeKInputFileData, AeroProjMod, UnEc, c
          END IF
    END DO
 
+#ifdef OPENFAST_KOKKOS
+   straight = 1 ! ALL on an empty array is true.
+   if (BladeKInputFileData%NumBlNds > 0) then
+      call blade_angles(BladeKInputFileData%NumBlNds, D2R, BladeKInputFileData%BlTwist, &
+                        BladeKInputFileData%BlCrvAng, BladeKInputFileData%BlCrvAC, straight)
+   end if
+#else
    BladeKInputFileData%BlTwist  = BladeKInputFileData%BlTwist*D2R
    BladeKInputFileData%BlCrvAng = BladeKInputFileData%BlCrvAng*D2R
+#endif
    
    ! note, we will compute BlCrvAng later for APM_BEM_Polar or in the case the BlCrvAng column is missing from the file
    calcCrvAngle = AeroProjMod==APM_BEM_Polar .or. Indx(4) < 1
@@ -1776,7 +2207,11 @@ SUBROUTINE ReadBladeInputs ( ADBlFile, BladeKInputFileData, AeroProjMod, UnEc, c
    end if
    
    !bjj: do we still need this???
+#ifdef OPENFAST_KOKKOS
+   if (straight /= 0) then
+#else
    if (all(BladeKInputFileData%BlCrvAC.eq.0.0_ReKi)) then
+#endif
       BladeKInputFileData%BlCrvAng = 0.0_ReKi
    endif
    
@@ -2758,6 +3193,23 @@ subroutine AD_SetVTKSurface(InitOutData_AD, u_AD, VTK_Surface, errStat, errMsg)
    type(MeshType), pointer :: Mesh
    integer(IntKi)          :: nBlades
    integer(IntKi)          :: nWT
+#ifdef OPENFAST_KOKKOS
+   interface
+      pure subroutine tower_radii(n, position, base_diameter, taper, radii) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_vtk_tower_r8')
+#else
+            bind(C, name='ofk_vtk_tower_r4')
+#endif
+         use, intrinsic :: iso_c_binding, only: c_int
+         import :: ReKi, SiKi
+         integer(c_int), value, intent(in) :: n
+         real(ReKi), intent(in) :: position(3,n)
+         real(SiKi), value, intent(in) :: base_diameter, taper
+         real(SiKi), intent(out) :: radii(n)
+      end subroutine
+   end interface
+#endif
    errStat = ErrID_None
    errMsg  = ""
    
@@ -2785,10 +3237,14 @@ subroutine AD_SetVTKSurface(InitOutData_AD, u_AD, VTK_Surface, errStat, errMsg)
             TwrDiam_top  = 3.87*TwrRatio
             TwrDiam_base = 6.0*TwrRatio
             TwrRatio = 0.5 * (TwrDiam_top - TwrDiam_base) / TwrLength
+#ifdef OPENFAST_KOKKOS
+            call tower_radii(Mesh%NNodes, Mesh%position, TwrDiam_base, TwrRatio, VTK_Surface(iWT)%TowerRad)
+#else
             do k=1,Mesh%NNodes
                TwrLength = TwoNorm( Mesh%position(:,k) - Mesh%position(:,baseNode) ) 
                VTK_Surface(iWT)%TowerRad(k) = 0.5*TwrDiam_Base + TwrRatio*TwrLength
             end do
+#endif
          else
             !print*,'>>>> TOWER HAS NO NODES'
             ! TODO create a fake tower
@@ -2936,10 +3392,28 @@ SUBROUTINE AD_SetVTKDefaultBladeParams(M, BladeShape, tipNode, rootNode, cylNode
    INTEGER(IntKi),               INTENT(  OUT) :: errStat          !< Error status of the operation
    CHARACTER(*),                 INTENT(  OUT) :: errMsg           !< Error message if errStat /= ErrID_None
    REAL(ReKi),  OPTIONAL,        INTENT(IN   ) :: BlChord(:)
-   REAL(SiKi)                                  :: bladeLength, chord, pitchAxis
-   REAL(SiKi)                                  :: bladeLengthFract, bladeLengthFract2, ratio, posLength ! temporary quantities               
-   REAL(SiKi)                                  :: cylinderLength, x, y, angle               
-   INTEGER(IntKi)                              :: i, j
+   real(SiKi) :: bladeLength, bladeLengthFract, bladeLengthFract2, cylinderLength
+#ifdef OPENFAST_KOKKOS
+   interface
+      subroutine fill_sections(nodes, points, root, position, chords, xc, yc, scale, length, cylinder, split, outer, out) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_vtk_blade_r8')
+#else
+            bind(C, name='ofk_vtk_blade_r4')
+#endif
+         use, intrinsic :: iso_c_binding, only: c_int
+         import :: ReKi, SiKi
+         integer(c_int), value :: nodes, points, root
+         real(ReKi), intent(in) :: position(3,nodes), xc(points), yc(points), scale(3)
+         real(ReKi), optional, intent(in) :: chords(nodes)
+         real(SiKi), value :: length, cylinder, split, outer
+         real(SiKi), intent(out) :: out(2,points,nodes)
+      end subroutine
+   end interface
+#else
+   real(SiKi) :: chord, pitchAxis, ratio, posLength, x, y, angle
+   integer(IntKi) :: i, j
+#endif
    INTEGER(IntKi)                              :: errStat2
    CHARACTER(ErrMsgLen)                        :: errMsg2
    CHARACTER(*), PARAMETER                     :: RoutineName = 'SetVTKDefaultBladeParams'
@@ -2955,6 +3429,11 @@ SUBROUTINE AD_SetVTKDefaultBladeParams(M, BladeShape, tipNode, rootNode, cylNode
    cylinderLength    = TwoNorm( M%Position(:,cylNode) - M%Position(:,rootNode) )
    bladeLengthFract  = 0.22*bladeLength
    bladeLengthFract2 = bladeLength-bladeLengthFract != 0.78*bladeLength
+#ifdef OPENFAST_KOKKOS
+   ! Explicit shapes pack strided inputs. An absent optional chord passes a null pointer.
+   call fill_sections(M%NNodes, N, rootNode, M%Position(:,1:M%NNodes), BlChord, xc, yc, [0.06, 0.02, 0.08], &
+                      bladeLength, cylinderLength, bladeLengthFract, bladeLengthFract2, BladeShape%AirfoilCoords)
+#else
    DO i=1,M%Nnodes
       posLength = TwoNorm( M%Position(:,i) - M%Position(:,rootNode) )
       IF (posLength .LE. bladeLengthFract) THEN
@@ -2992,6 +3471,7 @@ SUBROUTINE AD_SetVTKDefaultBladeParams(M, BladeShape, tipNode, rootNode, cylNode
          END DO
       END IF
    END DO ! nodes on mesh
+#endif
          
 END SUBROUTINE AD_SetVTKDefaultBladeParams
 
@@ -3014,7 +3494,24 @@ subroutine setCantAngle( BladeKInputFileData )
    REAL(ReKi)                                :: zMidChord(   BladeKInputFileData%NumBlNds)
    REAL(ReKi)                                :: prebendSlope(BladeKInputFileData%NumBlNds)
    INTEGER                                   :: NumBlNds
+#ifdef OPENFAST_KOKKOS
+   interface
+      pure subroutine cant_slopes(n, z, f, slope) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C, name='ofk_cant_slopes_r8')
+#else
+            bind(C, name='ofk_cant_slopes_r4')
+#endif
+         use, intrinsic :: iso_c_binding, only: c_int
+         import :: ReKi
+         integer(c_int), value, intent(in) :: n
+         real(ReKi), intent(in) :: z(n), f(n)
+         real(ReKi), intent(out) :: slope(n)
+      end subroutine
+   end interface
+#else
    INTEGER                                   :: ii          ! loop counter
+#endif
    
    NumBlNds = BladeKInputFileData%NumBlNds
    
@@ -3027,6 +3524,9 @@ subroutine setCantAngle( BladeKInputFileData )
    
    ! Compute prebend slope relative to z-span
 
+#ifdef OPENFAST_KOKKOS
+   call cant_slopes(NumBlNds, zMidChord, xMidChord, prebendSlope)
+#else
    ! Root node
    prebendSlope(1) = dfdxOfLagrangeInterpolant( zMidChord(1),               &
                                                 zMidChord(1), xMidChord(1), &
@@ -3046,6 +3546,7 @@ subroutine setCantAngle( BladeKInputFileData )
                                                        zMidChord(NumBlNds-2), xMidChord(NumBlNds-2), &
                                                        zMidChord(NumBlNds-1), xMidChord(NumBlNds-1), &
                                                        zMidChord(NumBlNds),   xMidChord(NumBlNds) )
+#endif
 
    ! Convert slope to cant angle
    BladeKInputFileData%BlCrvAng = atan2( prebendSlope, 1.0_ReKi ) ! return value in radians

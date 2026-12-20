@@ -1,4 +1,7 @@
+#include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstring>
 #include <cstddef>
 
 namespace {
@@ -66,9 +69,31 @@ void evaluate(int op, int count, const int* nodes, R* out, int axis, R scale,
     case valid_phi: return write([&](I i) { return a[i] ? R{1}-scale : R{1}; });
   }
 }
+template<class R>
+void polar_frames(int blades, R turn, const double* hub, R* frames) noexcept {
+  for (int b = 0; b < blades; ++b) {
+    const R psi = turn * static_cast<R>(b) / static_cast<R>(blades);
+    const R c = std::cos(psi), s = std::sin(psi);
+    // Column-major R_ph. The mixed-kind MATMUL rounds only at R_pi.
+    const R rotation[9] = {1, 0, 0, 0, c, -s, 0, s, c};
+    for (int col = 0; col < 3; ++col) {
+      for (int row = 0; row < 3; ++row) {
+        double sum = 0;
+        for (int k = 0; k < 3; ++k)
+          sum += rotation[row + 3*k] * hub[k + 3*col];
+        frames[row + 3*col] = static_cast<R>(sum);
+      }
+    }
+    frames += 9;
+  }
+}
 }  // namespace
 
 #define OFK_NODAL_ABI(suffix, R)                                                       \
+  extern "C" void ofk_nodal_frame_##suffix(                                            \
+      int blades, R turn, const double* hub, R* frames) noexcept {                     \
+    polar_frames(blades, turn, hub, frames);                                           \
+  }                                                                                    \
   extern "C" void ofk_nodal_eval_##suffix(                                             \
       int op, int count, const int* nodes, R* out, int axis, R scale, R r2d, R pi,     \
       R turn, const R* a, const R* b, const R* c, const double* basis) noexcept {        \
@@ -78,3 +103,51 @@ void evaluate(int op, int count, const int* nodes, R* out, int axis, R scale,
 OFK_NODAL_ABI(r4, float)
 OFK_NODAL_ABI(r8, double)
 #undef OFK_NODAL_ABI
+
+// One channel at a time. All four character arguments are fixed-width Fortran
+// records, including trailing spaces. The first node occupies the first slot.
+extern "C" void ofk_nodal_headers(int blades, int count, const int* nodes, int width,
+                                  const char* name, const char* units,
+                                  char* headers, char* output_units) noexcept {
+  const auto bytes = static_cast<std::size_t>(width);
+  for (int blade = 0; blade < blades; ++blade) {
+    // AB + at most ten decimal digits + N + I3.3 fits the pin's 16 bytes.
+    char prefix[16] = {'A', 'B'};
+    char* digits = std::to_chars(prefix + 2, prefix + 12, blade + 1).ptr;
+    *digits++ = 'N';
+    const auto used = std::min(bytes, static_cast<std::size_t>(digits + 3 - prefix));
+    for (int j = 0; j < count; ++j) {
+      const int node = nodes[j];
+      if (node < 0 || node > 999) {
+        std::memcpy(digits, "***", 3);
+      } else {
+        digits[0] = static_cast<char>('0' + node / 100);
+        digits[1] = static_cast<char>('0' + node / 10 % 10);
+        digits[2] = static_cast<char>('0' + node % 10);
+      }
+      std::memcpy(headers, prefix, used);
+      std::memcpy(headers + used, name, bytes - used);
+      std::memcpy(output_units, units, bytes);
+      headers += bytes;
+      output_units += bytes;
+    }
+  }
+}
+
+extern "C" void ofk_nodal_all_nodes(int n, int* nodes) noexcept {
+  for (int i = 0; i < n; ++i) nodes[i] = i + 1;
+}
+
+extern "C" void ofk_nodal_check_nodes(int n, const int* nodes, int incomplete, int sentinel,
+                                      int* used, int* invalid) noexcept {
+  // Even on a range error Fortran exposes the complete selected prefix.
+  int count = 0;
+  bool out_of_range = false;
+  for (; count < n; ++count) {
+    const int id = nodes[count];
+    if (incomplete && id == sentinel) break;
+    if (id < 1 || id > n) out_of_range = true;
+  }
+  *used = count;
+  *invalid = out_of_range ? 1 : 0;
+}
