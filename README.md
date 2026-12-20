@@ -18,6 +18,29 @@ Planned top-level directories, added when their work starts (see [roadmap](notes
 - `tools/`: gate runner (`api`, `reg`, `perf`), capture/replay probes, interface extractor.
 - `tests/`: L0 tests per unit, the scaled OLAF performance case, the downstream (L3) workflows.
 
+## Benchmark 3 · Wind tunnel and rotor wake
+
+[Read the results](benchmarks/phase-vi-bar/report/README.md) · [Reproduce the runs](benchmarks/phase-vi-bar/README.md) · [Inspect the measurements](benchmarks/phase-vi-bar/reference/phase-vi/README.md)
+
+**How close is the model to the wind tunnel?** The NREL Phase VI rotor was tested at NASA Ames. Red diamonds show 37 zero-yaw trials grouped by wind speed. The line and circles show the same two-bladed rotor simulated with the original OpenFAST and the Kokkos overlay. The lower panels magnify the differences between the two builds. At 15 m/s, both predict 8.12 kW against a measured mean of 9.05 kW.
+
+![Phase VI rotor power, shaft torque and root flap moment at 21 wind speeds, with differences between builds](benchmarks/phase-vi-bar/report/figures/phase-vi.png)
+
+**What happens as the wake grows?** The BAR rotor uses OLAF to track trailing vortices. Compare each wake length across builds. The time per step includes startup, data movement and output. At 25,197 segments, the H100 ran the fast build in **4.80 s**. On the same node, eight CPU threads took **5.85 s** for Kokkos fast and **32.24 s** for the original. Each point is one timed run.
+
+![BAR rotor wall time per trajectory and step across four wake lengths](benchmarks/phase-vi-bar/report/figures/cost.png)
+
+<details>
+<summary>See the wake at 4, 8 and 12 seconds and the numerical error over time</summary>
+
+The wake coordinates and circulation agree at the precision of the saved visualization files. The time histories resolve smaller differences in the numerical outputs.
+
+![Matched original and Kokkos wake snapshots with a difference panel](benchmarks/phase-vi-bar/report/figures/wake.png)
+
+![Maximum normalized channel difference at each step in strict and fast modes](benchmarks/phase-vi-bar/report/figures/drift.png)
+
+</details>
+
 ## Getting started
 
 ```bash
