@@ -36,7 +36,7 @@ matrix loop matched the pin.
 stream. The pin reached 6/6 lines and 18/18 edges. The C++ frame
 helper and wrapper reached 14/14 lines and 8/8 edges. ON Fortran
 reached 1/1 line and 1/2 edges. The zero physical blade branch after
-the earlier no-output return is unhit. R2 remains partial.
+the earlier no-output return is unhit in this set. See the additional guard probes below.
 
 ## Driver capture
 
@@ -145,7 +145,7 @@ differences.
 (one, one and four threads per mode). B1n2 binary and high precision
 text were stable within each mode. Across modes the text had 352
 numeric differences, peak absolute delta 2.274e-13. Clean CMake,
-isolated P1, solver P2, scaled validation and CUDA remain open.
+isolated P1, solver P2, scaled validation and CUDA were open at this stage.
 
 ## Clean Windows Release integration · 2026-12-19
 
@@ -237,3 +237,49 @@ native C++ frame helper. No Linux solver run is claimed here. Preserve
 the host-specific pin for strict comparisons. A common sine value would
 change the result on at least one host. Cross-host bitwise equality
 remains open. See the [reproduction commands](../aerodyn-rotor-loads/unit.md#reproduction-with-the-existing-fixtures).
+
+## Dispatch guard and isolated P1, 2026-12-20
+
+[Four paired R8 probes](frame_guards.py) complement the archived 408
+projections without adding to their counts. Each starts with one blade,
+one VUNDXP channel and one station. After setup the probes suppress
+output by setting the requested count to zero (G1), the channel count
+to zero (G2) or the station count to zero (G3). G1 and G2 return early.
+G3 calls the frame helper. G4 also clears the physical blade count
+after setup and skips the helper. Keeping zero stations prevents access
+to an empty frame array. All four matched the pin and preserved sentinels.
+
+[Guard counts](guard-coverage.csv) show both dispatch edges in each
+instrumented build. G4 is synthetic. The pin caps requested blades at
+the physical count during setup (lines 1335–1337), so a normal request
+with zero blades returns earlier. The 408 projections alone cover 1/2
+edges. This check closes the unit 23 dispatch gap only.
+
+The P1 comparison measures ns per complete R8 frame call against the
+extracted Fortran loop at the same blade count. The target is parity
+(port/pin ≤ 1). [Raw pairs](polar-timing.csv) and [medians](polar-medians.csv)
+use Windows GNU 16.2.0, -O3, -fopenmp, contraction off, one thread
+pinned to logical CPU 0. Neither loop contains a parallel region.
+The [build script](time_polar.py) removes the diagnostic trig return
+from the Fortran wrapper. The wrapper retains its local hub assignment.
+The [timer](time_polar.cpp) cycles through three archived Helix hubs,
+checks both implementations bitwise at each size and checks the three-blade
+case against the captured matrices. Other blade counts reuse those hubs
+for a synthetic sweep. After 15000 warmup calls per implementation and
+size, 20 pairs alternate the first implementation. Each batch makes
+3 × floor(300000 / blades) calls, with output checks outside the timer.
+
+Only one blade met the median target. At three blades the median
+paired ratio was 1.0553 (27.06 ns pin and 28.58 ns port as separate
+medians). Ratios vary across pairs, especially at one and two blades.
+These timings exclude the dispatcher, solver and file I/O. P2 remains open.
+
+With the Windows tools on PATH, run from this directory using fresh
+output directories. The guards require the archived selection oracle,
+nodal and lookup objects and both prior gcov reports. Timing requires
+the active OpenMP Helix pin trace and the original OpenMP build cache.
+
+```sh
+python -B frame_guards.py "$PRIMARY" "$OUT/guards"
+python -B time_polar.py "$PRIMARY" "$OUT/polar"
+```
