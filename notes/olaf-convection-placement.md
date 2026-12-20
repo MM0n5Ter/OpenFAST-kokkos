@@ -178,6 +178,8 @@ The script rates `PropagateWake`, `FakeGroundEffect` and `SetRequestedWindPoints
 
 ## 8. Decision points for the user (before the port)
 
+Outcome (2026-12-20): D1 yes (user); D2–D4 as recommended.
+
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | Unit boundary: K1–K6 only, or also the wind-point pack and unpack (K7)? | **Include K7**: same lattice, same loops, and it removes the last wake-sized Fortran loop from the step besides the glue. `Map_*` and `FVW_UpdateStates` go with the `FVW.f90` glue unit (plain C++). |

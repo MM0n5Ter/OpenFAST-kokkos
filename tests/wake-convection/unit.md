@@ -4,7 +4,7 @@ Analysis: [notes/olaf-convection-placement.md](../../notes/olaf-convection-place
 
 ## Status (2026-12-20)
 
-- **Analysis done; not ported.** The decision points D1–D4 (§ Decisions) are open with the user.
+- **Analysis done; port started 2026-12-20.** D1 decided by the user (include the wind-point pack); D2–D4 taken as recommended (user said go ahead with the port, did not object).
 - Scope set by the user: port this code (decision #2, Fortran-free). Run-time gain is not a criterion for doing the unit; the P gates still apply.
 
 ## Files
@@ -94,14 +94,14 @@ Details and `file:line` for each item: note §6.
 
 A1–A6, A8 (A7 by construction, still run with the glue correction case); R1–R8; P2, P4, P6 (P1/P3/P5 are device gates: N/A in host space); L1–L4 as recorded in the note; F1–F5 for F3, F4, C1, C2.
 
-## Decisions (open, user)
+## Decisions
 
 | # | Question | Recommendation |
 |---|---|---|
-| D1 | Include the wind-point pack/unpack (K7)? | yes |
-| D2 | Fast mode B (no FMA, serial means, as #15) or R1? | B |
-| D3 | Host execution space now, device with a later residency unit? | yes |
-| D4 | Keep the pin's RK4 state copies for now? | yes |
+| D1 | Include the wind-point pack/unpack (K7)? | **yes: user, 2026-12-20** |
+| D2 | Fast mode B (no FMA, serial means, as #15) or R1? | B (taken as recommended, 2026-12-20) |
+| D3 | Host execution space now, device with a later residency unit? | yes (taken as recommended, 2026-12-20) |
+| D4 | Keep the pin's RK4 state copies for now? | yes (taken as recommended, 2026-12-20) |
 
 ## Cost
 
