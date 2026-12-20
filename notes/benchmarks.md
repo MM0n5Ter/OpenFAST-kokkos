@@ -97,6 +97,8 @@ Packages A–D are the application jobs and are independent of each other. Each 
 
 The one piece of unported code on the benchmark's time-step path (`FVW.f90` convection and its glue). Needed for the end-to-end speed-up of D.
 
+Analysis (2026-12-20): [olaf-convection-placement.md](olaf-convection-placement.md), card `tests/wake-convection/unit.md`. The port runs in the Kokkos **host** execution space on the Fortran-owned state; running it on the GPU needs a later wake-residency unit, because the marker positions go to InflowWind on the host every step (decision #14).
+
 ### G. Gates and colleagues' kernels (owners of those units)
 
 Benchmarks 2 and 3 run through AirfoilInfo, UnsteadyAero and BEMT. AirfoilInfo is opt-in in the build; some UnsteadyAero and BEMT gates are open. Either they are wired in and gated before the final runs, or the report states that those parts ran as Fortran.

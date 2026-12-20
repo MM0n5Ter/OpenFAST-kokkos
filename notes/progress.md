@@ -43,7 +43,7 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | `AirfoilInfo.f90` | 2.2k | plain C++ setup, Kokkos lookups | kernels, opt-in only (`tests/airfoilinfo/overlay.cmake`); the standard build runs the Fortran path | jwkl0990-glitch, `main`: `airfoilinfo` |
 | `AeroAcoustics*.f90` | 3.7k | C++ | kernels (own folder `src/modules/AeroAcoustics`, not the overlay layout) | Yue Pan / OneYaYa, `main` |
 | FVW: induced velocity, Biot–Savart, treecode, circulation solve | part of 7.8k | Kokkos (GPU) | done | units 1–4 |
-| FVW: wake convection, `FVW.f90` glue, `FVW_IO.f90` | rest of 7.8k + 0.8k | Kokkos / plain C++ | none ("OLAF's unfinished jobs") | us |
+| FVW: wake convection, `FVW.f90` glue, `FVW_IO.f90` | rest of 7.8k + 0.8k | Kokkos / plain C++ | wake convection: analysis done ([placement](olaf-convection-placement.md), [card](../tests/wake-convection/unit.md)), decisions D1–D4 open, not ported. Glue and `FVW_IO`: none | us |
 | `AeroDyn_IO.f90`, `AeroDyn_IO_Params.f90`, `AeroDyn_AllBldNdOuts_IO.f90`, `AA_IO` | 7.9k | plain C++ | none, except the `SetOutParam` channel lookup and the ordinary write outputs (`Calc_WriteOutput`), both host C++ on `main` | Haokun Wu: `aerodyn-setoutparam`, `aerodyn-calc-write-output` |
 | C binding, `AeroDyn_Inflow.f90` | 4.2k | plain C++ | none | — |
 | Drivers and tests | 6.3k | plain C++ | none, except the AeroAcoustics driver | — |
@@ -74,3 +74,4 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | 2026-12-16 | **branch** `codex/nodal-main` completed the remaining CPU runs. [OFF and omp-fast pass R6](../tests/aerodyn-calc-write-all-bld-nd-output/unit.md). The fomp-strict AeroDyn test abort also reproduces on upstream `afd8249`. Team Slurm results are unconfirmed and branch CUDA coverage remains open. |
 | 2026-12-16 | **branch** `codex/nodal-main` cleared the local GNU fomp R6 blocker. The registered AeroDyn unit test passed with one and four threads after serializing only test-drive dispatch. Team results and branch CUDA coverage remain open. |
 | 2026-12-20 | `codex/benchmark-2` (cylinder flow, CPU) fast-forwarded and `codex/benchmark-3` (Phase VI and BAR, CPU and H100) merged into `main`. Benchmark-only changes (`benchmarks/`, top-level README); no source changed. |
+| 2026-12-20 | Unit `wake-convection` (package F) analysed: Kokkos kernels in the host execution space on the Fortran-owned state (device needs a later residency unit), all class B, 27 audit items; RK4 and the frozen near wake have no r-test case. Decisions D1–D4 open. |
