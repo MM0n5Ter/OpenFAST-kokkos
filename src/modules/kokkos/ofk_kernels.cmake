@@ -55,7 +55,8 @@ add_library(ofk_kernels STATIC
   ${_ofk_dir}/src/aerodyn-calc-write-all-bld-nd-output/nodal_output.cpp
   ${_ofk_dir}/src/aerodyn-set-vtk-default-blade-params/vtk_blade.cpp
   ${_ofk_dir}/src/aerodyn-set-cant-angle/cant_angle.cpp
-  ${_ofk_dir}/src/ad-glue/ad_glue.cpp)
+  ${_ofk_dir}/src/ad-glue/ad_glue.cpp
+  ${_ofk_dir}/src/adi-driver/adi.cpp)   # unit adi-driver S1 (AeroDyn_Inflow.f90 in C++)
 target_include_directories(ofk_kernels PUBLIC $<BUILD_INTERFACE:${_ofk_dir}/src>)
 target_link_libraries(ofk_kernels PUBLIC Kokkos::kokkos)
 foreach(_ofk_target ofk_kernels ofk_ua_station)
