@@ -15,8 +15,8 @@ set -u
 T=/weka/scratch/jhu/zli426/zzhan381/Transformation
 REPO=$T/OpenFAST-kokkos
 PIN=${PIN:-$T/opt/build/main1-pin}
-OMP=${OMP:-$T/opt/build/main3-omp}
-CUDA=${CUDA:-$T/opt/build/main2-cuda-h100}
+OMP=${OMP:-$T/opt/build/final-omp}
+CUDA=${CUDA:-$T/opt/build/final-cuda-h100}
 REPEATS=${REPEATS:-5}
 B=${1:?b1, b2 or b3}
 W=$T/opt/build/bench-gpu/$B-${SLURM_JOB_ID:-local}
