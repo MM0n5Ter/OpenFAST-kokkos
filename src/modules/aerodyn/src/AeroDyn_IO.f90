@@ -1108,6 +1108,88 @@ CONTAINS
    
 END SUBROUTINE Calc_WriteOutput
 !----------------------------------------------------------------------------------------------------------------------------------
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE ReadInputFiles(InputFileName, InputFileData, OutFileRoot, NumBlades, AeroProjMod, UnEcho, calcCrvAngle, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: InputFileName
+CHARACTER(LEN = *), INTENT(IN) :: OutFileRoot
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEcho
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+INTEGER(KIND = IntKi), INTENT(IN) :: AeroProjMod(:)
+LOGICAL, INTENT(INOUT) :: calcCrvAngle(:)
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: I
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: iBld
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ReadInputFiles'
+integer(c_int) :: j2_status
+j2_status = j2_execute(51, c_funloc(j2_dispatch_51))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_51(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+call j2_store(calcCrvAngle, j2_sink)
+case(5)
+call j2_store(iBld, j2_sink)
+case(6)
+call j2_load(j2_sink, SIZE(InputFileData % rotors))
+case(7)
+call j2_store(iR, j2_sink)
+case(8)
+ALLOCATE(InputFileData % rotors(iR) % BladeProps(NumBlades(iR)), STAT = ErrStat2)
+case(9)
+call j2_load(j2_sink, ErrStat2)
+case(10)
+CALL SetErrStat(ErrID_Fatal, "Error allocating memory for BladeProps.", ErrStat, ErrMsg, RoutineName)
+case(11)
+CALL j2_AeroDyn_IO_ReadInputFiles_Cleanup(inputfilename=inputfilename, outfileroot=outfileroot, inputfiledata=inputfiledata, unecho=unecho, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, i=i, ir=ir, ibld=ibld, errstat2=errstat2, errmsg2=errmsg2)
+case(12)
+call j2_load(j2_sink, NumBlades(iR))
+case(13)
+call j2_store(I, j2_sink)
+case(14)
+CALL ReadBladeInputs(InputFileData % ADBlFile(iBld), InputFileData % rotors(iR) % BladeProps(I), AeroProjMod(iR), UnEcho, calcCrvAngle(iBld), ErrStat2, ErrMsg2)
+case(15)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName // TRIM(':Blade') // TRIM(Num2LStr(I)))
+case(16)
+call j2_load(j2_sink, ErrStat)
+case(17)
+call j2_load(j2_sink, AbortErrLev)
+case(18)
+CALL j2_AeroDyn_IO_ReadInputFiles_Cleanup(inputfilename=inputfilename, outfileroot=outfileroot, inputfiledata=inputfiledata, unecho=unecho, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, i=i, ir=ir, ibld=ibld, errstat2=errstat2, errmsg2=errmsg2)
+case(19)
+call j2_load(j2_sink, iBld)
+case(20)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFinAero)
+case(21)
+CALL ReadTailFinInputs(InputFileData % rotors(iR) % TFinFile, InputFileData % rotors(iR) % TFin, UnEcho, ErrStat2, ErrMsg2)
+case(22)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(23)
+CALL j2_AeroDyn_IO_ReadInputFiles_Cleanup(inputfilename=inputfilename, outfileroot=outfileroot, inputfiledata=inputfiledata, unecho=unecho, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, i=i, ir=ir, ibld=ibld, errstat2=errstat2, errmsg2=errmsg2)
+case(24)
+CALL j2_AeroDyn_IO_ReadInputFiles_Cleanup(inputfilename=inputfilename, outfileroot=outfileroot, inputfiledata=inputfiledata, unecho=unecho, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, i=i, ir=ir, ibld=ibld, errstat2=errstat2, errmsg2=errmsg2)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_51
+end subroutine ReadInputFiles
+#else
 SUBROUTINE ReadInputFiles( InputFileName, InputFileData, OutFileRoot, NumBlades, AeroProjMod, UnEcho, calcCrvAngle, ErrStat, ErrMsg )
 ! This subroutine reads the input file and stores all the data in the AD_InputFile structure.
 ! It does not perform data validation.
@@ -1195,6 +1277,7 @@ CONTAINS
    END SUBROUTINE Cleanup
 
 END SUBROUTINE ReadInputFiles
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine parses the input file data stored in FileInfo_In and places it in the InputFileData structure for validating.
 SUBROUTINE ParsePrimaryFileInfo( PriPath, InitInp, InputFile, RootName, NumBlades, interval, FileInfo_In, InputFileData, UnEc, ErrStat, ErrMsg )
@@ -2233,6 +2316,122 @@ CONTAINS
    !...............................................................................................................................
 END SUBROUTINE ReadBladeInputs
 !----------------------------------------------------------------------------------------------------------------------------------
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE ConvertLineToCols(Line, i, Indx, BladeKInputFileData, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: Line
+INTEGER(KIND = IntKi), INTENT(IN) :: i
+INTEGER(KIND = IntKi), INTENT(IN) :: Indx(:)
+TYPE(AD_BladePropsType), INTENT(INOUT) :: BladeKInputFileData
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: NumCols
+CHARACTER(LEN = NWTC_SizeOfNumWord) :: Words(SIZE(Indx))
+INTEGER :: IOS(SIZE(Indx))
+INTEGER :: c
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ConvertLineToCols'
+integer(c_int) :: j2_status
+j2_status = j2_execute(63, c_funloc(j2_dispatch_63))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_63(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+call j2_load(j2_sink, Indx)
+case(5)
+call j2_store(NumCols, j2_sink)
+case(6)
+READ(Line, *, IOSTAT = IOS(1)) Words(1 : NumCols)
+case(7)
+call j2_store(IOS, j2_sink)
+case(8)
+call j2_load(j2_sink, indx(1))
+case(9)
+call j2_store(c, j2_sink)
+case(10)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % blspn(i)
+case(11)
+call j2_load(j2_sink, indx(2))
+case(12)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % blcrvac(i)
+case(13)
+call j2_load(j2_sink, indx(3))
+case(14)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % blswpac(i)
+case(15)
+call j2_load(j2_sink, indx(5))
+case(16)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % bltwist(i)
+case(17)
+call j2_load(j2_sink, indx(6))
+case(18)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % blchord(i)
+case(19)
+call j2_load(j2_sink, indx(7))
+case(20)
+READ(words(c), *, IOSTAT = ios(c)) bladekinputfiledata % blafid(i)
+case(21)
+call j2_load(j2_sink, Indx(4))
+case(22)
+call j2_load(j2_sink, c)
+case(23)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCrvAng(I)
+case(24)
+call j2_load(j2_sink, Indx(8))
+case(25)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % t_c(I)
+case(26)
+call j2_load(j2_sink, Indx(9))
+case(27)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCb(I)
+case(28)
+call j2_load(j2_sink, Indx(10))
+case(29)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCenBn(I)
+case(30)
+call j2_load(j2_sink, Indx(11))
+case(31)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCenBt(I)
+case(32)
+call j2_load(j2_sink, Indx(12))
+case(33)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCpn(I)
+case(34)
+call j2_load(j2_sink, Indx(13))
+case(35)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCpt(I)
+case(36)
+call j2_load(j2_sink, Indx(14))
+case(37)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCan(I)
+case(38)
+call j2_load(j2_sink, Indx(15))
+case(39)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCat(I)
+case(40)
+call j2_load(j2_sink, Indx(16))
+case(41)
+READ(Words(c), *, IOSTAT = IOS(c)) BladeKInputFileData % BlCam(I)
+case(42)
+call j2_load(j2_sink, IOS)
+case(43)
+CALL SetErrStat(ErrID_Fatal, "Unable to read numeric data from all columns in the table on row " // TRIM(num2lstr(i)) // ".", ErrStat, ErrMsg, RoutineName)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_63
+end subroutine ConvertLineToCols
+#else
 SUBROUTINE ConvertLineToCols(Line, i, Indx, BladeKInputFileData, ErrStat, ErrMsg)
    CHARACTER(*),             INTENT(IN   )   :: Line                                ! text containing line we are reading/parsing
    INTEGER(IntKi),           INTENT(IN   )   :: i                                   ! row of input table we are reading
@@ -2328,9 +2527,113 @@ SUBROUTINE ConvertLineToCols(Line, i, Indx, BladeKInputFileData, ErrStat, ErrMsg
    END IF
       
 END SUBROUTINE ConvertLineToCols
+#endif
 
 !----------------------------------------------------------------------------------------------------------------------------------
 !> Read Tail Fin inputs
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE ReadTailFinInputs(FileName, TFData, UnEc, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: FileName
+TYPE(TFinInputFileType), INTENT(INOUT) :: TFData
+INTEGER(KIND = IntKi), INTENT(IN) :: UnEc
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(OUT) :: ErrMsg
+TYPE(FileInfoType) :: FileInfo_In
+INTEGER(KIND = IntKi) :: iLine
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 1024) :: DummyLine
+integer(c_int) :: j2_status
+j2_status = j2_execute(64, c_funloc(j2_dispatch_64))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_64(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+CALL ProcessComFile(FileName, FileInfo_In, ErrStat2, ErrMsg2)
+case(5)
+call j2_load(j2_sink, ErrStat2)
+case(6)
+call j2_load(j2_sink, AbortErrLev)
+case(7)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ReadTailFinInputs')
+case(8)
+call j2_store(iLine, j2_sink)
+case(9)
+call j2_load(j2_sink, UnEc)
+case(10)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(iLine)
+case(11)
+CALL parsecom(fileinfo_in, iline, dummyline, errstat2, errmsg2, unec)
+case(12)
+call j2_load(j2_sink, j2_AeroDyn_IO_ReadTailFinInputs_Failed(filename=filename, tfdata=tfdata, unec=unec, errstat=errstat, errmsg=errmsg, fileinfo_in=fileinfo_in, iline=iline, errstat2=errstat2, errmsg2=errmsg2, dummyline=dummyline))
+case(13)
+CALL parsevar(fileinfo_in, iline, 'TFinMod', tfdata % tfinmod, errstat2, errmsg2, unec)
+case(14)
+CALL parsevar(fileinfo_in, iline, 'TFinArea', tfdata % tfinarea, errstat2, errmsg2, unec)
+case(15)
+CALL parseary(fileinfo_in, iline, 'TFinRefP_n', tfdata % tfinrefp_n, 3, errstat2, errmsg2, unec)
+case(16)
+CALL parseary(fileinfo_in, iline, 'TFinAngles', tfdata % tfinangles, 3, errstat2, errmsg2, unec)
+case(17)
+CALL parsevar(fileinfo_in, iline, 'TFinIndMod', tfdata % tfinindmod, errstat2, errmsg2, unec)
+case(18)
+CALL parsecom(fileinfo_in, iline, dummyline, errstat2, errmsg2, unec)
+case(19)
+CALL parsevar(fileinfo_in, iline, 'TFinAFID', tfdata % tfinafid, errstat2, errmsg2, unec)
+case(20)
+CALL parsevar(fileinfo_in, iline, 'TFinChord', tfdata % tfinchord, errstat2, errmsg2, unec)
+case(21)
+CALL parsecom(fileinfo_in, iline, dummyline, errstat2, errmsg2, unec)
+case(22)
+CALL parsevar(fileinfo_in, iline, 'TFinKp', tfdata % tfinkp, errstat2, errmsg2, unec)
+case(23)
+CALL parseary(fileinfo_in, iline, 'TFinSigma', tfdata % tfinsigma, 3, errstat2, errmsg2, unec)
+case(24)
+CALL parseary(fileinfo_in, iline, 'TFinAStar', tfdata % tfinastar, 3, errstat2, errmsg2, unec)
+case(25)
+CALL parsevar(fileinfo_in, iline, 'TFinKv', tfdata % tfinkv, errstat2, errmsg2, unec)
+case(26)
+CALL parsevar(fileinfo_in, iline, 'TFinCDc', tfdata % tfincdc, errstat2, errmsg2, unec)
+case(27)
+call j2_load(j2_sink, TFData % TFinAngles)
+case(28)
+call j2_load(j2_sink, D2R)
+case(29)
+call j2_store(TFData % TFinAngles, j2_sink)
+case(30)
+call j2_load(j2_sink, TFinAero_none)
+case(31)
+call j2_load(j2_sink, TFinAero_polar)
+case(32)
+call j2_load(j2_sink, TFinAero_USB)
+case(33)
+call j2_load(j2_sink, TFData % TFinMod)
+case(34)
+CALL j2_AeroDyn_IO_ReadTailFinInputs_Fatal('TFinMod needs to be 0, 1 or 2', filename=filename, tfdata=tfdata, unec=unec, errstat=errstat, errmsg=errmsg, fileinfo_in=fileinfo_in, iline=iline, errstat2=errstat2, errmsg2=errmsg2, dummyline=dummyline)
+case(35)
+call j2_load(j2_sink, TFinIndMod_none)
+case(36)
+call j2_load(j2_sink, TFData % TFinIndMod)
+case(37)
+CALL j2_AeroDyn_IO_ReadTailFinInputs_Fatal('TFinIndMod needs to be 0', filename=filename, tfdata=tfdata, unec=unec, errstat=errstat, errmsg=errmsg, fileinfo_in=fileinfo_in, iline=iline, errstat2=errstat2, errmsg2=errmsg2, dummyline=dummyline)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_64
+end subroutine ReadTailFinInputs
+#else
 SUBROUTINE ReadTailFinInputs(FileName, TFData, UnEc, ErrStat, ErrMsg)
    character(*),                    intent(in   )  :: FileName          !< Name of the file containing the Tail Fin aero data
    type(TFinInputFileType),         intent(inout)  :: TFData            !< All the data in the Tail Fin input file
@@ -2398,7 +2701,293 @@ contains
    end subroutine Fatal
    
 END SUBROUTINE ReadTailFinInputs
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE AD_PrintSum(InputFileData, p, p_AD, u, y, NumBlades, BladeInputFileData, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+USE YAML, ONLY: yaml_write_var
+TYPE(AD_InputFile), INTENT(IN) :: InputFileData
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(AD_ParameterType), INTENT(IN) :: p_AD
+TYPE(AD_InputType), INTENT(IN) :: u
+TYPE(AD_OutputType), INTENT(IN) :: y
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades
+TYPE(AD_BladePropsType), INTENT(IN) :: BladeInputFileData(:)
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: I
+INTEGER(KIND = IntKi) :: K
+INTEGER(KIND = IntKi) :: UnSu
+CHARACTER(LEN = *), PARAMETER :: FmtDat = '(A,T41,1(:,F13.3))'
+CHARACTER(LEN = *), PARAMETER :: FmtDatT = '(A,T35,1(:,F13.8))'
+CHARACTER(LEN = 30) :: OutPFmt
+CHARACTER(LEN = 30) :: OutPFmtS
+CHARACTER(LEN = 100) :: Msg
+CHARACTER(LEN = ChanLen), PARAMETER :: TitleStr(2) = (/'Parameter', 'Units    '/)
+CHARACTER(LEN = ChanLen), PARAMETER :: TitleStrLines(2) = (/'---------------', '---------------'/)
+integer(c_int) :: j2_status
+j2_status = j2_execute(67, c_funloc(j2_dispatch_67))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_67(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL GetNewUnit(UnSu, ErrStat, ErrMsg)
+case(2)
+CALL OpenFOutFile(UnSu, TRIM(p % RootName) // '.sum', ErrStat, ErrMsg)
+case(3)
+call j2_load(j2_sink, ErrStat)
+case(4)
+call j2_load(j2_sink, AbortErrLev)
+case(5)
+WRITE(UnSu, '(/,A)') 'This summary information was generated by ' // TRIM(GetNVD(AD_Ver)) // ' on ' // CurDate() // ' at ' // CurTime() // '.'
+case(6)
+WRITE(UnSu, '(/,A)') '======  General Options  ============================================================================'
+case(7)
+call j2_load(j2_sink, p_AD % Wake_Mod)
+case(8)
+call j2_load(j2_sink, WakeMod_BEMT)
+case(9)
+call j2_store(Msg, j2_sink)
+case(10)
+call j2_load(j2_sink, WakeMod_FVW)
+case(11)
+call j2_load(j2_sink, WakeMod_None)
+case(12)
+WRITE(UnSu, Ec_IntFrmt) p_AD % Wake_Mod, 'WakeMod', 'Type of wake/induction model: ' // TRIM(Msg)
+case(13)
+call j2_load(j2_sink, p % TwrPotent)
+case(14)
+call j2_load(j2_sink, TwrPotent_baseline)
+case(15)
+call j2_load(j2_sink, TwrPotent_Bak)
+case(16)
+call j2_load(j2_sink, TwrPotent_none)
+case(17)
+WRITE(UnSu, Ec_IntFrmt) p % TwrPotent, 'TwrPotent', 'Type of tower influence on wind based on potential flow around the tower: ' // TRIM(Msg)
+case(18)
+call j2_load(j2_sink, p % TwrShadow)
+case(19)
+call j2_load(j2_sink, TwrShadow_Powles)
+case(20)
+call j2_load(j2_sink, TwrShadow_Eames)
+case(21)
+call j2_load(j2_sink, TwrShadow_none)
+case(22)
+WRITE(UnSu, Ec_IntFrmt) p % TwrShadow, 'TwrShadow', 'Type of tower influence on wind based on downstream tower shadow: ' // TRIM(Msg)
+case(23)
+call j2_load(j2_sink, p % TwrAero)
+case(24)
+call j2_load(j2_sink, TwrAero_none)
+case(25)
+call j2_load(j2_sink, TwrAero_NoVIV)
+case(26)
+WRITE(UnSu, Ec_LgFrmt) p % TwrAero, 'TwrAero', 'Tower aerodynamic loads: ' // TRIM(Msg)
+case(27)
+call j2_load(j2_sink, p % CavitCheck)
+case(28)
+WRITE(UnSu, Ec_LgFrmt) p % CavitCheck, 'CavitCheck', 'Perform cavitation check? ' // TRIM(Msg)
+case(29)
+call j2_load(j2_sink, p % NacelleDrag)
+case(30)
+WRITE(UnSu, Ec_LgFrmt) p % NacelleDrag, 'NacelleDrag', 'Include NacelleDrag effects? ' // TRIM(Msg)
+case(31)
+call j2_load(j2_sink, WakeMod_none)
+case(32)
+WRITE(UnSu, '(A)') '======  Blade-Element/Momentum Theory Options  ======================================================'
+case(33)
+call j2_load(j2_sink, InputFileData % Skew_Mod)
+case(34)
+call j2_load(j2_sink, Skew_Mod_Orthogonal)
+case(35)
+call j2_load(j2_sink, Skew_Mod_None)
+case(36)
+call j2_load(j2_sink, Skew_Mod_Active)
+case(37)
+WRITE(UnSu, Ec_IntFrmt) InputFileData % Skew_Mod, 'Skew_Mod', 'Skewed-wake correction model: ' // TRIM(Msg)
+case(38)
+call j2_load(j2_sink, InputFileData % TipLoss)
+case(39)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % TipLoss, 'TipLoss', "Use the Prandtl tip-loss model? " // TRIM(Msg)
+case(40)
+call j2_load(j2_sink, InputFileData % HubLoss)
+case(41)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % HubLoss, 'HubLoss', "Use the Prandtl hub-loss model? " // TRIM(Msg)
+case(42)
+call j2_load(j2_sink, InputFileData % TanInd)
+case(43)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % TanInd, 'TanInd', "Include tangential induction in BEMT calculations? " // TRIM(Msg)
+case(44)
+call j2_load(j2_sink, InputFileData % AIDrag)
+case(45)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % AIDrag, 'AIDrag', "Include the drag term in the axial-induction calculation? " // TRIM(Msg)
+case(46)
+call j2_load(j2_sink, InputFileData % TIDrag)
+case(47)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % TIDrag, 'TIDrag', "Include the drag term in the tangential-induction calculation? " // TRIM(Msg)
+case(48)
+WRITE(UnSu, Ec_ReFrmt) InputFileData % IndToler, 'IndToler', "Convergence tolerance for BEM induction factors (radians)"
+case(49)
+call j2_load(j2_sink, InputFileData % DBEMT_Mod)
+case(50)
+call j2_load(j2_sink, DBEMT_frozen)
+case(51)
+call j2_load(j2_sink, DBEMT_none)
+case(52)
+call j2_load(j2_sink, DBEMT_tauConst)
+case(53)
+call j2_load(j2_sink, DBEMT_tauVaries)
+case(54)
+call j2_load(j2_sink, DBEMT_cont_tauConst)
+case(55)
+WRITE(UnSu, Ec_IntFrmt) InputFileData % DBEMT_Mod, 'DBEMT_Mod', 'Type of dynamic BEMT (DBEMT) model: ' // TRIM(Msg)
+case(56)
+WRITE(UnSu, Ec_ReFrmt) InputFileData % tau1_const, 'tau1_const', 'Time constant for DBEMT (s)'
+case(57)
+WRITE(UnSu, '(A)') '======================== Unsteady Airfoil Aerodynamics Options  ====================================='
+case(58)
+call j2_load(j2_sink, InputFileData % UA_Init % UAMod)
+case(59)
+call j2_load(j2_sink, UA_None)
+case(60)
+call j2_load(j2_sink, UA_Baseline)
+case(61)
+call j2_load(j2_sink, UA_Gonzalez)
+case(62)
+call j2_load(j2_sink, UA_MinnemaPierce)
+case(63)
+call j2_load(j2_sink, UA_HGM)
+case(64)
+call j2_load(j2_sink, UA_HGMV)
+case(65)
+call j2_load(j2_sink, UA_OYE)
+case(66)
+call j2_load(j2_sink, UA_BV)
+case(67)
+WRITE(UnSu, Ec_IntFrmt) InputFileData % UA_Init % UAMod, 'UA_Mod', 'Unsteady Aero Model: ' // TRIM(Msg)
+case(68)
+call j2_load(j2_sink, InputFileData % UA_Init % FLookup)
+case(69)
+WRITE(UnSu, Ec_LgFrmt) InputFileData % UA_Init % FLookup, 'FLookup', "Use a lookup for f'? " // TRIM(Msg)
+case(70)
+call j2_load(j2_sink, InputFileData % UA_Init % IntegrationMethod)
+case(71)
+call j2_load(j2_sink, UA_Method_RK4)
+case(72)
+call j2_load(j2_sink, UA_Method_AB4)
+case(73)
+call j2_load(j2_sink, UA_Method_ABM4)
+case(74)
+call j2_load(j2_sink, UA_Method_BDF2)
+case(75)
+WRITE(UnSu, Ec_IntFrmt) InputFileData % UA_Init % IntegrationMethod, 'IntegrationMethod', 'Integration method for continuous UA models: ' // TRIM(Msg)
+case(76)
+WRITE(UnSu, "( 2X, F11.5,2X,A,T30,' - ',A )") InputFileData % UAStartRad, 'UAStartRad', 'Starting blade radius fraction for UA models (-)'
+case(77)
+WRITE(UnSu, "( 2X, F11.5,2X,A,T30,' - ',A )") InputFileData % UAEndRad, 'UAEndRad', 'Ending blade radius fraction for UA models (-)'
+case(78)
+WRITE(UnSu, '(A)') '======  Outputs  ===================================================================================='
+case(79)
+call j2_store(OutPFmt, j2_sink)
+case(80)
+WRITE(UnSu, Ec_IntFrmt) p % NBlOuts, 'NBlOuts', 'Number of blade nodes selected for output'
+case(81)
+call j2_load(j2_sink, p % NBlOuts)
+case(82)
+WRITE(UnSu, Ec_IntFrmt) p % NumBlNds, 'NumBlNds', 'Number of blade nodes in the analysis'
+case(83)
+WRITE(UnSu, "(15x,A)") 'Blade nodes selected for output:  Output node  Analysis node'
+case(84)
+WRITE(UnSu, "(15x,A)") '                                  -----------  -------------'
+case(85)
+call j2_store(I, j2_sink)
+case(86)
+WRITE(UnSu, OutPFmt) I, p % BlOutNd(I)
+case(87)
+WRITE(UnSu, Ec_IntFrmt) p % NTwOuts, 'NTwOuts', 'Number of tower nodes selected for output'
+case(88)
+call j2_load(j2_sink, p % NTwOuts)
+case(89)
+WRITE(UnSu, Ec_IntFrmt) p % NumTwrNds, 'NumTwrNds', 'Number of tower nodes in the analysis'
+case(90)
+WRITE(UnSu, "(15x,A)") 'Tower nodes selected for output:  Output node  Analysis node'
+case(91)
+WRITE(UnSu, "(15x,A)") '                                  -----------  -------------'
+case(92)
+WRITE(UnSu, OutPFmt) I, p % TwOutNd(I)
+case(93)
+call j2_load(j2_sink, Num2LStr(ChanLen))
+case(94)
+call j2_store(OutPFmtS, j2_sink)
+case(95)
+WRITE(UnSu, '(15x,A)')
+case(96)
+WRITE(UnSu, '(15x,A)') 'Requested Output Channels:'
+case(97)
+WRITE(UnSu, OutPFmtS) "Col", TitleStr
+case(98)
+WRITE(UnSu, OutPFmtS) "---", TitleStrLines
+case(99)
+call j2_load(j2_sink, p % NumOuts)
+case(100)
+WRITE(UnSu, OutPFmt) I, p % OutParam(I) % Name, p % OutParam(I) % Units
+case(101)
+WRITE(UnSu, '(15x,A)')
+case(102)
+WRITE(UnSu, '(15x,A)')
+case(103)
+WRITE(UnSu, '(15x,A)') 'Requested Output Channels at each blade station:'
+case(104)
+WRITE(UnSu, OutPFmtS) "Col", TitleStr
+case(105)
+WRITE(UnSu, OutPFmtS) "---", TitleStrLines
+case(106)
+call j2_load(j2_sink, p % BldNd_NumOuts)
+case(107)
+WRITE(UnSu, OutPFmt) I, p % BldNd_OutParam(I) % Name, p % BldNd_OutParam(I) % Units
+case(108)
+WRITE(UnSu, '(//,A,/)') 'Buoyancy parameters:'
+case(109)
+CALL yaml_write_var(UnSu, 'Hub volume (m^3)', p % VolHub, 'F15.3', ErrStat, ErrMsg)
+case(110)
+CALL yaml_write_var(UnSu, 'Nacelle volume (m^3)', p % VolNac, 'F11.3', ErrStat, ErrMsg)
+case(111)
+CALL yaml_write_var(UnSu, 'Total blade volume (m^3)', p % VolBl, 'F7.3', ErrStat, ErrMsg)
+case(112)
+CALL yaml_write_var(UnSu, 'Tower volume (m^3)', p % VolTwr, 'F13.3', ErrStat, ErrMsg)
+case(113)
+WRITE(UnSu, '(/,/,A)') '======  Blade definitions  =========================================================================='
+case(114)
+call j2_load(j2_sink, NumBlades)
+case(115)
+call j2_store(k, j2_sink)
+case(116)
+WRITE(UnSu, '(15x,A)')
+case(117)
+WRITE(UnSu, '(3x,A,I2,A)') '-----  Blade ', k, ' -----------------------------------------------------------------------------------------------------------'
+case(118)
+WRITE(UnSu, '(6(1x,A20))') 'BlSpn', 'BlCrvAC', 'BlSwpAC', 'BlCrvAng', 'BlTwist', 'BlChord'
+case(119)
+WRITE(UnSu, '(6(1x,A20))') '(m)', '(m)', '(m)', '(deg)', '(deg)', '(m)'
+case(120)
+WRITE(UnSu, '(6(1x,A20))') '--------', '--------', '-------', '--------', '--------', '--------'
+case(121)
+call j2_load(j2_sink, SIZE(BladeInputFileData(K) % BlSpn))
+case(122)
+WRITE(UnSu, '(3( 1X,F20.6), 2( 1X,F20.4 ), 1( 1X,F20.6))') BladeInputFileData(K) % BlSpn(I), BladeInputFileData(K) % BlCrvAC(I), BladeInputFileData(K) % BlSwpAC(I), BladeInputFileData(K) % BlCrvAng(I) * R2D, BladeInputFileData(K) % BlTwist(I) * R2D, BladeInputFileData(K) % BlChord(I)
+case(123)
+CLOSE(UNIT = UnSu)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_67
+end subroutine AD_PrintSum
+#else
 SUBROUTINE AD_PrintSum( InputFileData, p, p_AD, u, y, NumBlades, BladeInputFileData, ErrStat, ErrMsg )
 ! This routine generates the summary file, which contains a summary of input file options.
    use YAML, only: yaml_write_var
@@ -2734,6 +3323,7 @@ SUBROUTINE AD_PrintSum( InputFileData, p, p_AD, u, y, NumBlades, BladeInputFileD
 
 RETURN
 END SUBROUTINE AD_PrintSum
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -3570,5 +4160,102 @@ REAL(ReKi) function dfdxOfLagrangeInterpolant(x, x1, f1, x2, f2, x3, f3) RESULT(
         + f3 * (2*x-x1-x2)/((x3-x1)*(x3-x2));
 
 end function dfdxOfLagrangeInterpolant
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: module-level helpers of the C++ setup routines (AeroDynSetup.cpp)
+SUBROUTINE j2_AeroDyn_IO_ReadInputFiles_Cleanup(inputfilename, outfileroot, inputfiledata, unecho, numblades, aeroprojmod, calccrvangle, errstat, errmsg, i, ir, ibld, errstat2, errmsg2)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ReadInputFiles'
+CHARACTER(LEN = *), INTENT(IN) :: InputFileName
+CHARACTER(LEN = *), INTENT(IN) :: OutFileRoot
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEcho
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+INTEGER(KIND = IntKi), INTENT(IN) :: AeroProjMod(:)
+LOGICAL, INTENT(INOUT) :: calcCrvAngle(:)
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: I
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: iBld
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+integer(c_int) :: j2_status
+j2_status = j2_execute(52, c_funloc(j2_dispatch_52))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_52(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_52
+end subroutine j2_AeroDyn_IO_ReadInputFiles_Cleanup
+LOGICAL FUNCTION j2_AeroDyn_IO_ReadTailFinInputs_Failed(filename, tfdata, unec, errstat, errmsg, fileinfo_in, iline, errstat2, errmsg2, dummyline) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: FileName
+TYPE(TFinInputFileType), INTENT(INOUT) :: TFData
+INTEGER(KIND = IntKi), INTENT(IN) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+TYPE(FileInfoType) :: FileInfo_In
+INTEGER(KIND = IntKi) :: iLine
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 1024) :: DummyLine
+integer(c_int) :: j2_status
+j2_status = j2_execute(65, c_funloc(j2_dispatch_65))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_65(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ReadTailFinInputs')
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_65
+end function j2_AeroDyn_IO_ReadTailFinInputs_Failed
+SUBROUTINE j2_AeroDyn_IO_ReadTailFinInputs_Fatal(ErrMsg_in, filename, tfdata, unec, errstat, errmsg, fileinfo_in, iline, errstat2, errmsg2, dummyline)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: ErrMsg_in
+CHARACTER(LEN = *), INTENT(IN) :: FileName
+TYPE(TFinInputFileType), INTENT(INOUT) :: TFData
+INTEGER(KIND = IntKi), INTENT(IN) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+TYPE(FileInfoType) :: FileInfo_In
+INTEGER(KIND = IntKi) :: iLine
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 1024) :: DummyLine
+integer(c_int) :: j2_status
+j2_status = j2_execute(66, c_funloc(j2_dispatch_66))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_66(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrID_Fatal, 'File:' // TRIM(FileName) // ':' // TRIM(ErrMsg_in), ErrStat, ErrMsg, 'ReadTailFinInputs')
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_66
+end subroutine j2_AeroDyn_IO_ReadTailFinInputs_Fatal
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 END MODULE AeroDyn_IO
