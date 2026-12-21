@@ -188,3 +188,9 @@ target_sources(ofk_kernels PRIVATE
   ${_ofk_dir}/src/wake-convection/wake_convection_fast.cpp)
 set_source_files_properties(${_ofk_dir}/src/wake-convection/wake_convection_strict.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_strict_opts}")
 set_source_files_properties(${_ofk_dir}/src/wake-convection/wake_convection_fast.cpp PROPERTIES COMPILE_OPTIONS "${_ofk_cs_f0_opts}")
+
+# ---- Unit olaf-rest (the rest of OLAF; notes/olaf-rest-placement.md, tests/olaf-rest/unit.md). Sub-unit S1
+# fvw-step-glue: the per-step glue of FVW.f90 in plain C++ on the type views (no Kokkos, no strict/fast split, class B;
+# default flags of ofk_kernels: -ffp-contract=off). Its thunks are compiled inside module FVW (olaf-rest/*.inc).
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/olaf-rest/fvw_glue.cpp)
