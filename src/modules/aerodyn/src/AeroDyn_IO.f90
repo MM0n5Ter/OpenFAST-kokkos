@@ -1280,6 +1280,749 @@ END SUBROUTINE ReadInputFiles
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine parses the input file data stored in FileInfo_In and places it in the InputFileData structure for validating.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE ParsePrimaryFileInfo(PriPath, InitInp, InputFile, RootName, NumBlades, interval, FileInfo_In, InputFileData, UnEc, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+IMPLICIT NONE
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(OUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(OUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+LOGICAL :: GSAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided, frozenWakeProvided, skewModProvided, AFAeroModProvided, UAModProvided, isLegalComment, firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+integer(c_int) :: j2_status
+j2_status = j2_execute(53, c_funloc(j2_dispatch_53))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_53(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_store(UAMod_Old, j2_sink)
+case(2)
+call j2_store(WakeMod_Old, j2_sink)
+case(3)
+call j2_store(AFAeroMod_Old, j2_sink)
+case(4)
+call j2_store(SkewMod_Old, j2_sink)
+case(5)
+call j2_store(FrozenWake_Old, j2_sink)
+case(6)
+call j2_store(InputFileData % UA_Init % UA_OUTS, j2_sink)
+case(7)
+call j2_store(InputFileData % UA_Init % d_34_to_ac, j2_sink)
+case(8)
+call j2_load(j2_sink, ErrId_None)
+case(9)
+call j2_store(ErrStat, j2_sink)
+case(10)
+call j2_store(ErrMsg, j2_sink)
+case(11)
+call j2_store(UnEc, j2_sink)
+case(12)
+call j2_store(firstWarn, j2_sink)
+case(13)
+CALL AllocAry(InputFileData % OutList, MaxOutPts, "Outlist", ErrStat2, ErrMsg2)
+case(14)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(15)
+CALL AllocAry(InputFileData % BldNd_OutList, 2 * BldNd_MaxOutPts, "BldNd_Outlist", ErrStat2, ErrMsg2)
+case(16)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(17)
+call j2_load(j2_sink, NumBlades)
+case(18)
+call j2_store(numBladesTot, j2_sink)
+case(19)
+call j2_store(CurLine, j2_sink)
+case(20)
+CALL ParseVar(FileInfo_In, CurLine, 'Echo', InputFileData % Echo, ErrStat2, ErrMsg2)
+case(21)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_Failed(pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(22)
+call j2_load(j2_sink, InputFileData % Echo)
+case(23)
+CALL OpenEcho(UnEc, TRIM(RootName) // '.ech', ErrStat2, ErrMsg2)
+case(24)
+WRITE(UnEc, '(A)') 'Echo file for AeroDyn 15 primary input file: ' // TRIM(InputFile)
+case(25)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(1)
+case(26)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(2)
+case(27)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(3)
+case(28)
+CALL ParseVar(FileInfo_In, CurLine, 'Echo', InputFileData % Echo, ErrStat2, ErrMsg2, UnEc)
+case(29)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_Failed(pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(30)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "DTAero", InputFileData % DTAero, interval, ErrStat2, ErrMsg2, UnEc)
+case(31)
+CALL ParseVar(FileInfo_In, CurLine, "WakeMod", WakeMod_Old, ErrStat2, ErrMsg2, UnEc)
+case(32)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('WakeMod', CurLine, ErrStat2, ErrMsg2, 'Wake_Mod=0 (WakeMod=0), Wake_Mod=1 (WakeMod=1), DBEMT_Mod>0 (WakeMod=2), Wake_Mod=3 (WakeMod=3)', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(33)
+call j2_store(wakeModProvided, j2_sink)
+case(34)
+CALL ParseVar(FileInfo_In, CurLine, "Wake_Mod", InputFileData % Wake_Mod, ErrStat2, ErrMsg2, UnEc)
+case(35)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('Wake_Mod', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(36)
+CALL WrScr('         Setting Wake_Mod to 1 (BEM active) as the input is Missing (typical behavior).')
+case(37)
+call j2_load(j2_sink, WakeMod_BEMT)
+case(38)
+call j2_store(InputFileData % Wake_Mod, j2_sink)
+case(39)
+call j2_load(j2_sink, wakeModProvided)
+case(40)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Cannot have both Wake_Mod and WakeMod in the input file', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(41)
+CALL ParseVar(FileInfo_In, CurLine, "AFAeroMod", AFAeroMod_Old, ErrStat2, ErrMsg2, UnEc)
+case(42)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('AFAeroMod', CurLine, ErrStat2, ErrMsg2, 'UA_Mod=0 (AFAeroMod=1) or UA_Mod>1 (AFAeroMod=2)', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(43)
+call j2_store(AFAeroModProvided, j2_sink)
+case(44)
+CALL ParseVar(FileInfo_In, CurLine, "TwrPotent", InputFileData % TwrPotent, ErrStat2, ErrMsg2, UnEc)
+case(45)
+CALL ParseVar(FileInfo_In, CurLine, "TwrShadow", InputFileData % TwrShadow, ErrStat2, ErrMsg2, UnEc)
+case(46)
+CALL ParseVar(FileInfo_In, CurLine, "TwrAero", TwrAeroLogical, ErrStat2, ErrMsg2, UnEc)
+case(47)
+call j2_load(j2_sink, TwrAeroLogical)
+case(48)
+call j2_load(j2_sink, TwrAero_NoVIV)
+case(49)
+call j2_store(InputFileData % TwrAero, j2_sink)
+case(50)
+call j2_load(j2_sink, TwrAero_None)
+case(51)
+CALL ParseVar(FileInfo_In, CurLine, "FrozenWake", FrozenWake_Old, ErrStat2, ErrMsg2, UnEc)
+case(52)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('FrozenWake', Curline, ErrStat2, ErrMsg2, 'DBEMTMod=-1 (FrozenWake=True) or DBEMTMod>-1 (FrozenWake=False)', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(53)
+call j2_store(frozenWakeProvided, j2_sink)
+case(54)
+CALL ParseVar(FileInfo_In, CurLine, "CavitCheck", InputFileData % CavitCheck, ErrStat2, ErrMsg2, UnEc)
+case(55)
+CALL ParseVar(FileInfo_In, CurLine, "NacelleDrag", InputFileData % NacelleDrag, ErrStat2, ErrMsg2, UnEc)
+case(56)
+CALL ParseVar(FileInfo_In, CurLine, "CompAA", InputFileData % CompAA, ErrStat2, ErrMsg2, UnEc)
+case(57)
+CALL ParseVar(FileInfo_In, CurLine, "AA_InputFile", InputFileData % AA_InputFile, ErrStat2, ErrMsg2, UnEc, IsPath = .TRUE.)
+case(58)
+call j2_load(j2_sink, PathIsRelative(InputFileData % AA_InputFile))
+case(59)
+call j2_load(j2_sink, PriPath)
+case(60)
+call j2_load(j2_sink, InputFileData % AA_InputFile)
+case(61)
+call j2_store(InputFileData % AA_InputFile, j2_sink)
+case(62)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(63)
+call j2_load(j2_sink, CurLine)
+case(64)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "AirDens", InputFileData % AirDens, InitInp % defFldDens, ErrStat2, ErrMsg2, UnEc)
+case(65)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "KinVisc", InputFileData % KinVisc, InitInp % defKinVisc, ErrStat2, ErrMsg2, UnEc)
+case(66)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "SpdSound", InputFileData % SpdSound, InitInp % defSpdSound, ErrStat2, ErrMsg2, UnEc)
+case(67)
+call j2_load(j2_sink, InputFileData % SpdSound)
+case(68)
+call j2_store(InputFileData % UA_Init % a_s, j2_sink)
+case(69)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "Patm", InputFileData % Patm, InitInp % defPatm, ErrStat2, ErrMsg2, UnEc)
+case(70)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "Pvap", InputFileData % Pvap, InitInp % defPvap, ErrStat2, ErrMsg2, UnEc)
+case(71)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(72)
+CALL ParseVar(FileInfo_In, CurLine, "BEM_Mod", InputFileData % BEM_Mod, ErrStat2, ErrMsg2, UnEc)
+case(73)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('BEM_Mod', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(74)
+CALL WrScr('         Setting BEM_Mod to 1 (NoPitchSweepPitch) as the input is Missing (legacy behavior).')
+case(75)
+call j2_load(j2_sink, BEMMod_2D)
+case(76)
+call j2_store(InputFileData % BEM_Mod, j2_sink)
+case(77)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(78)
+CALL ParseVar(FileInfo_In, CurLine, "SkewMod", SkewMod_Old, ErrStat2, ErrMsg2, UnEc)
+case(79)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('SkewMod', CurLine, ErrStat2, ErrMsg2, 'Skew_Mod=-1 (SkewMod=0), Skew_Mod=0 (SkewMod=1), Skew_Mod=1 (SkewMod>=2)', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(80)
+call j2_store(skewModProvided, j2_sink)
+case(81)
+CALL ParseVar(FileInfo_In, CurLine, "Skew_Mod", InputFileData % Skew_Mod, ErrStat2, ErrMsg2, UnEc)
+case(82)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('Skew_Mod', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(83)
+CALL WrScr('         Setting Skew_Mod to 1 (skew active) as the input is Missing (typical behavior).')
+case(84)
+call j2_load(j2_sink, Skew_Mod_Active)
+case(85)
+call j2_store(InputFileData % Skew_Mod, j2_sink)
+case(86)
+call j2_load(j2_sink, skewModProvided)
+case(87)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Cannot have both Skew_Mod and SkewMod in the input file', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(88)
+CALL ParseVar(FileInfo_In, CurLine, "SkewMomCorr", InputFileData % SkewMomCorr, ErrStat2, ErrMsg2, UnEc)
+case(89)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('SkewMomCorr', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(90)
+CALL WrScr('         Setting SkewMomCorr to False as the input is Missing (legacy behavior).')
+case(91)
+call j2_store(InputFileData % SkewMomCorr, j2_sink)
+case(92)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "SkewRedistr_Mod", InputFileData % SkewRedistr_Mod, 1, ErrStat2, ErrMsg2, UnEc)
+case(93)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('SkewRedistr_Mod', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(94)
+CALL WrScr('         Setting SkewRedistr_Mod to 1 as the input is Missing (legacy behavior).')
+case(95)
+call j2_store(InputFileData % SkewRedistr_Mod, j2_sink)
+case(96)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "SkewModFactor", InputFileData % SkewModFactor, (15.0_ReKi * pi / 32.0_ReKi), ErrStat2, ErrMsg2, UnEc)
+case(97)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('SkewModFactor', CurLine, ErrStat2, ErrMsg2, 'Rename this parameter to SkewRedistrFactor', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(98)
+CALL parsevarwdefault(fileinfo_in, curline, "SkewRedistrFactor", inputfiledata % skewmodfactor, (15.0_reki * pi / 32.0_reki), errstat2, errmsg2, unec)
+case(99)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(100)
+CALL ParseVar(FileInfo_In, CurLine, "TipLoss", InputFileData % TipLoss, ErrStat2, ErrMsg2, UnEc)
+case(101)
+CALL ParseVar(FileInfo_In, CurLine, "HubLoss", InputFileData % HubLoss, ErrStat2, ErrMsg2, UnEc)
+case(102)
+CALL ParseVar(FileInfo_In, CurLine, "TanInd", InputFileData % TanInd, ErrStat2, ErrMsg2, UnEc)
+case(103)
+CALL ParseVar(FileInfo_In, CurLine, "AIDrag", InputFileData % AIDrag, ErrStat2, ErrMsg2, UnEc)
+case(104)
+CALL ParseVar(FileInfo_In, CurLine, "TIDrag", InputFileData % TIDrag, ErrStat2, ErrMsg2, UnEc)
+case(105)
+call j2_load(j2_sink, ReKi)
+case(106)
+call j2_load(j2_sink, SiKi)
+case(107)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "IndToler", InputFileData % IndToler, REAL(5E-5, ReKi), ErrStat2, ErrMsg2, UnEc)
+case(108)
+CALL ParseVarWDefault(FileInfo_In, CurLine, "IndToler", InputFileData % IndToler, REAL(5D-10, ReKi), ErrStat2, ErrMsg2, UnEc)
+case(109)
+CALL ParseVar(FileInfo_In, CurLine, "MaxIter", InputFileData % MaxIter, ErrStat2, ErrMsg2, UnEc)
+case(110)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(111)
+CALL parsevar(fileinfo_in, curline, "SectAvg", inputfiledata % sectavg, errstat2, errmsg2, unec)
+case(112)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('SectAvg', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(113)
+CALL WrScr('         Setting SectAvg to False as the input is Missing (legacy behavior).')
+case(114)
+call j2_store(InputFileData % SectAvg, j2_sink)
+case(115)
+CALL parsevarwdefault(fileinfo_in, curline, "SectAvgWeighting", inputfiledata % sa_weighting, 1, errstat2, errmsg2, unec)
+case(116)
+CALL parsevarwdefault(fileinfo_in, curline, "SectAvgNPoints", inputfiledata % sa_npersec, 5, errstat2, errmsg2, unec)
+case(117)
+CALL parsevarwdefault(fileinfo_in, curline, "SectAvgPsiBwd", inputfiledata % sa_psibwd, - 60._reki, errstat2, errmsg2, unec)
+case(118)
+CALL parsevarwdefault(fileinfo_in, curline, "SectAvgPsiFwd", inputfiledata % sa_psifwd, 60._reki, errstat2, errmsg2, unec)
+case(119)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(120)
+CALL ParseVar(FileInfo_In, CurLine, "DBEMT_Mod", InputFileData % DBEMT_Mod, ErrStat2, ErrMsg2, UnEc)
+case(121)
+CALL ParseVar(FileInfo_In, CurLine, "tau1_const", InputFileData % tau1_const, ErrStat2, ErrMsg2, UnEc)
+case(122)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(123)
+CALL ParseVar(FileInfo_In, CurLine, "OLAFInputFileName", InputFileData % FVWFileName, ErrStat2, ErrMsg2, UnEc, IsPath = .TRUE.)
+case(124)
+call j2_load(j2_sink, PathIsRelative(InputFileData % FVWFileName))
+case(125)
+call j2_load(j2_sink, InputFileData % FVWFileName)
+case(126)
+call j2_store(InputFileData % FVWFileName, j2_sink)
+case(127)
+CALL parsecom(fileinfo_in, curline, sdummy, errstat2, errmsg2, unec, islegalcomment)
+case(128)
+CALL ParseVar(FileInfo_In, CurLine, "AoA34", InputFileData % AoA34, ErrStat2, ErrMsg2, UnEc)
+case(129)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('AoA34', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(130)
+call j2_store(AoA34_Missing, j2_sink)
+case(131)
+CALL ParseVar(FileInfo_In, CurLine, "UAMod", UAMod_Old, ErrStat2, ErrMsg2, UnEc)
+case(132)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent('UAMod', CurLine, ErrStat2, ErrMsg2, 'UA_Mod=0 (AFAeroMod=1), UA_Mod>1 (AFAeroMod=2 and UA_Mod=UAMod', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(133)
+call j2_store(UAModProvided, j2_sink)
+case(134)
+CALL ParseVar(FileInfo_In, CurLine, "UA_Mod", InputFileData % UA_Init % UAMod, ErrStat2, ErrMsg2, UnEc)
+case(135)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing('UA_Mod', CurLine, errStat2, errMsg2, pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(136)
+call j2_load(j2_sink, UAMod_Old)
+case(137)
+call j2_store(InputFileData % UA_Init % UAMod, j2_sink)
+case(138)
+call j2_load(j2_sink, UAModProvided)
+case(139)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Need to provide either UA_Mod or UAMod in the input file', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(140)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Cannot have both UA_Mod and UAMod in the input file', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(141)
+CALL ParseVar(FileInfo_In, CurLine, "FLookup", InputFileData % UA_Init % FLookup, ErrStat2, ErrMsg2, UnEc)
+case(142)
+CALL ParseVar(FileInfo_In, CurLine, "IntegrationMethod", InputFileData % UA_Init % IntegrationMethod, ErrStat2, ErrMsg2, UnEc)
+case(143)
+call j2_load(j2_sink, ErrStat2)
+case(144)
+call j2_load(j2_sink, AbortErrLev)
+case(145)
+call j2_load(j2_sink, UA_Method_ABM4)
+case(146)
+call j2_store(InputFileData % UA_Init % IntegrationMethod, j2_sink)
+case(147)
+CALL ParseVar(FileInfo_In, CurLine, "UAStartRad", InputFileData % UAStartRad, ErrStat2, ErrMsg2, UnEc)
+case(148)
+call j2_store(InputFileData % UAStartRad, j2_sink)
+case(149)
+CALL ParseVar(FileInfo_In, CurLine, "UAEndRad", InputFileData % UAEndRad, ErrStat2, ErrMsg2, UnEc)
+case(150)
+call j2_store(InputFileData % UAEndRad, j2_sink)
+case(151)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(152)
+CALL ParseVar(FileInfo_In, CurLine, "AFTabMod", InputFileData % AFTabMod, ErrStat2, ErrMsg2, UnEc)
+case(153)
+CALL ParseVar(FileInfo_In, CurLine, "InCol_Alfa", InputFileData % InCol_Alfa, ErrStat2, ErrMsg2, UnEc)
+case(154)
+CALL ParseVar(FileInfo_In, CurLine, "InCol_Cl", InputFileData % InCol_Cl, ErrStat2, ErrMsg2, UnEc)
+case(155)
+CALL ParseVar(FileInfo_In, CurLine, "InCol_Cd", InputFileData % InCol_Cd, ErrStat2, ErrMsg2, UnEc)
+case(156)
+CALL ParseVar(FileInfo_In, CurLine, "InCol_Cm", InputFileData % InCol_Cm, ErrStat2, ErrMsg2, UnEc)
+case(157)
+CALL ParseVar(FileInfo_In, CurLine, "InCol_Cpmin", InputFileData % InCol_Cpmin, ErrStat2, ErrMsg2, UnEc)
+case(158)
+CALL ParseVar(FileInfo_In, CurLine, "NumAFfiles", InputFileData % NumAFfiles, ErrStat2, ErrMsg2, UnEc)
+case(159)
+ALLOCATE(InputFileData % AFNames(InputFileData % NumAFfiles), STAT = ErrStat2)
+case(160)
+call j2_load(j2_sink, ErrID_Fatal)
+case(161)
+call j2_store(ErrStat2, j2_sink)
+case(162)
+call j2_store(ErrMsg2, j2_sink)
+case(163)
+call j2_load(j2_sink, InputFileData % NumAFfiles)
+case(164)
+call j2_store(I, j2_sink)
+case(165)
+CALL ParseVar(FileInfo_In, CurLine, "", InputFileData % AFNames(I), ErrStat2, ErrMsg2, UnEc)
+case(166)
+call j2_load(j2_sink, PathIsRelative(InputFileData % AFNames(I)))
+case(167)
+call j2_load(j2_sink, InputFileData % AFNames(I))
+case(168)
+call j2_store(InputFileData % AFNames(I), j2_sink)
+case(169)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(170)
+CALL ParseVar(FileInfo_In, CurLine, "UseBlCm", InputFileData % UseBlCm, ErrStat2, ErrMsg2, UnEc)
+case(171)
+CALL AllocAry(InputFileData % ADBlFile, MAX(MaxBl, NumBladesTot), 'ADBlFile', ErrStat2, ErrMsg2)
+case(172)
+call j2_load(j2_sink, SIZE(InputFileData % ADBlFile))
+case(173)
+CALL ParseVar(FileInfo_In, CurLine, "", InputFileData % ADBlFile(i), ErrStat2, ErrMsg2, UnEc)
+case(174)
+call j2_load(j2_sink, PathIsRelative(InputFileData % ADBlFile(I)))
+case(175)
+call j2_load(j2_sink, InputFileData % ADBlFile(I))
+case(176)
+call j2_store(InputFileData % ADBlFile(I), j2_sink)
+case(177)
+call j2_load(j2_sink, SIZE(NumBlades))
+case(178)
+call j2_store(iR, j2_sink)
+case(179)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(180)
+CALL ParseVar(FileInfo_In, CurLine, "VolHub", InputFileData % rotors(iR) % VolHub, ErrStat2, ErrMsg2, UnEc)
+case(181)
+CALL ParseVar(FileInfo_In, CurLine, "HubCenBx", InputFileData % rotors(iR) % HubCenBx, ErrStat2, ErrMsg2, UnEc)
+case(182)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(183)
+CALL ParseVar(FileInfo_In, CurLine, "VolNac", InputFileData % rotors(iR) % VolNac, ErrStat2, ErrMsg2, UnEc)
+case(184)
+CALL ParseAry(FileInfo_In, CurLine, 'NacCenB', InputFileData % rotors(iR) % NacCenB, 3, ErrStat2, ErrMsg2, UnEc)
+case(185)
+CALL ParseAry(FileInfo_In, CurLine, "NacArea", InputFileData % rotors(iR) % NacArea, 3, ErrStat2, ErrMsg2, UnEc)
+case(186)
+CALL ParseAry(FileInfo_In, CurLine, "NacCd", InputFileData % rotors(iR) % NacCd, 3, ErrStat2, ErrMsg2, UnEc)
+case(187)
+CALL ParseAry(FileInfo_In, CurLine, "NacDragAC", InputFileData % rotors(iR) % NacDragAC, 3, ErrStat2, ErrMsg2, UnEc)
+case(188)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(189)
+CALL parsevar(fileinfo_in, curline, "TFinAero", inputfiledata % rotors(ir) % tfinaero, errstat2, errmsg2, unec)
+case(190)
+call j2_load(j2_sink, ErrID_None)
+case(191)
+CALL parsevar(fileinfo_in, curline, "TFinFile", inputfiledata % rotors(ir) % tfinfile, errstat2, errmsg2, unec, ispath = .TRUE.)
+case(192)
+call j2_load(j2_sink, PathIsRelative(InputFileData % rotors(iR) % TFinFile))
+case(193)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFinFile)
+case(194)
+call j2_store(InputFileData % rotors(iR) % TFinFile, j2_sink)
+case(195)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning('Tail Fin section (TFinAero, TFinFile) is missing from input file.', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(196)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(197)
+CALL ParseVar(FileInfo_In, CurLine, "NumTwrNds", InputFileData % rotors(iR) % NumTwrNds, ErrStat2, ErrMsg2, UnEc)
+case(198)
+WRITE(UnEc, '(A)') 'Tower Table Header: ' // FileInfo_In % Lines(CurLine)
+case(199)
+WRITE(UnEc, '(A)') 'Tower Table Header: ' // FileInfo_In % Lines(CurLine)
+case(200)
+CALL AllocAry(InputFileData % rotors(iR) % TwrElev, InputFileData % rotors(iR) % NumTwrNds, 'TwrElev', ErrStat2, ErrMsg2)
+case(201)
+CALL AllocAry(InputFileData % rotors(iR) % TwrDiam, InputFileData % rotors(iR) % NumTwrNds, 'TwrDiam', ErrStat2, ErrMsg2)
+case(202)
+CALL AllocAry(InputFileData % rotors(iR) % TwrCd, InputFileData % rotors(iR) % NumTwrNds, 'TwrCd', ErrStat2, ErrMsg2)
+case(203)
+CALL AllocAry(InputFileData % rotors(iR) % TwrTI, InputFileData % rotors(iR) % NumTwrNds, 'TwrTI', ErrStat2, ErrMsg2)
+case(204)
+CALL AllocAry(InputFileData % rotors(iR) % TwrCb, InputFileData % rotors(iR) % NumTwrNds, 'TwrCb', ErrStat2, ErrMsg2)
+case(205)
+CALL AllocAry(InputFileData % rotors(iR) % TwrCp, InputFileData % rotors(iR) % NumTwrNds, 'TwrCp', ErrStat2, ErrMsg2)
+case(206)
+CALL AllocAry(InputFileData % rotors(iR) % TwrCa, InputFileData % rotors(iR) % NumTwrNds, 'TwrCa', ErrStat2, ErrMsg2)
+case(207)
+call j2_load(j2_sink, InputFileData % rotors(iR) % NumTwrNds)
+case(208)
+CALL ParseAry(FileInfo_In, CurLine, 'Properties for tower node ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 7, ErrStat2, ErrMsg2, UnEc)
+case(209)
+call j2_load(j2_sink, TmpRe10(1))
+case(210)
+call j2_store(InputFileData % rotors(iR) % TwrElev(I), j2_sink)
+case(211)
+call j2_load(j2_sink, TmpRe10(2))
+case(212)
+call j2_store(InputFileData % rotors(iR) % TwrDiam(I), j2_sink)
+case(213)
+call j2_load(j2_sink, TmpRe10(3))
+case(214)
+call j2_store(InputFileData % rotors(iR) % TwrCd(I), j2_sink)
+case(215)
+call j2_load(j2_sink, TmpRe10(4))
+case(216)
+call j2_store(InputFileData % rotors(iR) % TwrTI(I), j2_sink)
+case(217)
+call j2_load(j2_sink, TmpRe10(5))
+case(218)
+call j2_store(InputFileData % rotors(iR) % TwrCb(I), j2_sink)
+case(219)
+call j2_load(j2_sink, TmpRe10(6))
+case(220)
+call j2_store(InputFileData % rotors(iR) % TwrCp(I), j2_sink)
+case(221)
+call j2_load(j2_sink, TmpRe10(7))
+case(222)
+call j2_store(InputFileData % rotors(iR) % TwrCa(I), j2_sink)
+case(223)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(224)
+CALL ParseVar(FileInfo_In, CurLine, "SumPrint", InputFileData % SumPrint, ErrStat2, ErrMsg2, UnEc)
+case(225)
+call j2_load(j2_sink, InputFileData % SumPrint)
+case(226)
+call j2_store(InputFileData % UA_Init % WrSum, j2_sink)
+case(227)
+CALL ParseVar(FileInfo_In, CurLine, "NBlOuts", InputFileData % NBlOuts, ErrStat2, ErrMsg2, UnEc)
+case(228)
+call j2_load(j2_sink, InputFileData % NBlOuts)
+case(229)
+call j2_load(j2_sink, SIZE(InputFileData % BlOutNd))
+case(230)
+CALL SetErrStat(ErrID_Warn, ' Warning: number of blade output nodes exceeds ' // TRIM(Num2LStr(SIZE(InputFileData % BlOutNd))) // '.', ErrStat, ErrMsg, RoutineName)
+case(231)
+call j2_store(InputFileData % NBlOuts, j2_sink)
+case(232)
+CALL ParseAry(FileInfo_In, CurLine, "BlOutNd", InputFileData % BlOutNd, InputFileData % NBlOuts, ErrStat2, ErrMsg2, UnEc)
+case(233)
+CALL ParseVar(FileInfo_In, CurLine, "NTwOuts", InputFileData % NTwOuts, ErrStat2, ErrMsg2, UnEc)
+case(234)
+call j2_load(j2_sink, InputFileData % NTwOuts)
+case(235)
+call j2_load(j2_sink, SIZE(InputFileData % TwOutNd))
+case(236)
+CALL SetErrStat(ErrID_Warn, ' Warning: number of blade output nodes exceeds ' // TRIM(Num2LStr(SIZE(InputFileData % TwOutNd))) // '.', ErrStat, ErrMsg, RoutineName)
+case(237)
+call j2_store(InputFileData % NTwOuts, j2_sink)
+case(238)
+CALL ParseAry(FileInfo_In, CurLine, "TwOutNd", InputFileData % TwOutNd, InputFileData % NTwOuts, ErrStat2, ErrMsg2, UnEc)
+case(239)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(240)
+CALL ReadOutputListFromFileInfo(FileInfo_In, CurLine, InputFileData % OutList, InputFileData % NumOuts, ErrStat2, ErrMsg2, UnEc)
+case(241)
+call j2_load(j2_sink, frozenWakeProvided)
+case(242)
+call j2_load(j2_sink, FrozenWake_Old)
+case(243)
+CALL WrScr('> FrozenWake=True  -> Setting DBEMT_Mod=-1')
+case(244)
+call j2_load(j2_sink, DBEMT_frozen)
+case(245)
+call j2_store(InputFileData % DBEMT_Mod, j2_sink)
+case(246)
+CALL WrScr('> FrozenWake=False -> Not changing DBEMT_Mod')
+case(247)
+call j2_load(j2_sink, WakeMod_Old)
+case(248)
+CALL WrScr('> WakeMod=1        -> Setting DBEMT_Mod=0')
+case(249)
+call j2_load(j2_sink, DBEMT_none)
+case(250)
+CALL WrScr('> WakeMod=2        -> Setting Wake_Mod=1 (BEMT) (DBEMT_Mod needs to be >0)')
+case(251)
+call j2_load(j2_sink, InputFileData % DBEMT_Mod)
+case(252)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('DBEMT should be >0 when using legacy input WakeMod=2', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(253)
+call j2_load(j2_sink, AFAeroModProvided)
+case(254)
+call j2_load(j2_sink, AFAeroMod_Old)
+case(255)
+CALL WrScr('> AFAeroMod=1      -> Setting UA_Mod=0')
+case(256)
+call j2_load(j2_sink, UA_None)
+case(257)
+call j2_load(j2_sink, AoA34_Missing)
+case(258)
+CALL WrScr('> Setting AoA34 to False as the input is Missing and UA is turned off (legacy behavior).')
+case(259)
+call j2_store(InputFileData % AoA34, j2_sink)
+case(260)
+CALL WrScr('> AFAeroMod=2      -> Not changing DBEMT_Mod')
+case(261)
+call j2_load(j2_sink, InputFileData % UA_Init % UAMod)
+case(262)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Cannot set UA_Mod=0 with legacy option AFAeroMod=2 (inconsistent behavior).', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(263)
+CALL WrScr('> Setting AoA34 to True as the input is Missing and UA is turned on (legacy behavior).')
+case(264)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('AFAeroMod should be 1 or 2', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(265)
+call j2_load(j2_sink, SkewMod_Old)
+case(266)
+call j2_load(j2_sink, Skew_Mod_Orthogonal)
+case(267)
+call j2_load(j2_sink, Skew_Mod_None)
+case(268)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort('Legacy option SkewMod is not 0, 1,2  which is not supported.', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(269)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_printNewOldInputs(pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(270)
+call j2_load(j2_sink, FileInfo_In % NumLines)
+case(271)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_FailedNodal(pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(272)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(273)
+CALL ParseVar(FileInfo_In, CurLine, "BldNd_BladesOut", InputFileData % BldNd_BladesOut, ErrStat2, ErrMsg2, UnEc)
+case(274)
+call j2_load(j2_sink, j2_AeroDyn_IO_ParsePrimaryFileInfo_FailedNodal(pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old))
+case(275)
+CALL ParseVar(FileInfo_In, CurLine, "BldNd_BlOutNd", InputFileData % BldNd_BlOutNd_Str, ErrStat2, ErrMsg2, UnEc)
+case(276)
+call j2_load(j2_sink, FileInfo_In % Lines(CurLine))
+case(277)
+call j2_store(InputFileData % BldNd_BlOutNd_Str, j2_sink)
+case(278)
+WRITE(UnEc, '(A)') InputFileData % BldNd_BlOutNd_Str
+case(279)
+WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+case(280)
+CALL ReadOutputListFromFileInfo(FileInfo_In, CurLine, InputFileData % BldNd_OutList, InputFileData % BldNd_NumOuts, ErrStat2, ErrMsg2, UnEc)
+case(281)
+call j2_load(j2_sink, InputFileData % BldNd_BladesOut)
+case(282)
+call j2_store(InputFileData % BldNd_NumOuts, j2_sink)
+case(283)
+call j2_load(j2_sink, SIZE(FileInfo_In % Lines))
+case(284)
+CALL WrScr(' - Reading advanced options for AeroDyn')
+case(285)
+call j2_store(sDummy, j2_sink)
+case(286)
+CALL Conv2UC(sDummy)
+case(287)
+call j2_load(j2_sink, sDummy)
+case(288)
+READ(sDummy, '(L1)') InputFileData % SectAvg
+case(289)
+WRITE(tmpOutStr, *) '   >>> SectAvg        ', InputFileData % SectAvg
+case(290)
+READ(sDummy, *) InputFileData % SA_PsiBwd
+case(291)
+WRITE(tmpOutStr, *) '   >>> SA_PsiBwd      ', InputFileData % SA_PsiBwd
+case(292)
+READ(sDummy, *) InputFileData % SA_PsiFwd
+case(293)
+WRITE(tmpOutStr, *) '   >>> SA_PsiFwd      ', InputFileData % SA_PsiFwd
+case(294)
+READ(sDummy, *) InputFileData % SA_nPerSec
+case(295)
+WRITE(tmpOutStr, *) '   >>> SA_nPerSec     ', InputFileData % SA_nPerSec
+case(296)
+WRITE(tmpOutStr, *) '[WARN] AeroDyn Line ignored: ' // TRIM(sDummy)
+case(297)
+CALL WrScr(TRIM(tmpOutStr))
+case(298)
+CALL ParseVar(FileInfo_In, CurLine, "GSPotent", InputFileData % GS % GSPotent, ErrStat2, ErrMsg2, UnEc)
+case(299)
+CALL ParseVar(FileInfo_In, CurLine, "GSShadow", InputFileData % GS % GSShadow, ErrStat2, ErrMsg2, UnEc)
+case(300)
+CALL ParseVar(FileInfo_In, CurLine, "GSAero", GSAeroLogical, ErrStat2, ErrMsg2, UnEc)
+case(301)
+call j2_load(j2_sink, GSAeroLogical)
+case(302)
+call j2_load(j2_sink, GSAero_NoVIV)
+case(303)
+call j2_load(j2_sink, GSAero_None)
+case(304)
+call j2_store(InputFileData % GS % GSAero, j2_sink)
+case(305)
+WRITE(UnEc, '(A)') 'GS Joint Table Header: ' // FileInfo_In % Lines(CurLine)
+case(306)
+CALL ParseVar(FileInfo_In, CurLine, "NumGSJoints", InputFileData % GS % NJoints, ErrStat2, ErrMsg2, UnEc)
+case(307)
+ALLOCATE(InputFileData % GS % InpJoints(InputFileData % GS % NJoints), STAT = ErrStat2)
+case(308)
+call j2_load(j2_sink, ErrStat2)
+case(309)
+call j2_load(j2_sink, ErrID_Fatal)
+case(310)
+call j2_store(ErrStat2, j2_sink)
+case(311)
+call j2_store(ErrMsg2, j2_sink)
+case(312)
+call j2_load(j2_sink, InputFileData % GS % NJoints)
+case(313)
+CALL ParseAry(FileInfo_In, CurLine, 'General support joint ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 4, ErrStat2, ErrMsg2, UnEc)
+case(314)
+call j2_load(j2_sink, NINT(TmpRe10(1)))
+case(315)
+call j2_store(InputFileData % GS % InpJoints(I) % JointID, j2_sink)
+case(316)
+call j2_load(j2_sink, TmpRe10(2))
+case(317)
+call j2_store(InputFileData % GS % InpJoints(I) % position(1), j2_sink)
+case(318)
+call j2_load(j2_sink, TmpRe10(3))
+case(319)
+call j2_store(InputFileData % GS % InpJoints(I) % position(2), j2_sink)
+case(320)
+call j2_load(j2_sink, TmpRe10(4))
+case(321)
+call j2_store(InputFileData % GS % InpJoints(I) % position(3), j2_sink)
+case(322)
+CALL ParseVar(FileInfo_In, CurLine, "NumGSMembers", InputFileData % GS % NMembers, ErrStat2, ErrMsg2, UnEc)
+case(323)
+WRITE(UnEc, '(A)') 'GS Member Table Header: ' // FileInfo_In % Lines(CurLine)
+case(324)
+ALLOCATE(InputFileData % GS % InpMembers(InputFileData % GS % NMembers), STAT = ErrStat2)
+case(325)
+call j2_load(j2_sink, InputFileData % GS % NMembers)
+case(326)
+CALL ParseAry(FileInfo_In, CurLine, 'General support member ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 10, ErrStat2, ErrMsg2, UnEc)
+case(327)
+call j2_load(j2_sink, NINT(TmpRe10(1)))
+case(328)
+call j2_store(InputFileData % GS % InpMembers(I) % MemberID, j2_sink)
+case(329)
+call j2_load(j2_sink, NINT(TmpRe10(2)))
+case(330)
+call j2_store(InputFileData % GS % InpMembers(I) % MJointID1, j2_sink)
+case(331)
+call j2_load(j2_sink, NINT(TmpRe10(3)))
+case(332)
+call j2_store(InputFileData % GS % InpMembers(I) % MJointID2, j2_sink)
+case(333)
+call j2_load(j2_sink, TmpRe10(4))
+case(334)
+call j2_store(InputFileData % GS % InpMembers(I) % MDiam1, j2_sink)
+case(335)
+call j2_load(j2_sink, TmpRe10(5))
+case(336)
+call j2_store(InputFileData % GS % InpMembers(I) % MDiam2, j2_sink)
+case(337)
+call j2_load(j2_sink, TmpRe10(6))
+case(338)
+call j2_store(InputFileData % GS % InpMembers(I) % MCd1, j2_sink)
+case(339)
+call j2_load(j2_sink, TmpRe10(7))
+case(340)
+call j2_store(InputFileData % GS % InpMembers(I) % MCd2, j2_sink)
+case(341)
+call j2_load(j2_sink, TmpRe10(8))
+case(342)
+call j2_store(InputFileData % GS % InpMembers(I) % MTI1, j2_sink)
+case(343)
+call j2_load(j2_sink, TmpRe10(9))
+case(344)
+call j2_store(InputFileData % GS % InpMembers(I) % MTI2, j2_sink)
+case(345)
+call j2_load(j2_sink, TmpRe10(10))
+case(346)
+call j2_store(InputFileData % GS % InpMembers(I) % MDivSize, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_53
+end subroutine ParsePrimaryFileInfo
+#else
 SUBROUTINE ParsePrimaryFileInfo( PriPath, InitInp, InputFile, RootName, NumBlades, interval, FileInfo_In, InputFileData, UnEc, ErrStat, ErrMsg )
 
    implicit    none
@@ -2093,6 +2836,7 @@ CONTAINS
    end subroutine printNewOldInputs
 
 END SUBROUTINE ParsePrimaryFileInfo
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 SUBROUTINE ReadBladeInputs ( ADBlFile, BladeKInputFileData, AeroProjMod, UnEc, calcCrvAngle, ErrStat, ErrMsg )
 ! This routine reads a blade input file.
@@ -4256,6 +5000,536 @@ error stop "Unknown Job 2 adapter operation"
 end select
 end subroutine j2_dispatch_66
 end subroutine j2_AeroDyn_IO_ReadTailFinInputs_Fatal
+#endif
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: module-level helpers of the C++ setup routines (AeroDynSetup.cpp)
+LOGICAL FUNCTION j2_AeroDyn_IO_ParsePrimaryFileInfo_Failed(pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, errstat, errmsg, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(54, c_funloc(j2_dispatch_54))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_54(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, 'ParsePrimaryFileInfo')
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_54
+end function j2_AeroDyn_IO_ParsePrimaryFileInfo_Failed
+LOGICAL FUNCTION j2_AeroDyn_IO_ParsePrimaryFileInfo_FailedNodal(pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, errstat, errmsg, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old) RESULT(FailedNodal)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(55, c_funloc(j2_dispatch_55))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_55(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_store(ErrMsg_NoAllBldNdOuts, j2_sink)
+case(2)
+call j2_load(j2_sink, ErrStat2)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(FailedNodal, j2_sink)
+case(5)
+call j2_load(j2_sink, FailedNodal)
+case(6)
+call j2_store(InputFileData % BldNd_BladesOut, j2_sink)
+case(7)
+call j2_store(InputFileData % BldNd_NumOuts, j2_sink)
+case(8)
+CALL wrscr(TRIM(ErrMsg_NoAllBldNdOuts))
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_55
+end function j2_AeroDyn_IO_ParsePrimaryFileInfo_FailedNodal
+SUBROUTINE j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning(Message, pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, errstat, errmsg, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: Message
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(56, c_funloc(j2_dispatch_56))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_56(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, FirstWarn)
+case(2)
+CALL WrScr('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!')
+case(3)
+CALL WrScr('[WARN] The AeroDyn input file is not at the latest format!')
+case(4)
+CALL WrScr('       Visit: https://openfast.readthedocs.io/en/dev/source/user/api_change.html')
+case(5)
+CALL WrScr('!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!')
+case(6)
+call j2_store(FirstWarn, j2_sink)
+case(7)
+CALL WrScr('> Issue: ' // TRIM(Message))
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_56
+end subroutine j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning
+SUBROUTINE j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort(Message, pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, errstat, errmsg, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: Message
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(57, c_funloc(j2_dispatch_57))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_57(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrID_Fatal, Message, ErrStat, ErrMsg, 'ParsePrimaryFileInfo')
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_57
+end subroutine j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyAbort
+LOGICAL FUNCTION j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent(varName, iLine, errStat, errMsg, varNameSubs, pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old) RESULT(legacyInputPresent)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: varName
+INTEGER(KIND = IntKi), INTENT(IN) :: iLine
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: errMsg
+CHARACTER(LEN = *), OPTIONAL, INTENT(IN) :: varNameSubs
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(58, c_funloc(j2_dispatch_58))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_58(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, errStat)
+case(2)
+call j2_load(j2_sink, ErrID_None)
+case(3)
+call j2_store(legacyInputPresent, j2_sink)
+case(4)
+call j2_load(j2_sink, legacyInputPresent)
+case(5)
+call j2_load(j2_sink, PRESENT(varNameSubs))
+case(6)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning(TRIM(varName) // ' has now been removed.' // NewLine // '    Use: ' // TRIM(varNameSubs) // '.', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(7)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning(TRIM(varName) // ' has now been removed.', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(8)
+call j2_store(errStat, j2_sink)
+case(9)
+call j2_store(errMsg, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_58
+end function j2_AeroDyn_IO_ParsePrimaryFileInfo_legacyInputPresent
+LOGICAL FUNCTION j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing(varName, iLine, errStat, errMsg, varNameSubs, pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old) RESULT(newInputMissing)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: varName
+INTEGER(KIND = IntKi), INTENT(IN) :: iLine
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: errMsg
+CHARACTER(LEN = *), OPTIONAL, INTENT(IN) :: varNameSubs
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(59, c_funloc(j2_dispatch_59))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_59(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, errStat)
+case(2)
+call j2_load(j2_sink, ErrID_Fatal)
+case(3)
+call j2_store(newInputMissing, j2_sink)
+case(4)
+call j2_load(j2_sink, newInputMissing)
+case(5)
+CALL j2_AeroDyn_IO_ParsePrimaryFileInfo_LegacyWarning(TRIM(varName) // ' should be present on line ' // TRIM(num2lstr(iLine)) // '.', pripath=pripath, initinp=initinp, inputfile=inputfile, rootname=rootname, numblades=numblades, interval=interval, inputfiledata=inputfiledata, fileinfo_in=fileinfo_in, unec=unec, errstat=errstat, errmsg=errmsg, i=i, ir=ir, numbladestot=numbladestot, errstat2=errstat2, errmsg2=errmsg2, errmsg_noallbldndouts=errmsg_noallbldndouts, curline=curline, tmpre10=tmpre10, twraerological=twraerological, sdummy=sdummy, tmpoutstr=tmpoutstr, wakemodprovided=wakemodprovided, frozenwakeprovided=frozenwakeprovided, skewmodprovided=skewmodprovided, afaeromodprovided=afaeromodprovided, uamodprovided=uamodprovided, islegalcomment=islegalcomment, firstwarn=firstwarn, aoa34_missing=aoa34_missing, uamod_old=uamod_old, wakemod_old=wakemod_old, afaeromod_old=afaeromod_old, skewmod_old=skewmod_old, frozenwake_old=frozenwake_old)
+case(6)
+call j2_load(j2_sink, ErrID_None)
+case(7)
+call j2_store(errStat, j2_sink)
+case(8)
+call j2_store(errMsg, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_59
+end function j2_AeroDyn_IO_ParsePrimaryFileInfo_newInputMissing
+SUBROUTINE j2_AeroDyn_IO_ParsePrimaryFileInfo_printNewOldInputs(pripath, initinp, inputfile, rootname, numblades, interval, inputfiledata, fileinfo_in, unec, errstat, errmsg, i, ir, numbladestot, errstat2, errmsg2, errmsg_noallbldndouts, curline, tmpre10, twraerological, sdummy, tmpoutstr, wakemodprovided, frozenwakeprovided, skewmodprovided, afaeromodprovided, uamodprovided, islegalcomment, firstwarn, aoa34_missing, uamod_old, wakemod_old, afaeromod_old, skewmod_old, frozenwake_old)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = 1024) :: tmpStr
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ParsePrimaryFileInfo'
+CHARACTER(LEN = *), INTENT(IN) :: PriPath
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+CHARACTER(LEN = *), INTENT(IN) :: InputFile
+CHARACTER(LEN = *), INTENT(IN) :: RootName
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBlades(:)
+REAL(KIND = DBKi), INTENT(IN) :: interval
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(FileInfoType), INTENT(IN) :: FileInfo_In
+INTEGER(KIND = IntKi), INTENT(INOUT) :: UnEc
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = ErrMsgLen), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: numBladesTot
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg_NoAllBldNdOuts
+INTEGER(KIND = IntKi) :: CurLine
+REAL(KIND = ReKi) :: TmpRe10(10)
+LOGICAL :: TwrAeroLogical
+CHARACTER(LEN = 1024) :: sDummy
+CHARACTER(LEN = 1024) :: tmpOutStr
+LOGICAL :: wakeModProvided
+LOGICAL :: frozenWakeProvided
+LOGICAL :: skewModProvided
+LOGICAL :: AFAeroModProvided
+LOGICAL :: UAModProvided
+LOGICAL :: isLegalComment
+LOGICAL :: firstWarn
+LOGICAL :: AoA34_Missing
+INTEGER :: UAMod_Old
+INTEGER :: WakeMod_Old
+INTEGER :: AFAeroMod_Old
+INTEGER :: SkewMod_Old
+LOGICAL :: FrozenWake_Old
+integer(c_int) :: j2_status
+j2_status = j2_execute(60, c_funloc(j2_dispatch_60))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_60(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, InputFileData % Wake_Mod)
+case(2)
+CALL WrScr('[WARN] Wake_Mod=10 is a temporary hack. Setting BEM_Mod to 0')
+case(3)
+call j2_store(InputFileData % BEM_Mod, j2_sink)
+case(4)
+CALL WrScr('[WARN] Wake_Mod=11 is a temporary hack. Setting BEM_Mod to 2')
+case(5)
+CALL WrScr('[WARN] Wake_Mod=12 is a temporary hack. Setting BEM_Mod to 2')
+case(6)
+CALL WrScr('-------------- New AeroDyn inputs (with new meaning):')
+case(7)
+WRITE(tmpstr, '(A20,I0)') 'Wake_Mod: ', inputfiledata % wake_mod
+case(8)
+CALL wrscr(TRIM(tmpstr))
+case(9)
+WRITE(tmpstr, '(A20,I0)') 'BEM_Mod:  ', inputfiledata % bem_mod
+case(10)
+CALL wrscr(TRIM(tmpstr))
+case(11)
+WRITE(tmpstr, '(A20,L1)') 'SectAvg:  ', inputfiledata % sectavg
+case(12)
+CALL wrscr(TRIM(tmpstr))
+case(13)
+WRITE(tmpstr, '(A20,I0)') 'SectAvgWeighting:  ', inputfiledata % sa_weighting
+case(14)
+CALL wrscr(TRIM(tmpstr))
+case(15)
+WRITE(tmpstr, '(A20,I0)') 'SectAvgNPoints:    ', inputfiledata % sa_npersec
+case(16)
+CALL wrscr(TRIM(tmpstr))
+case(17)
+WRITE(tmpstr, '(A20,I0)') 'DBEMT_Mod:', inputfiledata % dbemt_mod
+case(18)
+CALL wrscr(TRIM(tmpstr))
+case(19)
+WRITE(tmpstr, '(A20,I0)') 'Skew_Mod:  ', inputfiledata % skew_mod
+case(20)
+CALL wrscr(TRIM(tmpstr))
+case(21)
+WRITE(tmpstr, '(A20,L1)') 'SkewMomCorr:', inputfiledata % skewmomcorr
+case(22)
+CALL wrscr(TRIM(tmpstr))
+case(23)
+WRITE(tmpstr, '(A20,I0)') 'SkewRedistr_Mod:', inputfiledata % skewredistr_mod
+case(24)
+CALL wrscr(TRIM(tmpstr))
+case(25)
+WRITE(tmpstr, '(A20,L1)') 'AoA34:    ', inputfiledata % aoa34
+case(26)
+CALL wrscr(TRIM(tmpstr))
+case(27)
+WRITE(tmpstr, '(A20,I0)') 'UA_Mod:   ', inputfiledata % ua_init % uamod
+case(28)
+CALL wrscr(TRIM(tmpstr))
+case(29)
+CALL WrScr('-------------- Old AeroDyn inputs:')
+case(30)
+WRITE(tmpstr, '(A20,I0)') 'WakeMod:  ', wakemod_old
+case(31)
+CALL wrscr(TRIM(tmpstr))
+case(32)
+WRITE(tmpstr, '(A20,I0)') 'SkewMod:  ', skewmod_old
+case(33)
+CALL wrscr(TRIM(tmpstr))
+case(34)
+WRITE(tmpstr, '(A20,I0)') 'AFAeroMod:', afaeromod_old
+case(35)
+CALL wrscr(TRIM(tmpstr))
+case(36)
+WRITE(tmpstr, '(A20,L1)') 'FrozenWake:', frozenwake_old
+case(37)
+CALL wrscr(TRIM(tmpstr))
+case(38)
+WRITE(tmpstr, '(A20,I0)') 'UAMod:     ', uamod_old
+case(39)
+CALL wrscr(TRIM(tmpstr))
+case(40)
+CALL WrScr('------------------------------------------------------')
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_60
+end subroutine j2_AeroDyn_IO_ParsePrimaryFileInfo_printNewOldInputs
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------
 END MODULE AeroDyn_IO
