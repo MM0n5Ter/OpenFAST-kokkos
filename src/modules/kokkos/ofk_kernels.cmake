@@ -195,3 +195,10 @@ set_source_files_properties(${_ofk_dir}/src/wake-convection/wake_convection_fast
 # default flags of ofk_kernels: -ffp-contract=off). Its thunks are compiled inside module FVW (olaf-rest/*.inc).
 target_sources(ofk_kernels PRIVATE
   ${_ofk_dir}/src/olaf-rest/fvw_glue.cpp)
+# Sub-unit S3 fvw-wake-pack: the wake-sized packers (FVW_Subs.f90, FVW_VortexTools.f90) in the Kokkos host space
+# (decision Q2), one TU for both modes (copies; class B under the default -ffp-contract=off).
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/olaf-rest/fvw_pack.cpp)
+# Sub-unit S2 fvw-step-host: O(nSpan) per-step host routines, plain C++, serial (class B, default flags).
+target_sources(ofk_kernels PRIVATE
+  ${_ofk_dir}/src/olaf-rest/fvw_host.cpp)

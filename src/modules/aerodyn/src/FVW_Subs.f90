@@ -159,6 +159,18 @@ module FVW_SUBS
 #include "wake-convection/ofk_wake_convection.inc"
    private :: c_ptr, ofk_handle
 #endif
+#ifdef OPENFAST_KOKKOS
+   ! OpenFAST-kokkos unit olaf-rest, sub-unit S3 fvw-wake-pack (tests/olaf-rest/unit.md): the wake-sized packers in
+   ! C++/Kokkos, host space (modules/kokkos/src/olaf-rest/fvw_pack.cpp). OFK_FVWP=fortran runs the pin's bodies.
+#include "olaf-rest/ofk_fvw_pack.inc"
+   private :: ofk_fvwp_enabled, ofk_fvwp_pack_cps, ofk_fvwp_unpack_uind, ofk_fvwp_pack_segments, ofk_fvwp_seg2part
+   private :: ofk_fvwp_wind_grid, ofk_fvwp_grid_pack, ofk_fvwp_grid_deflate
+   ! Sub-unit S2 fvw-step-host: O(nSpan) per-step host routines in plain C++ (fvw_host.cpp). OFK_FVWH=fortran runs the
+   ! pin's bodies.
+#include "olaf-rest/ofk_fvw_host.inc"
+   private :: ofk_fvwh_enabled, ofk_fvwh_map_ll_nw, ofk_fvwh_map_nw_fw, ofk_fvwh_wind_ll, ofk_fvwh_alpha_vrel
+   private :: ofk_fvwh_aero_outs, ofk_fvwh_pack_ll, ofk_fvwh_unpack_ll
+#endif
 contains
 
 !==========================================================================
@@ -301,6 +313,12 @@ subroutine Map_LL_NW(p, m, z, x, ShedScale, ErrStat, ErrMsg )
    integer(IntKi) :: iSpan , iW
    ErrStat = ErrID_None
    ErrMsg  = ""
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+   if (ofk_fvwh_enabled() /= 0) then
+      if (ofk_fvwh_map_ll_nw(ofk_handle(p), ofk_handle(m), ofk_handle(z), ofk_handle(x)) == 0) return
+   endif
+#endif
 
    if (p%WakeAtTE) then
       ! First panel of NW is the last lifting line panel
@@ -372,6 +390,12 @@ subroutine Map_NW_FW(p, m, z, x, ErrStat, ErrMsg)
    integer(IntKi), parameter :: iAgeFW=1   !< we update the first FW panel
    ErrStat = ErrID_None
    ErrMsg  = ""
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S2: plain C++ (with PlaceTipRoot); the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+   if (ofk_fvwh_enabled() /= 0) then
+      if (ofk_fvwh_map_nw_fw(ofk_handle(p), ofk_handle(m), ofk_handle(x)) == 0) return
+   endif
+#endif
 
    ! First Panel of Farwake has coordinates of last panel of near wake always
    if (p%nFWMax>0) then
@@ -806,6 +830,12 @@ subroutine DistributeRequestedWind_LL(V_wind, p, m)
    integer(IntKi) :: iW, iP_start,iP_end   ! Current index of point, start and end of range
    ! Using array reshaping to ensure a given near or far wake point is always at the same location in the array.
    ! NOTE: Maximum number of points are passed, whether they "exist" or not.
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+   if (ofk_fvwh_enabled() /= 0 .and. is_contiguous(V_wind)) then
+      if (ofk_fvwh_wind_ll(V_wind, size(V_wind,1), size(V_wind,2), ofk_handle(p), ofk_handle(m)) == 0) return
+   endif
+#endif
    iP_end=0
    ! --- LL CP
    do iW=1,p%nWings
@@ -871,6 +901,12 @@ subroutine DistributeRequestedWind_Grid(V_wind, p, m)
    integer(IntKi)          :: iP_start,iP_end   ! Current index of point, start and end of range
    integer(IntKi) :: iGrid,i,j,k,iW
    type(GridOutType), pointer :: g
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S3: C++/Kokkos host space; the pin's body below if OFK_FVWP=fortran or if the C++ refuses
+   if (ofk_fvwp_enabled() /= 0 .and. is_contiguous(V_wind)) then
+      if (ofk_fvwp_wind_grid(V_wind, size(V_wind,1), size(V_wind,2), ofk_handle(p), ofk_handle(m)) == 0) return
+   endif
+#endif
    iP_end=0
    ! --- LL CP
    do iW=1,p%nWings
@@ -1096,6 +1132,17 @@ subroutine PackPanelsToSegments(p, x, iDepthStart, bMirror, nNW, nFW, SegConnct,
 
    ! If the FW contains Shed vorticity, we include the last shed vorticity form the NW, orhtwerise, we don't!
    ! It's important not to include it, otherwise a strong vortex will be present there with no compensating vorticity from the FW
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S3: C++/Kokkos host space; the pin's body below if OFK_FVWP=fortran or if the C++ refuses
+   if (ofk_fvwp_enabled() /= 0 .and. is_contiguous(SegConnct) .and. is_contiguous(SegPoints) .and. &
+       is_contiguous(SegGamma) .and. is_contiguous(SegEpsilon)) then
+      iMirror = 0
+      if (bMirror) iMirror = 1
+      if (ofk_fvwp_pack_segments(ofk_handle(p), ofk_handle(x), iDepthStart, iMirror, nNW, nFW, &
+            SegConnct, size(SegConnct,1), size(SegConnct,2), SegPoints, size(SegPoints,1), size(SegPoints,2), &
+            SegGamma, size(SegGamma), SegEpsilon, size(SegEpsilon), nSeg, nSegP) == 0) return
+   endif
+#endif
    LastNWShed = (p%FWShedVorticity ) .or. ((.not.p%FWShedVorticity) .and. (nNW<p%nNWMax))
 
    ! Counting total number of segments
@@ -1313,6 +1360,9 @@ subroutine InducedVelocitiesAll_OnGrid_Calc(g, p, Sgmt, Part, Tree, Panl, ErrSta
    real(ReKi) :: xP,yP,zP
    real(ReKi), dimension(:,:), allocatable :: CPs  ! TODO get rid of me with dedicated functions
    real(ReKi), dimension(:,:), allocatable :: Uind ! TODO get rid of me with dedicated functions
+#ifdef OPENFAST_KOKKOS
+   logical :: ofk_on
+#endif
    ErrStat= ErrID_None
    ErrMsg =''
    if (OLAF_PROFILING) call tic('InducedVelocitiesAll_OnGrid_Calc')
@@ -1320,6 +1370,16 @@ subroutine InducedVelocitiesAll_OnGrid_Calc(g, p, Sgmt, Part, Tree, Panl, ErrSta
    ! --- Packing control points
    nCPs = g%nx * g%ny * g%nz
    allocate(CPs(3, nCPs), stat=ErrStat)
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S3: the packs in C++/Kokkos host space; the pin's loops below if OFK_FVWP=fortran or if refused
+   ofk_on = ofk_fvwp_enabled() /= 0
+   if (ofk_on) then
+      allocate(Uind(3, nCPs), stat=ErrStat)
+      ofk_on = ofk_fvwp_grid_pack(ofk_handle(g), CPs, size(CPs,1), size(CPs,2), Uind, size(Uind,1), size(Uind,2)) == 0
+      if (.not. ofk_on) deallocate(Uind)
+   endif
+   if (.not. ofk_on) then
+#endif
    iHeadP=1
    do k=1,g%nz
       zP = g%zPts(k)
@@ -1337,13 +1397,23 @@ subroutine InducedVelocitiesAll_OnGrid_Calc(g, p, Sgmt, Part, Tree, Panl, ErrSta
    allocate(Uind(3, nCPs), stat=ErrStat); Uind=0.0_ReKi
    iHeadP=1
    call FlattenValues(g%uGrid, Uind, iHeadP); ! NOTE: Uind contains uGrid now (Uwnd)
+#ifdef OPENFAST_KOKKOS
+   endif
+#endif
 
    ! --- Compute induced velocity using the wake Sgmt/Part/Tree/Panl built once
    call InducedVelocitiesAll_Calc(CPs, nCPs, Uind, p, Sgmt, Part, Tree, Panl, ErrStat, ErrMsg)
 
    ! --- Unpacking induced velocity points
+#ifdef OPENFAST_KOKKOS
+   if (ofk_on) ofk_on = ofk_fvwp_grid_deflate(Uind, size(Uind,1), size(Uind,2), ofk_handle(g)) == 0
+   if (.not. ofk_on) then
+#endif
    iHeadP=1
    call DeflateValues(Uind, g%uGrid, iHeadP)
+#ifdef OPENFAST_KOKKOS
+   endif
+#endif
 
    if(allocated(CPs )) deallocate(CPs , stat=ErrStat)
    if(allocated(Uind)) deallocate(Uind, stat=ErrStat)
@@ -1363,6 +1433,13 @@ subroutine SegmentsToPartWrap(Sgmt, nSeg, PartPerSegment, RegFunctionPart, Part,
    integer(IntKi) :: iHeadP
    integer(IntKi) :: nPart
    logical, parameter :: alloc  =.true.  !< Should we allocate the particles?
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S3 (allocPart = .false. only): C++/Kokkos host space; the pin's body below otherwise
+   if (.not. allocPart .and. ofk_fvwp_enabled() /= 0) then
+      if (ofk_fvwp_seg2part(ofk_handle(Sgmt), nSeg, PartPerSegment, RegFunctionPart, ofk_handle(Part), &
+            -99999.99_ReKi) == 0) return
+   endif
+#endif
    iHeadP=1
    nPart = PartPerSegment * nSeg
    ! --- Allocate
@@ -1772,6 +1849,12 @@ subroutine WakeInducedVelocities(p, x, m, ErrStat, ErrMsg)
 contains
    !> Pack all the points that convect
    subroutine PackConvectingPoints()
+#ifdef OPENFAST_KOKKOS
+      ! Unit olaf-rest S3: C++/Kokkos host space (with CountCPs); the pin's body below if OFK_FVWP=fortran
+      if (ofk_fvwp_enabled() /= 0) then
+         if (ofk_fvwp_pack_cps(ofk_handle(p), ofk_handle(x), ofk_handle(m), nNWEff, nFWEff, -999.9_ReKi, nCPs) == 0) return
+      endif
+#endif
       ! Counting total number of control points that convects
       nCPs = CountCPs(p, nNWEff, nFWEff)
       m%CPs=-999.9_ReKi
@@ -1804,6 +1887,12 @@ contains
    end subroutine
    !> Distribute the induced velocity to the proper location
    subroutine UnPackInducedVelocity()
+#ifdef OPENFAST_KOKKOS
+      ! Unit olaf-rest S3: C++/Kokkos host space; the pin's body below if OFK_FVWP=fortran
+      if (ofk_fvwp_enabled() /= 0) then
+         if (ofk_fvwp_unpack_uind(ofk_handle(p), ofk_handle(m), nNWEff, nFWEff, -9999._ReKi, 2222._ReKi) == 0) return
+      endif
+#endif
       do iW=1,p%nWings
          m%W(iW)%Vind_NW = -9999._ReKi !< Safety
          m%W(iW)%Vind_FW = -9999._ReKi !< Safety
@@ -1978,6 +2067,15 @@ subroutine LiftingLineInducedVelocities(p, x, InductionAtCP, iDepthStart, m, Err
 contains
    !> Pack all the control points
    subroutine PackLiftingLinePoints()
+#ifdef OPENFAST_KOKKOS
+      integer(c_int) :: ofk_iCP
+      ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+      if (ofk_fvwh_enabled() /= 0) then
+         ofk_iCP = 0
+         if (InductionAtCP) ofk_iCP = 1
+         if (ofk_fvwh_pack_ll(ofk_handle(p), ofk_handle(m), ofk_iCP, CPs, size(CPs,1), size(CPs,2), nCPs) == 0) return
+      endif
+#endif
       iHeadP=1
       if (InductionAtCP) then
          do iW=1,p%nWings
@@ -2001,6 +2099,15 @@ contains
    !> Distribute the induced velocity to the proper location
    subroutine UnPackLiftingLineVelocities()
       integer :: iSpan
+#ifdef OPENFAST_KOKKOS
+      integer(c_int) :: ofk_iCP
+      ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+      if (ofk_fvwh_enabled() /= 0) then
+         ofk_iCP = 0
+         if (InductionAtCP) ofk_iCP = 1
+         if (ofk_fvwh_unpack_ll(ofk_handle(p), ofk_handle(m), ofk_iCP, Uind, size(Uind,1), size(Uind,2)) == 0) return
+      endif
+#endif
       iHeadP=1
       if (InductionAtCP) then
          do iW=1,p%nWings
@@ -2134,6 +2241,13 @@ subroutine FVW_AeroOuts( M_sg, M_ag, PitchAndTwist, Vstr_g,  Vind_g, Vwnd_g, Kin
    real(ReKi)                             :: Vtot_s(3)               ! Vector of total relative velocity                      global  coord
    ErrStat = ErrID_None
    ErrMsg  = ""
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran
+   if (ofk_fvwh_enabled() /= 0) then
+      if (ofk_fvwh_aero_outs(M_sg, M_ag, Vstr_g, Vind_g, Vwnd_g, KinVisc, Chord, AxInd, TanInd, Vrel_norm, phi, alpha, &
+            Re, Urel_s) == 0) return
+   endif
+#endif
    !real(DbKi), dimension(3,3)             :: M_sa                    !< Transformation matrix from airfoil to section  coord
    !real(DbKi), dimension(3,3)             :: M_sg2                   !< Transformation matrix from global  to section  coord
    ! --- Transformation from airfoil to section (KEEP ME)
@@ -2184,6 +2298,12 @@ subroutine AlphaVrel_Generic(M_ag, Vstr_g,  Vind_g, Vwnd_g, KinVisc, Chord, Vrel
    ! Local vars
    real(ReKi)                             :: Vtot_g(3)               ! Vector of total relative velocity                      section coord
    real(ReKi)                             :: Vtot_a(3)               ! Vector of total relative velocity                      global  coord
+#ifdef OPENFAST_KOKKOS
+   ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran
+   if (ofk_fvwh_enabled() /= 0) then
+      if (ofk_fvwh_alpha_vrel(M_ag, Vstr_g, Vind_g, Vwnd_g, KinVisc, Chord, Vrel_norm, alpha, Re) == 0) return
+   endif
+#endif
    ! --- Airfoil coordinates: used to define alpha, and Vrel, also called "n-t" system
    Vtot_g    = Vwnd_g - Vstr_g + Vind_g
    Vtot_a    = matmul(M_ag, Vtot_g)
