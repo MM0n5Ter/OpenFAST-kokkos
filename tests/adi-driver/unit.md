@@ -7,7 +7,7 @@ Brief: [notes/agent-briefs/2026-12-20-adi-driver.md](../../notes/agent-briefs/20
 - **Analysis done** (placement note): every routine HOST, plain C++ on the type views, class B; five sub-units in the brief's order: S1 `adi` (AeroDyn_Inflow.f90), S2 `cbind-step`, S3 `cbind-init`, S4 `dvr-step`, S5 `dvr-init`.
 - **S1 `adi` ported** (CPU): `ADI_Init`, `ADI_ReInit`, `ADI_End`, `ADI_UpdateStates`, `ADI_CalcOutput`, `Init_MeshMap_For_ADI`, `Set_Inputs_For_ADI` run in C++ (`src/modules/kokkos/src/adi-driver/adi.cpp`) behind 6-line shims in the overlay `src/modules/aerodyn/src/AeroDyn_Inflow.f90`; `OFK_ADI=fortran` selects the pin's bodies. `ADI_InitInflowWind` and `concatOutputHeaders` stay Fortran (Q1, Q2). L0 and smoke vs the pin pass on the login node (below).
 - **S2–S5 not started** (budget and the user's stop on cluster jobs; S2/S3 also wait for Q3).
-- **Cluster jobs skipped by the user (2026-12-20)**: the mutation run, the full-tree builds (`off` all targets, single precision), and the r-test system gate are deferred; the commands are listed under "Deferred". No GPU work in this unit.
+- **Cluster jobs skipped by the user (2026-12-20)**: the mutation run, the full-tree A5, the single-precision smoke vs a pin SP tree and the r-test system gate are deferred; the commands are listed under "Deferred". No GPU work in this unit. The `off` and single-precision trees were built on the login node (`-j2`, driver and C-binding targets only).
 
 ## Files
 
@@ -46,7 +46,7 @@ HOST, plain C++, no Kokkos, no state in C++ (A6/A7 by construction). Declared cl
 |---|---|
 | A1 `ADI_End` overwrite semantics | every case (normal end); `twr10`, `twrneg` (error ends) |
 | A2 `ADI_Init` cleanup on failure | `twrneg` (AeroDyn rejects the descending tower in `AD_Init`: `Failed()` + `cleanup()` of `ADI_Init`, error text and rc compared) |
-| A3 literal `0.1` | `twr9` (8.1 %, passes), `twr10` (14.4 %, fatal); single precision: deferred |
+| A3 literal `0.1` | `twr9` (8.1 %, passes), `twr10` (14.4 %, fatal), double and single precision |
 | A4 direct `errStat`/`errMsg` assignment, no return | `twr10` (stdout compared). The two tower-order messages (`:550-558`) are **not reachable** from driver inputs: `AD_Init` requires increasing tower elevations (`ValidateInputData`), so `twrHeightAD < 0` cannot occur for a non-floating turbine; the floating branch is `mhkflt` (no error) |
 | A5 `Num2LStr` in the message | `twr10` |
 | A6 `u_AD` automatic array | every case |
@@ -113,7 +113,7 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 | A5 (this unit's files) | **PASS** on the `off` tree built on the login node (targets `aerodyn_driver aerodyn_inflow_c_binding`, `-j2`): `aerodyn_inflow.mod` identical, 82/82 `.mod` identical; `AeroDyn_Inflow.f90.o` differs from the pin in 2 instructions, both `movl $imm,…(%rsp)` line numbers of the two `STOP`/`print` statements (0x295→0x2d5, 0x21d→0x257), as in units 1–4; the other differing objects are earlier units' files | `opt/build/u18-a5.log`; full-tree A5 deferred |
 | A6 | **PASS**: no non-const `static` in `adi.cpp` (only `static const char RoutineName[]`); no state kept between calls; several rotors in one instance (`multi`, `quad`) pass | `grep -n static src/modules/kokkos/src/adi-driver/adi.cpp` |
 | R3 (literal) | `0.1` passed from Fortran (`ofk_adi_cb_consts`); `twr9`/`twr10` straddle it (DP) | SP: see below |
-| Single precision | SP_RESULT | |
+| Single precision | **PASS (L0)**: `u18-omp-sp` (`-DDOUBLE_PRECISION=OFF`, targets `aerodyn_driver aerodyn_inflow_c_binding`, login node `-j2`) builds; L0 15/15 byte-identical Fortran vs C++ (`bem dbemt combined turb mhkfix mhkflt multi olaf twr9 twr10 twrneg vtk py5mw pyb1n2 pyhh`; `twr9`/`twr10` straddle the single-precision `0.1`). No pin SP tree with the driver exists, so no SP smoke vs the pin | `opt/build/u18-l0-sp.verdicts.log` |
 | Mutation check | **deferred: cluster jobs skipped by user** (`mutate.py --check`: 32 patterns, each found once) | see "Deferred" |
 | R6 r-test system gate | **deferred: cluster jobs skipped by user** | see "Deferred" |
 | P2 | not measured (decision #2: porting, not speed); S1 adds a handful of view builds and thunk calls per step | — |
@@ -121,7 +121,7 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 
 ## Bitwise claims
 
-- **A. Equality with the Fortran.** S1 has no strict/fast split. In one build, the C++ bodies give byte-identical output files, stdout and exit codes to the pin's Fortran bodies on all L0 cases. Against the plain pin tree, the overlay build in `OFK_MODE=strict` gives `.out` byte-identical from line 8, `.outb` identical after the version string, every other output file identical after masking dates and the version, and the same exit codes and screen output, on all smoke cases, including the four driver decks and the two Python cases the brief names. Single precision: deferred (build needs a cluster job).
+- **A. Equality with the Fortran.** S1 has no strict/fast split. In one build, the C++ bodies give byte-identical output files, stdout and exit codes to the pin's Fortran bodies on all L0 cases. Against the plain pin tree, the overlay build in `OFK_MODE=strict` gives `.out` byte-identical from line 8, `.outb` identical after the version string, every other output file identical after masking dates and the version, and the same exit codes and screen output, on all smoke cases, including the four driver decks and the two Python cases the brief names. Single precision: L0 byte-identical (15 cases); no SP smoke vs the pin (no pin SP driver tree).
 - **B. Reproducibility.** The two `OFK_ADI=fortran` runs of every case are byte-identical (ref/ref column). Thread counts are not relevant to S1 (serial C++; `OMP_NUM_THREADS=1` for the other units' kernels).
 
 ## Deferred: cluster jobs skipped by user
@@ -130,7 +130,7 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 |---|---|
 | Mutation check (32 mutations, `tests/adi-driver/mutate.py`; `--check` passes: every pattern found once) | `sbatch -J ofk-adi-driver-mut tests/adi-driver/mut.sbatch` |
 | A5 (full `off` tree vs pin, `.mod` and objects) | `sbatch -J ofk-adi-driver-build tests/adi-driver/build.sbatch "off:u18-off"` then `bash tests/overlay/a5.sh <pin tree> opt/build/u18-off` |
-| Single precision (build, L0 on `bem combined mhkflt twr9 twr10 py5mw`) | `sbatch -J ofk-adi-driver-build tests/adi-driver/build.sbatch "omp:u18-omp-sp" "aerodyn_driver aerodyn_inflow_c_binding"`, then `bash tests/adi-driver/l0_adi.sh opt/build/u18-omp-sp <work> bem combined mhkflt twr9 twr10 py5mw` |
+| Single-precision smoke vs a pin SP tree | `sbatch -J ofk-adi-driver-build tests/adi-driver/build.sbatch "pin:u18-pin-sp" "aerodyn_driver aerodyn_inflow_c_binding"`, then `PIN=opt/build/u18-pin-sp bash tests/adi-driver/l0_adi.sh opt/build/u18-omp-sp <work>` |
 | R6 r-test system gate (`ctest -R '^ad_|^py_ad_'` on `u18-omp`, strict and default) | full build of `u18-omp` (job above with config `omp:u18-omp`), then `ctest -R '^ad_\|^py_ad_'` in a `med` job; the full system gate runs on merged `main` later (brief) |
 
 ## Questions (conservative option taken)
@@ -140,6 +140,15 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 - **Q3** S2/S3 (C binding) need views of `AeroDyn_Inflow_C_Binding_Types` (one line in `tools/ofk-registry/regen.sh`) or one accessor thunk per module variable. The registry change is outside this brief's file list. Allow it?
 - **Q4** `AeroDyn_Driver.f90`'s `program` stays Fortran (entry point and exit-code handling through `ProgAbort`/`NormStop`).
 - **Q5** The shared pin r-test tree (`deps/openfast/reg_tests/r-test/modules/aerodyn/`) carries 20 untracked self-links `<case>/<case>` created at 20:46–20:47 today, pointing into `wt/ad-setup-linear` (not by this unit; `git -C deps/openfast/reg_tests/r-test status`). This unit did not remove them (never edit `deps/openfast`); `l0_adi.sh` skips them. Who cleans them up?
+
+## Build trees
+
+| Tree | Config | Built by | Reuse |
+|---|---|---|---|
+| `opt/build/u18-omp` | omp, DP, targets `aerodyn_driver aerodyn_inflow_c_binding` | job 3007712 (med, before the stop on cluster jobs) | safe (matches commit 494f918's sources) |
+| `opt/build/u18-off` | off, DP, same targets | login node `-j2` | safe |
+| `opt/build/u18-omp-sp` | omp, SP, same targets | login node `-j2` | safe |
+| `opt/build/main1-pin` | plain pin, DP (not this unit's; read only) | earlier | reference only, do not rebuild |
 
 ## Resume
 
