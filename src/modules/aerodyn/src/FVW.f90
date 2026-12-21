@@ -17,6 +17,10 @@ module FVW
    use FVW_VortexTools, only: tic, toc, T_Tree
    use FVW_Tests
    use AirFoilInfo
+#ifdef OPENFAST_KOKKOS
+   use iso_c_binding
+   use FVW_Views, only: ofk_views_anchor_FVW   ! OpenFAST-kokkos unit olaf-rest (S1 fvw-step-glue, type views)
+#endif
 
    IMPLICIT NONE
 
@@ -30,6 +34,10 @@ module FVW
 
    public   :: FVW_CalcOutput
    public   :: FVW_UpdateStates
+
+#ifdef OPENFAST_KOKKOS
+#include "olaf-rest/ofk_fvw_glue.inc"
+#endif
 
 contains
 
@@ -569,6 +577,10 @@ end subroutine FVW_End
 !> Loose coupling routine for solving for constraint states, integrating continuous states, and updating discrete and other states.
 !! Continuous, constraint, discrete, and other states are updated for t + Interval
 subroutine FVW_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, AFInfo, m, errStat, errMsg )
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit olaf-rest (S1 fvw-step-glue)
+   use AirfoilInfo_Views, only: ofk_afi_handle => ofk_handle
+#endif
    real(DbKi),                      intent(in   )  :: t           !< Current simulation time in seconds
    integer(IntKi),                  intent(in   )  :: n           !< Current simulation time step n = 0,1,...
    type(FVW_InputType),             intent(inout)  :: u(:)        !< Inputs at utimes (out only for mesh record-keeping in ExtrapInterp routine)
@@ -590,6 +602,17 @@ subroutine FVW_UpdateStates( t, n, u, utimes, p, x, xd, z, OtherState, AFInfo, m
    integer(IntKi) :: nP, nFWEff, nNWEff, iW
    logical :: bReevaluation
    logical :: bOverCycling
+#ifdef OPENFAST_KOKKOS
+   ! unit olaf-rest S1: this routine in C++ (olaf-rest/fvw_glue.cpp); OFK_FVWG=fortran, or arrays that are not
+   ! contiguous: the pin's body below
+   if (ofk_fvwg_enabled() /= 0 .and. is_contiguous(u) .and. is_contiguous(AFInfo) .and. size(u) >= 2 .and. &
+       size(AFInfo) >= 1) then
+      call ofk_fvwg_UpdateStates(t, n, ofk_handle(u(1)), size(u), utimes, size(utimes), ofk_handle(p), ofk_handle(x), &
+                                 ofk_handle(xd), ofk_handle(z), ofk_handle(OtherState), ofk_afi_handle(AFInfo(1)), &
+                                 size(AFInfo), ofk_handle(m), ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    if (OLAF_PROFILING) call tic('FVW_UpdateStates')
    ErrStat = ErrID_None
    ErrMsg  = ""
@@ -1490,6 +1513,10 @@ END SUBROUTINE FVW_RK4
 !! In theory, we should solve for both at the same time, or iterate between the two
 !! Here, we do it sequentially, and only once.
 subroutine FVW_CalcConstrStateResidual( t, u, p, x, xd, z_guess, OtherState, m, z_out, AFInfo, ErrStat, ErrMsg, iLabel)
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit olaf-rest (S1 fvw-step-glue)
+   use AirfoilInfo_Views, only: ofk_afi_handle => ofk_handle
+#endif
    real(DbKi),                    intent(in   )  :: t           !< Current simulation time in seconds
    type(FVW_InputType),           intent(in   )  :: u           !< Inputs at t
    type(FVW_ParameterType),       intent(in   )  :: p           !< Parameters
@@ -1506,6 +1533,15 @@ subroutine FVW_CalcConstrStateResidual( t, u, p, x, xd, z_guess, OtherState, m, 
    integer              :: iW
    integer(IntKi)       :: ErrStat2
    character(ErrMsgLen) :: ErrMsg2
+#ifdef OPENFAST_KOKKOS
+   ! unit olaf-rest S1: this routine in C++ (olaf-rest/fvw_glue.cpp), after the intent(out) deallocation of z_out
+   if (ofk_fvwg_enabled() /= 0 .and. is_contiguous(AFInfo) .and. size(AFInfo) >= 1) then
+      call ofk_fvwg_CalcConstrStateResidual(t, ofk_handle(u), ofk_handle(p), ofk_handle(x), ofk_handle(xd), &
+                                            ofk_handle(z_guess), ofk_handle(OtherState), ofk_handle(m), ofk_handle(z_out), &
+                                            ofk_afi_handle(AFInfo(1)), size(AFInfo), iLabel, ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
 
    ! Initialize ErrStat
    ErrStat = ErrID_None
@@ -1611,6 +1647,9 @@ end subroutine CalcOutputForAD
 subroutine FVW_CalcOutput(t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg)
    use VTK, only: set_vtk_coordinate_transform
    use FVW_VortexTools, only: interpextrap_cp2node
+#ifdef OPENFAST_KOKKOS
+   use FVW_Views, only: ofk_handle  ! OpenFAST-kokkos unit olaf-rest (S1 fvw-step-glue)
+#endif
    real(DbKi),                      intent(in   )  :: t           !< Current simulation time in seconds
    type(FVW_InputType),             intent(in   )  :: u           !< Inputs at Time t
    type(FVW_ParameterType),         intent(in   )  :: p           !< Parameters
@@ -1633,6 +1672,14 @@ subroutine FVW_CalcOutput(t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg)
    character(ErrMsgLen)          :: ErrMsg2
    character(*), parameter       :: RoutineName = 'FVW_CalcOutput'
    logical :: bOverCycling
+#ifdef OPENFAST_KOKKOS
+   ! unit olaf-rest S1: this routine (with CalcOutputForAD) in C++ (olaf-rest/fvw_glue.cpp); OFK_FVWG=fortran: below
+   if (ofk_fvwg_enabled() /= 0) then
+      call ofk_fvwg_CalcOutput(t, ofk_handle(u), ofk_handle(p), ofk_handle(x), ofk_handle(xd), ofk_handle(z), &
+                               ofk_handle(OtherState), ofk_handle(y), ofk_handle(m), ErrStat, ErrMsg, len(ErrMsg))
+      return
+   end if
+#endif
    if (OLAF_PROFILING) call tic('FVW_CalcOutput')
 
    ErrStat = ErrID_None
@@ -2009,4 +2056,9 @@ subroutine UA_SetGammaDyn(t, u, p, x, xd, OtherState, m, AFInfo, z, ErrStat, Err
    if(.false.) print*,u%W(1)%omega_z(1) ! unused var
 end subroutine UA_SetGammaDyn
 
+#ifdef OPENFAST_KOKKOS
+!----------------------------------------------------------------------------------------------------------------------------------
+! OpenFAST-kokkos unit olaf-rest, sub-unit S1 fvw-step-glue: the Fortran routines the C++ glue calls back.
+#include "olaf-rest/ofk_fvw_glue_thunks.inc"
+#endif
 end module FVW
