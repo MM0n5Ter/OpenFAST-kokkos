@@ -20,6 +20,7 @@ PIN=${PIN:-$T/opt/build/main1-pin}
 OMP=${OMP:-$T/opt/build/final-omp}
 REPEATS_B2=${REPEATS_B2:-5}
 REPEATS_B3=${REPEATS_B3:-3}
+SECTIONS=${SECTIONS:-b3 b1 b2 anim}
 W=$T/opt/build/bench-cpu/run-${SLURM_JOB_ID:-local}
 PY=$T/opt/venv-rtest/bin/python
 source /etc/profile.d/zz-dsai_lmod.sh >/dev/null 2>&1
@@ -34,23 +35,29 @@ RSS='import resource,subprocess,sys
 rc=subprocess.call(sys.argv[2:])
 print(sys.argv[1], "maxrss_kb=%d" % resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, file=sys.stderr)
 sys.exit(rc)'
+has() { [[ " $SECTIONS " == *" $1 "* ]]; }
 step() {  # step <name> <command...>: wall time, exit code and peak RSS of the step
   local name=$1; shift; local t0=$(date +%s)
   $PY -c "$RSS" "$name" "$@" > $W/$name.out 2> $W/$name.err
   local rc=$?
   echo "STEP $name rc=$rc wall_s=$(( $(date +%s) - t0 )) $(grep -h maxrss_kb $W/$name.err | tail -1)"
 }
+if has b3; then
 step b3 $PY phase-vi-bar/run.py $W/b3 --builds $W/builds --device cpu
 for r in $(seq 2 $REPEATS_B3); do
   mkdir -p $W/b3-$r && cp -r $W/b3/input $W/b3-$r/
   step b3-$r $PY phase-vi-bar/run.py $W/b3-$r --builds $W/builds --device cpu
 done
-step b1 $PY elliptical-wing/run.py --pin $PIN --port $OMP --out $W/b1
+fi
+has b1 && step b1 $PY elliptical-wing/run.py --pin $PIN --port $OMP --out $W/b1
+if has b2; then
 mkdir -p $W/b2 && tar -xJf cylinder/input/decks.tar.xz -C $W/b2
 for r in $(seq 1 $REPEATS_B2); do
   step b2-$r $PY cylinder/run.py $W/b2/input $W/b2/runs-$r $PIN $OMP --cpu "$CPU" --tower-backend OpenMP
 done
+fi
 # Animation frames: bar-180 as prepared by the b3 step, OLAF VTK at every OLAF step.
+if has anim; then
 for m in pin strict; do
   d=$W/anim/$m; mkdir -p $d
   cp -r $W/b3/input/BAR_Baseline $W/anim/ 2>/dev/null; cp -r $W/b3/input/bar-180/. $d/
@@ -60,4 +67,5 @@ for m in pin strict; do
   ( cd $d && export OMP_NUM_THREADS=1 OFK_MODE=strict && step anim-$m $exe/modules/aerodyn/aerodyn_driver ad_driver.dvr )
   echo "anim $m frames: $(find $d -name '*AllSeg*.vtk' | wc -l)"
 done
+fi
 echo "DONE $(date)"

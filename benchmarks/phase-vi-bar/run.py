@@ -150,5 +150,5 @@ if __name__ == "__main__":
         for n in ([] if a.device == "gpu" else [1] if a.device == "serial" else [1, 8]):
             matrix.extend([("pin", n, ""), ("omp", n, "strict"), ("omp", n, "fast")])
         if a.device in ("both", "gpu"):
-            matrix.extend([("cuda", 1, "strict"), ("cuda", 1, "fast")])
+            matrix.extend([("cuda", 8, "strict"), ("cuda", 8, "fast")])  # 8 host threads for the host-space parts
         measure(a.work, a.builds.resolve(), refs, a.device, matrix)
