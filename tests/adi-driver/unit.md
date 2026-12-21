@@ -6,7 +6,9 @@ Brief: [notes/agent-briefs/2026-12-20-adi-driver.md](../../notes/agent-briefs/20
 
 - **Analysis done** (placement note): every routine HOST, plain C++ on the type views, class B; five sub-units in the brief's order: S1 `adi` (AeroDyn_Inflow.f90), S2 `cbind-step`, S3 `cbind-init`, S4 `dvr-step`, S5 `dvr-init`.
 - **S1 `adi` ported** (CPU): `ADI_Init`, `ADI_ReInit`, `ADI_End`, `ADI_UpdateStates`, `ADI_CalcOutput`, `Init_MeshMap_For_ADI`, `Set_Inputs_For_ADI` run in C++ (`src/modules/kokkos/src/adi-driver/adi.cpp`) behind 6-line shims in the overlay `src/modules/aerodyn/src/AeroDyn_Inflow.f90`; `OFK_ADI=fortran` selects the pin's bodies. `ADI_InitInflowWind` and `concatOutputHeaders` stay Fortran (Q1, Q2). L0 and smoke vs the pin pass on the login node (below).
-- **S2–S5 not started** (budget and the user's stop on cluster jobs; S2/S3 also wait for Q3).
+- **S4 `dvr-step` ported** (CPU): `Dvr_TimeStep`, `Set_Mesh_Motion`, `Shift_ADI_Inputs`, `Dvr_CalcOutputDriver` run in C++ (`src/modules/kokkos/src/adi-driver/dvr_step.cpp`) behind shims in the overlay `src/modules/aerodyn/src/AeroDyn_Driver_Subs.f90`. `OFK_ADI=fortran` selects the pin's bodies, the same switch as S1. `Dvr_WriteOutputs`, `WrVTK_Surfaces`/`WrVTK_Lines` and `userHubMotion` stay Fortran behind thunks: they do file and screen output (A4), and no benchmark deck uses the user hub function. Gates: see "S4 gate results".
+- **S2/S3 (C binding) stopped by the user (2026-12-20)**: the benchmarks never use the C binding. Q3 was approved and S2 was drafted, but the drafts were reverted, not committed: no `regen.sh`, view or overlay change of the C binding is on the branch. The draft interface, thunks and header are in the session scratchpad only. The py_ad_* cases still run through the pin's C binding (on the S1 and S4 C++ bodies) and pass.
+- **S5 `dvr-init` not started** (time box; see Resume).
 - **Cluster jobs skipped by the user (2026-12-20)**: the mutation run, the full-tree A5, the single-precision smoke vs a pin SP tree and the r-test system gate are deferred; the commands are listed under "Deferred". No GPU work in this unit. The `off` and single-precision trees were built on the login node (`-j2`, driver and C-binding targets only).
 
 ## Files
@@ -17,7 +19,10 @@ Brief: [notes/agent-briefs/2026-12-20-adi-driver.md](../../notes/agent-briefs/20
 | `src/modules/kokkos/src/adi-driver/adi.cpp`, `adi.hpp` | the seven routines in C++ (no Kokkos), C API `ofk_adi_*` |
 | `src/modules/kokkos/src/adi-driver/ofk_adi.inc` | Fortran interfaces of the C API, `ofk_adi_consts_t`, the holder type of `u_AD(:)` |
 | `src/modules/kokkos/src/adi-driver/ofk_adi_thunks.inc` | 37 `bind(C)` thunks `ofk_adi_cb_*` (inside module `AeroDyn_Inflow`): each makes one pin call with the pin's arguments |
-| `src/modules/kokkos/ofk_kernels.cmake` | `adi.cpp` added to `ofk_kernels` |
+| `src/modules/kokkos/ofk_kernels.cmake` | `adi.cpp` and `dvr_step.cpp` added to `ofk_kernels` |
+| `src/modules/aerodyn/src/AeroDyn_Driver_Subs.f90` | S4: overlay copy of the pin. Under `#ifdef OPENFAST_KOKKOS`: module-level `use` of `iso_c_binding` and the views, the interface include, a shim in each of `Dvr_TimeStep`, `Set_Mesh_Motion`, `Shift_ADI_Inputs`, `Dvr_CalcOutputDriver`, and the thunk include |
+| `src/modules/kokkos/src/adi-driver/dvr_step.cpp` | S4: the four routines in C++ (no Kokkos), C API `ofk_dvr_*` |
+| `src/modules/kokkos/src/adi-driver/ofk_dvr.inc`, `ofk_dvr_thunks.inc` | S4: Fortran interfaces and `ofk_dvr_consts_t`; 17 `bind(C)` thunks `ofk_dvr_cb_*` inside module `AeroDyn_Driver_Subs`, one pin call each (interpTimeValue, EulerConstruct/Extract, Transfer_Point_to_Point, AD_CopyInput, Set_Inputs_For_ADI, ADI_CalcOutput/UpdateStates, SeaSt_CalcOutput, Dvr_WriteOutputs, WrVTK_*, userHubMotion, the wind setter and the unreachable `STOP`s) |
 | `tests/adi-driver/l0_adi.sh` | L0 (Fortran vs C++ in one build) and smoke (vs a pin tree), one verdict line per case |
 | `tests/adi-driver/py_run.py` | runs an r-test `py_ad_*` driver on a given `.so` and dumps all channels as raw float64 |
 | `tests/adi-driver/smoke_cmp.py` | pin-vs-port directory and stdout comparison (version banner and dates masked) |
@@ -119,6 +124,23 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 | P2 | not measured (decision #2: porting, not speed); S1 adds a handful of view builds and thunk calls per step | — |
 
 
+## S4 gate results (2026-12-20, login node; trees `u18-omp`, `u18-off`, `u18-omp-sp` rebuilt incrementally with `OFK_JOBS=2`)
+
+`OFK_ADI=fortran` now selects the pin's bodies of S1 and S4 together. So L0 compares the whole Fortran driver step and AeroDyn_Inflow against their C++ versions, in one build.
+
+| Gate | Result | Evidence / command |
+|---|---|---|
+| L0 + smoke, DP, all 28 cases | **PASS 28/28**. Byte-identical Fortran vs C++ (ref1 = ref2 as well), and identical to the pin tree `main1-pin` (`.out` from line 8, `.outb` after the version token, masked stdout). The cases include the benchmark driver decks `ellip` (ad_EllipticalWingInf_OLAF), `olaf` (ad_BAR_OLAF, full length), `mhkfix`/`mhkflt` (MHK, floating base motion from file), `bem`/`dbemt` (BEM), and `rna` (RNA motion) | `PIN=opt/build/main1-pin bash tests/adi-driver/l0_adi.sh opt/build/u18-omp opt/build/u18-l0-s4` → `opt/build/u18-l0-s4.verdicts.log` |
+| Found and fixed by L0 | The first run failed only `mhkflt`: `PtfmYaw` was -0 in Fortran and +0 in C++. The cause: gfortran's inline `matmul` starts each sum at 0, and the port's 3x3 product started at the first term. The fix starts it at 0; mhkflt then passed, and the full rerun above is with the fix | `opt/build/u18-l0-s4.try1.verdicts.log`, `u18-l0-s4.quick.log` |
+| A1 | **PASS**: `libaerodyn_driver_subs.a` off = pin (107 `_MOD_`); omp loses none and adds only `ofk_dvr_putmsg`, `ofk_dvr_seast_loc`, `ofk_dvr_consts_t`'s compiler symbols and the `AeroDyn_Driver_Views` module; `libadilib.a` and `libaerodynlib.a` as in S1 | `bash tests/adi-driver/api.sh opt/build/main1-pin opt/build/u18-off opt/build/u18-omp opt/build/u18-api-s4` |
+| A3 | **PASS**: the 3379 pin exports of `libaerodyn_inflow_c_binding.so` are all present with the same type; `ADI_C_*` 12/12; the C-binding source is the pin's (not overlaid) | same |
+| A2, A4 | **PASS**: no caller changed (`AeroDyn_Driver.f90`, `Dvr_InitCase` call the same routines). Output files, screen text and exit codes are identical to the pin (smoke) | — |
+| A5 (this unit's files) | **PASS** on `u18-off`: `aerodyn_driver_subs.mod` identical to the pin; the disassembly of `AeroDyn_Driver_Subs.f90.o` is identical (0 differing lines) | `objdump -d` of `main1-pin` vs `u18-off` |
+| Single precision | **PASS (L0) 16/16** (16 cases: `bem dbemt combined turb mhkfix mhkflt multi olaf ellip twr9 twr10 twrneg vtk py5mw pyb1n2 pyhh`), byte-identical Fortran vs C++. No pin SP tree exists, so there is no SP smoke vs the pin | `opt/build/u18-l0-sp-s4.verdicts.log` |
+| Mutation (S4), full-tree A5, r-test system gate | deferred: cluster jobs skipped by user | `sbatch tests/adi-driver/mut.sbatch` (after adding S4 mutations to `mutate.py`); full-tree A5 and r-test as under "Deferred" |
+
+S4 bitwise notes: every S4 sum, product and kind conversion follows the pin's evaluation order and kinds. Examples: `(freq*amp)` in ReKi times `cos` in DbKi; the rate updates `RotationVel + Orientation(row,:)*rate` summed in R8Ki and then rounded to ReKi; `MODULO` done the gfortran way (fmod, shift into the sign of p, zero takes the sign of p); `real(dT*(nt-1)*rotSpeed, ReKi)*R2D`. EulerConstruct and EulerExtract are called through thunks, so their R4/R8 generic resolution is the pin's. R2D, D2R and RPS2RPM come from the NWTC module variables.
+
 ## Bitwise claims
 
 - **A. Equality with the Fortran.** S1 has no strict/fast split. In one build, the C++ bodies give byte-identical output files, stdout and exit codes to the pin's Fortran bodies on all L0 cases. Against the plain pin tree, the overlay build in `OFK_MODE=strict` gives `.out` byte-identical from line 8, `.outb` identical after the version string, every other output file identical after masking dates and the version, and the same exit codes and screen output, on all smoke cases, including the four driver decks and the two Python cases the brief names. Single precision: L0 byte-identical (15 cases); no SP smoke vs the pin (no pin SP driver tree).
@@ -145,11 +167,22 @@ Masks used against the pin (`smoke_cmp.py`), all run-volatile or build-identity 
 
 | Tree | Config | Built by | Reuse |
 |---|---|---|---|
-| `opt/build/u18-omp` | omp, DP, targets `aerodyn_driver aerodyn_inflow_c_binding` | job 3007712 (med, before the stop on cluster jobs) | safe (matches commit 494f918's sources) |
-| `opt/build/u18-off` | off, DP, same targets | login node `-j2` | safe |
-| `opt/build/u18-omp-sp` | omp, SP, same targets | login node `-j2` | safe |
+| `opt/build/u18-omp` | omp, DP, targets `aerodyn_driver aerodyn_inflow_c_binding` | job 3007712, then incremental on the login node (`OFK_JOBS=2`) for S4 | safe (matches the S4 commit's sources) |
+| `opt/build/u18-off` | off, DP, same targets | login node `-j2`, incremental for S4 | safe |
+| `opt/build/u18-omp-sp` | omp, SP, same targets | login node `-j2`, incremental for S4 | safe |
 | `opt/build/main1-pin` | plain pin, DP (not this unit's; read only) | earlier | reference only, do not rebuild |
 
 ## Resume
 
-Next: S2 `cbind-step` after Q3 (views of the C-binding types), then S3, S4 `dvr-step`, S5 `dvr-init`, in the placement note's order; the deferred S1 gates above when cluster jobs are allowed again.
+Done: S1 `adi` and S4 `dvr-step`, both with gates passing on the login node. S2/S3 (C binding) are stopped by the user: the benchmarks never use the C binding.
+
+Next, in order (benchmark path first; the user's plan of 2026-12-20):
+1. **S5 `dvr-init`** (once per run or case; placement note §S5). Suggested cut, smallest first:
+   - `Init_Meshes` (:615-718): arithmetic on point-mesh positions and orientations. `matmul(transpose(R), v)` is mixed R8Ki/ReKi; each sum starts at 0, as in S4. `CreateInputPointMesh`, `MeshMapCreate`, the two `allocate`s and the list-directed `print*` block stay behind thunks (A4).
+   - Then `Dvr_InitCase` (:143-308) and `Init_ADI_ForDriver` (:447-612): control flow.
+   - Then `Dvr_InitializeDriverOutputs` (:1553-1639) and `setVTKParameters` (:1778-1920).
+   - `Dvr_ReadInputFile`, `ValidateInputs` and `Dvr_InitializeOutputs` parse input or write file headers: keep them Fortran, or port them last.
+   Use the same pattern: `ofk_dvr_*` entries, thunks in `ofk_dvr_thunks.inc`, the `OFK_ADI=fortran` switch, and L0 on all 28 cases.
+2. The S4 leftovers: `Dvr_WriteOutputs`, `WrVTK_*` and `userHubMotion` (output and user code; not needed for the benchmarks' arithmetic).
+3. S2/S3 (C binding) only if the user brings them back. Q3 is approved; the drafts of `ofk_adic.inc`, `ofk_adic_thunks.inc` and `adic.hpp` were not committed.
+4. Deferred cluster gates (mutation with S4 mutations added, full-tree A5, r-test system gate), when cluster jobs are allowed again.
