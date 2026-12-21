@@ -16,7 +16,7 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 |---|---|
 | Type views (decision #17) | done on `main`: generator, 9 modules / 140 types / 1,541 fields, round-trip test (`notes/types-views.md`). First user: unit `ad-glue` |
 | Per-step glue of `AeroDyn.f90` on the views (unit `ad-glue`) | done on the CPU: 7 routines in plain C++, 33/33 cases byte-identical to the Fortran glue, 21/21 mutations caught (`tests/ad-glue/unit.md`). CUDA trees and the full regression not run |
-| Apply `src/modules/Aero_Dyn_Setup_Linear/patches/job1-AeroDyn.patch` to the overlay | partly done on `ofk/ad-setup-linear` (2026-12-20). The patches are **not** against the pin (pre-GS OpenFAST); 19 routines whose base equals the pin applied, 2 kept from main, 14 need the C++ regenerated (`tests/ad-setup-linear/unit.md` §1) |
+| Apply `src/modules/Aero_Dyn_Setup_Linear/patches/job1-AeroDyn.patch` to the overlay | phase 2 on `ofk/ad-setup-linear` (2026-12-20): 28 routines applied (19 phase 1 + 9 setup routines hand-extended to the pin, GS included); 2 kept from main; 5 Jacobian routines deferred (off the benchmark path; C++ already extended, overlay Fortran saved as `tests/ad-setup-linear/phase2-jacobians-deferred.patch`) (`tests/ad-setup-linear/unit.md` §6) |
 | One layout and one build configuration for every port | not started. AeroAcoustics is in its own folder, AirfoilInfo is opt-in through `tests/airfoilinfo/overlay.cmake`, the setup port is patches |
 | System gates on the merged tree | partial: one `omp` build and 31/32 AeroDyn, UA and OLAF ctest cases on 2026-12-15; the full gate set has not been run |
 
@@ -31,8 +31,8 @@ Integration branch: `main`. `unit5-aerodyn-step` and `codex/airfoilinfo` (which 
 | Buoyancy, added mass | `RotCalcBuoyantLoads`, `RotCalcAddedMassInertiaLoads` | 525 | Kokkos (host) | done | `mhk-loads` |
 | Rotor outputs | `SetOutputsFromBEMT/FVW`, nacelle drag, tail fin, mesh orientation | 560–780 | Kokkos (host) | done | `rotor-outputs` |
 | Per-step glue | `AD_CalcOutput`, `RotCalcOutput`, `RotWriteOutputs`, `SetInputs`, state residuals and derivatives (`RotCavtCrit` is in `rotor-outputs`) | 550 | plain C++ on the type views | done | `ad-glue` |
-| Setup, validation, init | `AD_Init`, `Init_*`, `SetParameters`, `ValidateInputData`, `AD_End` | 3,060 | plain C++ | partly applied on `ofk/ad-setup-linear` (2026-12-20): 15 of 25 setup routines (2 more kept from main); `AD_Init`, `Init_MiscVars/y/u/RotInflow`, `SetParameters`, `ValidateInputData`, `ParsePrimaryFileInfo` not applied (C++ translated from a pre-pin OpenFAST without GS); smoke byte-identical, init dump partial | `tests/ad-setup-linear/unit.md` |
-| Linearization | `AD_InitVars`, `*Jacobian*`, `Compute_dX/dY` | 1,160 | plain C++ | partly applied (2026-12-20): `AD_JacobianPDiscState`, `AD_VarsPackExtInput`, `Compute_dY/dX`; `AD_InitVars` and the `*Jacobian*` P-input/cont/constr routines not applied (pre-pin base); 4 linearization r-tests give the pin's `.lin` | `tests/ad-setup-linear/unit.md` |
+| Setup, validation, init | `AD_Init`, `Init_*`, `SetParameters`, `ValidateInputData`, `AD_End` | 3,060 | plain C++ | applied on `ofk/ad-setup-linear` (phase 2, 2026-12-20): all setup routines incl. `AD_Init`, `Init_MiscVars/y/u/RotInflow`, `SetParameters`, `ValidateInputData`, `ParsePrimaryFileInfo` (hand-extended to the pin, GS included); smoke byte-identical incl. GS and benchmark cases; error paths 18/18; init dump p/x/xd/z/OtherState/InitOut bitwise, u/y/m slots open | `tests/ad-setup-linear/unit.md` |
+| Linearization | `AD_InitVars`, `*Jacobian*`, `Compute_dX/dY` | 1,160 | plain C++ | partly applied: `AD_InitVars` (phase 2), `AD_JacobianPDiscState`, `AD_VarsPackExtInput`, `Compute_dY/dX`; `AD_JacobianPInput/PContState/PConstrState` + `Rot*` deferred (off the benchmark path, C++ ready); linearization r-tests give the pin's `.lin` | `tests/ad-setup-linear/unit.md` |
 
 ## Rest of the module (78.9k lines in total)
 
