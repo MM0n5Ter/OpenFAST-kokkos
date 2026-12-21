@@ -1,0 +1,1218 @@
+--- src/modules/aerodyn/src/AeroDyn.f90	2026-12-20 23:24:49.731529078 -0500
++++ src/modules/aerodyn/src/AeroDyn.f90	2026-12-20 23:24:49.666232755 -0500
+@@ -12635,6 +12635,269 @@
+ !----------------------------------------------------------------------------------------------------------------------------------
+ !> Routine to compute the Jacobians of the output (Y), continuous- (X), discrete- (Xd), and constraint-state (Z) functions
+ !! with respect to the inputs (u). The partial derivatives dY/du, dX/du, dXd/du, and dZ/du are returned.
++#ifdef OPENFAST_KOKKOS
++! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
++SUBROUTINE AD_JacobianPInput(Vars, iRotor, t, u_AD, p_AD, x_AD, xd_AD, z_AD, OtherState_AD, y_AD, m_AD, ErrStat, ErrMsg, dYdu, dXdu, dXddu, dZdu)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++USE IfW_FlowField, ONLY: FlowFieldType, UniformField_InterpLinear
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(INOUT) :: u_AD
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x_AD
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd_AD
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z_AD
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState_AD
++TYPE(AD_OutputType), INTENT(INOUT) :: y_AD
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdu(:, :)
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPInput'
++INTEGER, PARAMETER :: indx = 1
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++TYPE(RotOtherStateType) :: OtherState_copy
++INTEGER(KIND = IntKi) :: i, j, col, StartNode
++INTEGER(KIND = IntKi) :: iVarHWindSpeed, iVarPLexp, iVarPropagationDir
++TYPE(UniformField_Interp) :: UF_op
++TYPE(FlowFieldType), TARGET :: FF_perturb
++TYPE(FlowFieldType), POINTER :: FF_ptr
++TYPE(RotInflowType) :: RotInflow_perturb
++TYPE(ElemInflowType) :: GSInflow_perturb
++integer(c_int) :: j2_status
++j2_status = j2_execute(34, c_funloc(j2_dispatch_34))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_34(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_load(j2_sink, ErrID_None)
++case(2)
++call j2_store(ErrStat, j2_sink)
++case(3)
++call j2_store(ErrMsg, j2_sink)
++case(4)
++call j2_store(StartNode, j2_sink)
++case(5)
++call j2_store(iVarHWindSpeed, j2_sink)
++case(6)
++call j2_store(iVarPLexp, j2_sink)
++case(7)
++call j2_store(iVarPropagationDir, j2_sink)
++case(8)
++call j2_load(j2_sink, SIZE(Vars % u))
++case(9)
++call j2_store(i, j2_sink)
++case(10)
++call j2_load(j2_sink, Vars % u(i) % DL % Num)
++case(11)
++call j2_load(j2_sink, AD_u_HWindSpeed)
++case(12)
++call j2_load(j2_sink, i)
++case(13)
++call j2_load(j2_sink, AD_u_PLexp)
++case(14)
++call j2_load(j2_sink, AD_u_PropagationDir)
++case(15)
++CALL AD_CalcWind_Rotor(t, u_AD % rotors(iRotor), p_AD % FlowField, p_AD % rotors(iRotor), p_AD, m_AD, m_AD % Inflow(1) % RotInflow(iRotor), StartNode, ErrStat, ErrMsg)
++case(16)
++call j2_load(j2_sink, ErrStat)
++case(17)
++call j2_load(j2_sink, AbortErrLev)
++case(18)
++call j2_load(j2_sink, iVarHWindSpeed)
++case(19)
++call j2_load(j2_sink, iVarPLexp)
++case(20)
++call j2_load(j2_sink, iVarPropagationDir)
++case(21)
++CALL ifw_flowfield_copyflowfieldtype(p_ad % flowfield, ff_perturb, mesh_newcopy, errstat2, errmsg2)
++case(22)
++call j2_load(j2_sink, j2_AeroDyn_AD_JacobianPInput_Failed(vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb, gsinflow_perturb=gsinflow_perturb))
++case(23)
++FF_ptr => FF_perturb
++case(24)
++FF_ptr => p_AD % FlowField
++case(25)
++call j2_load(j2_sink, p_AD % rotors(iRotor) % DBEMT_Mod)
++case(26)
++call j2_load(j2_sink, DBEMT_frozen)
++case(27)
++CALL setinputs(t, p_AD % rotors(iRotor), p_ad, u_AD % rotors(iRotor), m_AD % Inflow(1) % RotInflow(iRotor), m_AD % Inflow(1) % GSInflow, m_AD % rotors(iRotor), indx, errstat2, errmsg2)
++case(28)
++CALL computeFrozenWake(m_AD % rotors(iRotor) % BEMT_u(indx), p_AD % rotors(iRotor) % BEMT, m_AD % rotors(iRotor) % BEMT_y, m_AD % rotors(iRotor) % BEMT)
++case(29)
++call j2_store(m_AD % rotors(iRotor) % BEMT % UseFrozenWake, j2_sink)
++case(30)
++CALL ad_copyrotcontinuousstatetype(x_AD % rotors(iRotor), m_AD % rotors(iRotor) % x_init, mesh_updatecopy, errstat2, errmsg2)
++case(31)
++CALL ad_copyrototherstatetype(OtherState_AD % rotors(iRotor), m_AD % rotors(iRotor) % otherstate_init, mesh_updatecopy, errstat2, errmsg2)
++case(32)
++CALL ad_copyinput(u_ad, m_ad % u_perturb, mesh_updatecopy, errstat2, errmsg2)
++case(33)
++call j2_load(j2_sink, p_AD % Wake_Mod)
++case(34)
++call j2_load(j2_sink, WakeMod_FVW)
++case(35)
++call j2_load(j2_sink, OtherState_AD % rotors(iRotor) % BEMT % nodesInitialized)
++case(36)
++CALL setinputs(t, p_AD % rotors(iRotor), p_ad, u_AD % rotors(iRotor), m_AD % Inflow(1) % RotInflow(iRotor), m_AD % Inflow(1) % GSInflow, m_AD % rotors(iRotor), indx, errstat2, errmsg2)
++case(37)
++CALL bemt_initstates(t, m_AD % rotors(iRotor) % bemt_u(indx), p_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % x_init % bemt, xd_AD % rotors(iRotor) % bemt, z_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % otherstate_init % bemt, m_AD % rotors(iRotor) % bemt, p_ad % afi, errstat2, errmsg2)
++case(38)
++CALL ad_copyrotinputtype(u_AD % rotors(iRotor), m_AD % u_perturb % rotors(iRotor), mesh_updatecopy, errstat2, errmsg2)
++case(39)
++CALL AD_VarsPackInput(Vars, u_AD % rotors(iRotor), m_AD % rotors(iRotor) % Jac % u)
++case(40)
++call j2_load(j2_sink, PRESENT(dYdu))
++case(41)
++call j2_load(j2_sink, ALLOCATED(dYdu))
++case(42)
++CALL allocary(dydu, vars % ny, vars % nu, 'dYdu', errstat2, errmsg2)
++case(43)
++CALL ad_copyrotinflowtype(m_AD % Inflow(1) % RotInflow(iRotor), rotinflow_perturb, mesh_newcopy, errstat2, errmsg2)
++case(44)
++call j2_load(j2_sink, Vars % u(i) % Num)
++case(45)
++call j2_store(j, j2_sink)
++case(46)
++CALL ad_copyrotconstraintstatetype(z_AD % rotors(iRotor), m_AD % rotors(iRotor) % z_lin, mesh_updatecopy, errstat2, errmsg2)
++case(47)
++CALL ad_copyrototherstatetype(m_AD % rotors(iRotor) % otherstate_init, m_AD % rotors(iRotor) % otherstate_jac, mesh_updatecopy, errstat2, errmsg2)
++case(48)
++CALL MV_Perturb(Vars % u(i), j, 1, m_AD % rotors(iRotor) % Jac % u, m_AD % rotors(iRotor) % Jac % u_perturb)
++case(49)
++CALL AD_VarsUnpackInput(Vars, m_AD % rotors(iRotor) % Jac % u_perturb, m_AD % u_perturb % rotors(iRotor))
++case(50)
++call j2_load(j2_sink, ASSOCIATED(FF_ptr, FF_perturb))
++case(51)
++CALL j2_AeroDyn_AD_JacobianPInput_PerturbFlowField(Vars % u(i), p_AD % FlowField, 1, FF_ptr, vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb)
++case(52)
++CALL ad_calcwind_rotor(t, m_AD % u_perturb % rotors(iRotor), ff_ptr, p_AD % rotors(iRotor), p_ad, m_ad, rotinflow_perturb, startnode, errstat2, errmsg2)
++case(53)
++CALL setinputs(t, p_AD % rotors(iRotor), p_ad, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, m_AD % rotors(iRotor), indx, errstat2, errmsg2)
++case(54)
++CALL updatephi(m_AD % rotors(iRotor) % bemt_u(indx), p_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % z_lin % bemt % phi, p_ad % afi, m_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % otherstate_jac % bemt % validphi, errstat2, errmsg2)
++case(55)
++CALL rotcalcoutput(t, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, p_AD % rotors(iRotor), p_ad, m_AD % rotors(iRotor) % x_init, xd_AD % rotors(iRotor), m_AD % rotors(iRotor) % z_lin, m_AD % rotors(iRotor) % otherstate_jac, m_AD % y_lin % rotors(iRotor), m_AD % rotors(iRotor), m_ad, irotor, errstat2, errmsg2)
++case(56)
++CALL setinputsforfvw(p_ad, m_ad % u_perturb, 1, m_ad, errstat2, errmsg2)
++case(57)
++CALL fvw_calcoutput(t, m_ad % fvw_u(1), p_ad % fvw, x_ad % fvw, xd_ad % fvw, z_ad % fvw, otherstate_ad % fvw, m_ad % fvw_y, m_ad % fvw, errstat2, errmsg2)
++case(58)
++CALL setoutputsfromfvw(t, m_ad % u_perturb, p_ad, otherstate_ad, x_ad, xd_ad, m_ad, m_ad % y_lin, errstat2, errmsg2)
++case(59)
++CALL AD_VarsPackOutput(Vars, m_AD % y_lin % rotors(iRotor), m_AD % rotors(iRotor) % Jac % y_pos)
++case(60)
++CALL ad_copyrotconstraintstatetype(z_AD % rotors(iRotor), m_AD % rotors(iRotor) % z_lin, mesh_updatecopy, errstat2, errmsg2)
++case(61)
++CALL ad_copyrototherstatetype(m_AD % rotors(iRotor) % otherstate_init, m_AD % rotors(iRotor) % otherstate_jac, mesh_updatecopy, errstat2, errmsg2)
++case(62)
++CALL MV_Perturb(Vars % u(i), j, - 1, m_AD % rotors(iRotor) % Jac % u, m_AD % rotors(iRotor) % Jac % u_perturb)
++case(63)
++CALL AD_VarsUnpackInput(Vars, m_AD % rotors(iRotor) % Jac % u_perturb, m_AD % u_perturb % rotors(iRotor))
++case(64)
++CALL j2_AeroDyn_AD_JacobianPInput_PerturbFlowField(Vars % u(i), p_AD % FlowField, - 1, FF_ptr, vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb)
++case(65)
++CALL ad_calcwind_rotor(t, m_AD % u_perturb % rotors(iRotor), ff_ptr, p_AD % rotors(iRotor), p_ad, m_ad, rotinflow_perturb, startnode, errstat2, errmsg2)
++case(66)
++CALL setinputs(t, p_AD % rotors(iRotor), p_ad, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, m_AD % rotors(iRotor), indx, errstat2, errmsg2)
++case(67)
++CALL updatephi(m_AD % rotors(iRotor) % bemt_u(indx), p_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % z_lin % bemt % phi, p_ad % afi, m_AD % rotors(iRotor) % bemt, m_AD % rotors(iRotor) % otherstate_jac % bemt % validphi, errstat2, errmsg2)
++case(68)
++CALL rotcalcoutput(t, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, p_AD % rotors(iRotor), p_ad, m_AD % rotors(iRotor) % x_init, xd_AD % rotors(iRotor), m_AD % rotors(iRotor) % z_lin, m_AD % rotors(iRotor) % otherstate_jac, m_AD % y_lin % rotors(iRotor), m_AD % rotors(iRotor), m_ad, irotor, errstat2, errmsg2)
++case(69)
++CALL setinputsforfvw(p_ad, m_ad % u_perturb, 1, m_ad, errstat2, errmsg2)
++case(70)
++CALL fvw_calcoutput(t, m_ad % fvw_u(1), p_ad % fvw, x_ad % fvw, xd_ad % fvw, z_ad % fvw, otherstate_ad % fvw, m_ad % fvw_y, m_ad % fvw, errstat2, errmsg2)
++case(71)
++CALL setoutputsfromfvw(t, m_ad % u_perturb, p_ad, otherstate_ad, x_ad, xd_ad, m_ad, m_ad % y_lin, errstat2, errmsg2)
++case(72)
++CALL AD_VarsPackOutput(Vars, m_AD % y_lin % rotors(iRotor), m_AD % rotors(iRotor) % Jac % y_neg)
++case(73)
++call j2_load(j2_sink, Vars % u(i) % iLoc(1))
++case(74)
++call j2_load(j2_sink, j)
++case(75)
++call j2_store(col, j2_sink)
++case(76)
++CALL MV_ComputeCentralDiff(Vars % y, Vars % u(i) % Perturb, m_AD % rotors(iRotor) % Jac % y_pos, m_AD % rotors(iRotor) % Jac % y_neg, dYdu(:, col))
++case(77)
++call j2_load(j2_sink, PRESENT(dXdu))
++case(78)
++call j2_load(j2_sink, Vars % Nx)
++case(79)
++call j2_load(j2_sink, ALLOCATED(dXdu))
++case(80)
++CALL allocary(dxdu, m_AD % rotors(iRotor) % jac % nx, m_AD % rotors(iRotor) % jac % nu, 'dXdu', errstat2, errmsg2)
++case(81)
++CALL SetErrStat(ErrID_Fatal, "dXdu linearization is not supported for FVW model", ErrStat, ErrMsg, RoutineName)
++case(82)
++CALL MV_Perturb(Vars % u(i), j, 1, m_AD % rotors(iRotor) % Jac % u, m_AD % rotors(iRotor) % Jac % u_perturb)
++case(83)
++CALL AD_VarsUnpackInput(Vars, m_AD % rotors(iRotor) % Jac % u_perturb, m_AD % u_perturb % rotors(iRotor))
++case(84)
++CALL j2_AeroDyn_AD_JacobianPInput_PerturbFlowField(Vars % u(i), p_AD % FlowField, 1, FF_ptr, vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb)
++case(85)
++CALL ad_calcwind_rotor(t, m_AD % u_perturb % rotors(iRotor), ff_ptr, p_AD % rotors(iRotor), p_ad, m_ad, rotinflow_perturb, startnode, errstat2, errmsg2)
++case(86)
++CALL rotcalccontstatederiv(t, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, p_AD % rotors(iRotor), p_ad, m_AD % rotors(iRotor) % x_init, xd_AD % rotors(iRotor), z_AD % rotors(iRotor), m_AD % rotors(iRotor) % otherstate_init, m_AD % rotors(iRotor), m_AD % rotors(iRotor) % dxdt_lin, errstat2, errmsg2)
++case(87)
++CALL AD_VarsPackContState(Vars, m_AD % rotors(iRotor) % dxdt_lin, m_AD % rotors(iRotor) % Jac % x_pos)
++case(88)
++CALL MV_Perturb(Vars % u(i), j, - 1, m_AD % rotors(iRotor) % Jac % u, m_AD % rotors(iRotor) % Jac % u_perturb)
++case(89)
++CALL AD_VarsUnpackInput(Vars, m_AD % rotors(iRotor) % Jac % u_perturb, m_AD % u_perturb % rotors(iRotor))
++case(90)
++CALL j2_AeroDyn_AD_JacobianPInput_PerturbFlowField(Vars % u(i), p_AD % FlowField, - 1, FF_ptr, vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb)
++case(91)
++CALL ad_calcwind_rotor(t, m_AD % u_perturb % rotors(iRotor), ff_ptr, p_AD % rotors(iRotor), p_ad, m_ad, rotinflow_perturb, startnode, errstat2, errmsg2)
++case(92)
++CALL rotcalccontstatederiv(t, m_AD % u_perturb % rotors(iRotor), rotinflow_perturb, gsinflow_perturb, p_AD % rotors(iRotor), p_ad, m_AD % rotors(iRotor) % x_init, xd_AD % rotors(iRotor), z_AD % rotors(iRotor), m_AD % rotors(iRotor) % otherstate_init, m_AD % rotors(iRotor), m_AD % rotors(iRotor) % dxdt_lin, errstat2, errmsg2)
++case(93)
++CALL AD_VarsPackContState(Vars, m_AD % rotors(iRotor) % dxdt_lin, m_AD % rotors(iRotor) % Jac % x_neg)
++case(94)
++call j2_load(j2_sink, m_AD % rotors(iRotor) % Jac % x_pos)
++case(95)
++call j2_load(j2_sink, m_AD % rotors(iRotor) % Jac % x_neg)
++case(96)
++call j2_load(j2_sink, Vars % u(i) % Perturb)
++case(97)
++call j2_store(dXdu(:, col), j2_sink)
++case(98)
++call j2_load(j2_sink, PRESENT(dXddu))
++case(99)
++call j2_load(j2_sink, ALLOCATED(dXddu))
++case(100)
++DEALLOCATE(dXddu)
++case(101)
++call j2_load(j2_sink, PRESENT(dZdu))
++case(102)
++call j2_load(j2_sink, ALLOCATED(dZdu))
++case(103)
++DEALLOCATE(dZdu)
++case(104)
++CALL j2_AeroDyn_AD_JacobianPInput_cleanup(vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb, gsinflow_perturb=gsinflow_perturb)
++case(105)
++CALL AD_CalcWind_GS(t, u_AD % rotors(iRotor), p_AD % FlowField, p_AD % GS, p_AD, m_AD, m_AD % Inflow(1) % GSInflow, StartNode, ErrStat, ErrMsg)
++case(106)
++CALL AD_CopyElemInflowType(m_AD % Inflow(1) % GSInflow, GSInflow_perturb, MESH_NEWCOPY, ErrStat2, ErrMsg2)
++case(107)
++CALL AD_CalcWind_GS(t, m_AD % u_perturb % rotors(iRotor), FF_ptr, p_AD % GS, p_AD, m_AD, GSInflow_perturb, StartNode, ErrStat2, ErrMsg2)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_34
++end subroutine AD_JacobianPInput
++#else
+ SUBROUTINE AD_JacobianPInput(Vars, iRotor, t, u_AD, p_AD, x_AD, xd_AD, z_AD, OtherState_AD, y_AD, m_AD, ErrStat, ErrMsg, dYdu, dXdu, dXddu, dZdu)
+    use IfW_FlowField, only: FlowFieldType, UniformField_InterpLinear
+ 
+@@ -12915,9 +13178,59 @@
+       m_AD%rotors(iRotor)%BEMT%UseFrozenWake = .false.
+    end subroutine cleanup
+ end subroutine
++#endif
+ 
+ !> Routine to compute the Jacobians of the output (Y), continuous- (X), discrete- (Xd), and constraint-state (Z) functions
+ !! with respect to the continuous states (x). The partial derivatives dY/dx, dX/dx, dXd/dx, and dZ/dx are returned.
++#ifdef OPENFAST_KOKKOS
++! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
++SUBROUTINE AD_JacobianPContState(Vars, iRotor, t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(IN) :: u
++TYPE(AD_ParameterType), INTENT(IN) :: p
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState
++TYPE(AD_OutputType), INTENT(INOUT) :: y
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m
++INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdx(:, :)
++INTEGER(KIND = IntKi) :: StartNode
++integer(c_int) :: j2_status
++j2_status = j2_execute(38, c_funloc(j2_dispatch_38))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_38(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_store(StartNode, j2_sink)
++case(2)
++CALL AD_CalcWind_Rotor(t, u % rotors(iRotor), p % FlowField, p % rotors(iRotor), p, m, m % Inflow(1) % RotInflow(iRotor), StartNode, ErrStat, ErrMsg)
++case(3)
++call j2_load(j2_sink, ErrStat)
++case(4)
++call j2_load(j2_sink, AbortErrLev)
++case(5)
++CALL RotJacobianPContState(Vars, iRotor, t, u % rotors(iRotor), m % Inflow(1) % RotInflow(iRotor), m % Inflow(1) % GSInflow, p % rotors(iRotor), p, x % rotors(iRotor), xd % rotors(iRotor), z % rotors(iRotor), OtherState % rotors(iRotor), y % rotors(iRotor), m % rotors(iRotor), m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
++case(6)
++CALL AD_CalcWind_GS(t, u % rotors(1), p % FlowField, p % GS, p, m, m % Inflow(1) % GSInflow, StartNode, ErrStat, ErrMsg)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_38
++end subroutine AD_JacobianPContState
++#else
+ SUBROUTINE AD_JacobianPContState(Vars, iRotor, t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
+ !..................................................................................................................................
+ 
+@@ -12959,10 +13272,162 @@
+    call RotJacobianPContState(Vars, iRotor, t, u%rotors(iRotor), m%Inflow(1)%RotInflow(iRotor), m%Inflow(1)%GSInflow, p%rotors(iRotor), p, x%rotors(iRotor), xd%rotors(iRotor), z%rotors(iRotor), OtherState%rotors(iRotor), y%rotors(iRotor), m%rotors(iRotor), m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
+ 
+ END SUBROUTINE AD_JacobianPContState
++#endif
+ 
+ !----------------------------------------------------------------------------------------------------------------------------------
+ !> Routine to compute the Jacobians of the output (Y), continuous- (X), discrete- (Xd), and constraint-state (Z) functions
+ !! with respect to the continuous states (x). The partial derivatives dY/dx, dX/dx, dXd/dx, and dZ/dx are returned.
++#ifdef OPENFAST_KOKKOS
++! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
++SUBROUTINE RotJacobianPContState(Vars, iRotor, t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, OtherState, y, m, m_AD, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(ElemInflowType), INTENT(IN) :: GSInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdx(:, :)
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPContState'
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++INTEGER, PARAMETER :: indx = 1
++INTEGER(KIND = IntKi) :: i, j, col
++integer(c_int) :: j2_status
++j2_status = j2_execute(39, c_funloc(j2_dispatch_39))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_39(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_load(j2_sink, ErrID_None)
++case(2)
++call j2_store(ErrStat, j2_sink)
++case(3)
++call j2_store(ErrMsg, j2_sink)
++case(4)
++call j2_load(j2_sink, p % DBEMT_Mod)
++case(5)
++call j2_load(j2_sink, DBEMT_frozen)
++case(6)
++CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
++case(7)
++call j2_load(j2_sink, j2_AeroDyn_RotJacobianPContState_Failed(vars=vars, irotor=irotor, t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydx=dydx, dxdx=dxdx, dxddx=dxddx, dzdx=dzdx, errstat2=errstat2, errmsg2=errmsg2, i=i, j=j, col=col))
++case(8)
++CALL computeFrozenWake(m % BEMT_u(indx), p % BEMT, m % BEMT_y, m % BEMT)
++case(9)
++call j2_store(m % BEMT % UseFrozenWake, j2_sink)
++case(10)
++CALL ad_copyrotcontinuousstatetype(x, m % x_init, mesh_updatecopy, errstat2, errmsg2)
++case(11)
++CALL ad_copyrototherstatetype(otherstate, m % otherstate_init, mesh_updatecopy, errstat2, errmsg2)
++case(12)
++call j2_load(j2_sink, OtherState % BEMT % nodesInitialized)
++case(13)
++CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
++case(14)
++CALL bemt_initstates(t, m % bemt_u(indx), p % bemt, m % x_init % bemt, xd % bemt, z % bemt, m % otherstate_init % bemt, m % bemt, p_ad % afi, errstat2, errmsg2)
++case(15)
++CALL ad_copyrotcontinuousstatetype(m % x_init, m % x_perturb, mesh_updatecopy, errstat2, errmsg2)
++case(16)
++CALL AD_VarsPackContState(Vars, m % x_init, m % Jac % x)
++case(17)
++call j2_load(j2_sink, PRESENT(dYdx))
++case(18)
++call j2_load(j2_sink, ALLOCATED(dYdx))
++case(19)
++CALL allocary(dydx, m % jac % ny, m % jac % nx, 'dYdx', errstat2, errmsg2)
++case(20)
++call j2_load(j2_sink, SIZE(Vars % x))
++case(21)
++call j2_store(i, j2_sink)
++case(22)
++call j2_load(j2_sink, Vars % x(i) % Num)
++case(23)
++call j2_store(j, j2_sink)
++case(24)
++CALL MV_Perturb(Vars % x(i), j, 1, m % Jac % x, m % Jac % x_perturb)
++case(25)
++CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
++case(26)
++CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
++case(27)
++CALL AD_VarsPackOutput(Vars, m % y_lin, m % Jac % y_pos)
++case(28)
++CALL MV_Perturb(Vars % x(i), j, - 1, m % Jac % x, m % Jac % x_perturb)
++case(29)
++CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
++case(30)
++CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
++case(31)
++CALL AD_VarsPackOutput(Vars, m % y_lin, m % Jac % y_neg)
++case(32)
++call j2_load(j2_sink, Vars % x(i) % iLoc(1))
++case(33)
++call j2_load(j2_sink, j)
++case(34)
++call j2_store(col, j2_sink)
++case(35)
++CALL MV_ComputeCentralDiff(Vars % y, Vars % x(i) % Perturb, m % Jac % y_pos, m % Jac % y_neg, dYdx(:, col))
++case(36)
++call j2_load(j2_sink, PRESENT(dXdx))
++case(37)
++call j2_load(j2_sink, ALLOCATED(dXdx))
++case(38)
++CALL allocary(dxdx, m % jac % nx, m % jac % nx, 'dXdx', errstat2, errmsg2)
++case(39)
++CALL MV_Perturb(Vars % x(i), j, 1, m % Jac % x, m % Jac % x_perturb)
++case(40)
++CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
++case(41)
++CALL rotcalccontstatederiv(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
++case(42)
++CALL AD_VarsPackContState(Vars, m % dxdt_lin, m % Jac % x_pos)
++case(43)
++CALL MV_Perturb(Vars % x(i), j, - 1, m % Jac % x, m % Jac % x_perturb)
++case(44)
++CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
++case(45)
++CALL rotcalccontstatederiv(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
++case(46)
++CALL AD_VarsPackContState(Vars, m % dxdt_lin, m % Jac % x_neg)
++case(47)
++call j2_load(j2_sink, m % Jac % x_pos)
++case(48)
++call j2_load(j2_sink, m % Jac % x_neg)
++case(49)
++call j2_load(j2_sink, Vars % x(i) % Perturb)
++case(50)
++call j2_store(dXdx(:, col), j2_sink)
++case(51)
++call j2_load(j2_sink, PRESENT(dXddx))
++case(52)
++call j2_load(j2_sink, PRESENT(dZdx))
++case(53)
++CALL j2_AeroDyn_RotJacobianPContState_cleanup(vars=vars, irotor=irotor, t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydx=dydx, dxdx=dxdx, dxddx=dxddx, dzdx=dzdx, errstat2=errstat2, errmsg2=errmsg2, i=i, j=j, col=col)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_39
++end subroutine RotJacobianPContState
++#else
+ SUBROUTINE RotJacobianPContState(Vars, iRotor, t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, OtherState, y, m, m_AD, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
+ !..................................................................................................................................
+    
+@@ -13116,6 +13581,7 @@
+       m%BEMT%UseFrozenWake = .false.
+    end subroutine cleanup
+ END SUBROUTINE RotJacobianPContState
++#endif
+ 
+ 
+ !----------------------------------------------------------------------------------------------------------------------------------
+@@ -13202,6 +13668,63 @@
+ !----------------------------------------------------------------------------------------------------------------------------------
+ !> Routine to compute the Jacobians of the output (Y), continuous- (X), discrete- (Xd), and constraint-state (Z) functions
+ !! with respect to the constraint states (z). The partial derivatives dY/dz, dX/dz, dXd/dz, and dZ/dz are returned.
++#ifdef OPENFAST_KOKKOS
++! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
++SUBROUTINE AD_JacobianPConstrState(Vars, t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, dYdz, dXdz, dXddz, dZdz)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++TYPE(ModVarsType), INTENT(IN) :: Vars
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(IN) :: u
++TYPE(AD_ParameterType), INTENT(IN) :: p
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState
++TYPE(AD_OutputType), INTENT(INOUT) :: y
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m
++INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdz(:, :)
++INTEGER(KIND = IntKi), PARAMETER :: iR = 1
++INTEGER(KIND = IntKi) :: StartNode
++integer(c_int) :: j2_status
++j2_status = j2_execute(43, c_funloc(j2_dispatch_43))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_43(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_load(j2_sink, SIZE(p % rotors))
++case(2)
++call j2_load(j2_sink, ErrID_Fatal)
++case(3)
++call j2_store(errStat, j2_sink)
++case(4)
++call j2_store(errMsg, j2_sink)
++case(5)
++call j2_store(StartNode, j2_sink)
++case(6)
++CALL AD_CalcWind_Rotor(t, u % rotors(iR), p % FlowField, p % rotors(iR), p, m, m % Inflow(1) % RotInflow(iR), StartNode, ErrStat, ErrMsg)
++case(7)
++call j2_load(j2_sink, ErrStat)
++case(8)
++call j2_load(j2_sink, AbortErrLev)
++case(9)
++CALL RotJacobianPConstrState(t, u % rotors(iR), m % Inflow(1) % RotInflow(iR), m % Inflow(1) % GSInflow, p % rotors(iR), p, x % rotors(iR), xd % rotors(iR), z % rotors(iR), OtherState % rotors(iR), y % rotors(iR), m % rotors(iR), m, iR, errStat, errMsg, dYdz, dXdz, dXddz, dZdz)
++case(10)
++CALL AD_CalcWind_GS(t, u % rotors(1), p % FlowField, p % GS, p, m, m % Inflow(1) % GSInflow, StartNode, ErrStat, ErrMsg)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_43
++end subroutine AD_JacobianPConstrState
++#else
+ SUBROUTINE AD_JacobianPConstrState(Vars, t, u, p, x, xd, z, OtherState, y, m, ErrStat, ErrMsg, dYdz, dXdz, dXddz, dZdz)
+    TYPE(ModVarsType),                    INTENT(IN   )           :: Vars       !< Module variables for packing arrays
+    REAL(DbKi),                           INTENT(IN   )           :: t          !< Time in seconds at operating point
+@@ -13237,11 +13760,181 @@
+    call RotJacobianPConstrState(t, u%rotors(iR), m%Inflow(1)%RotInflow(iR), m%Inflow(1)%GSInflow, p%rotors(iR), p, x%rotors(iR), xd%rotors(iR), z%rotors(iR), OtherState%rotors(iR), y%rotors(iR), m%rotors(iR), m, iR, errStat, errMsg, dYdz, dXdz, dXddz, dZdz)
+ 
+ END SUBROUTINE AD_JacobianPConstrState
++#endif
+ 
+ 
+ !----------------------------------------------------------------------------------------------------------------------------------
+ !> Routine to compute the Jacobians of the output (Y), continuous- (X), discrete- (Xd), and constraint-state (Z) functions
+ !! with respect to the constraint states (z). The partial derivatives dY/dz, dX/dz, dXd/dz, and dZ/dz are returned.
++#ifdef OPENFAST_KOKKOS
++! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
++SUBROUTINE RotJacobianPConstrState(t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, OtherState, y, m, m_AD, iRot, ErrStat, ErrMsg, dYdz, dXdz, dXddz, dZdz)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(ElemInflowType), INTENT(IN) :: GSInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER, INTENT(IN) :: iRot
++INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdz(:, :)
++TYPE(RotOutputType) :: y_p
++TYPE(RotOutputType) :: y_m
++TYPE(RotConstraintStateType) :: Z_p
++TYPE(RotConstraintStateType) :: Z_m
++TYPE(RotConstraintStateType) :: z_perturb
++REAL(KIND = R8Ki) :: delta_p, delta_m
++INTEGER(KIND = IntKi) :: i, j, k, n, k2, j2
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPConstrState'
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++INTEGER, PARAMETER :: indx = 1
++INTEGER, PARAMETER :: op_indx = 2
++integer(c_int) :: j2_status
++j2_status = j2_execute(44, c_funloc(j2_dispatch_44))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_44(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_load(j2_sink, ErrID_None)
++case(2)
++call j2_store(ErrStat, j2_sink)
++case(3)
++call j2_store(ErrMsg, j2_sink)
++case(4)
++CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
++case(5)
++call j2_load(j2_sink, j2_AeroDyn_RotJacobianPConstrState_Failed(t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, irot=irot, errstat=errstat, errmsg=errmsg, dydz=dydz, dxdz=dxdz, dxddz=dxddz, dzdz=dzdz, y_p=y_p, y_m=y_m, z_p=z_p, z_m=z_m, z_perturb=z_perturb, delta_p=delta_p, delta_m=delta_m, i=i, j=j, k=k, n=n, k2=k2, j2=j2, errstat2=errstat2, errmsg2=errmsg2))
++case(6)
++CALL bemt_copyinput(m % bemt_u(indx), m % bemt_u(op_indx), mesh_updatecopy, errstat2, errmsg2)
++case(7)
++call j2_load(j2_sink, p % DBEMT_Mod)
++case(8)
++call j2_load(j2_sink, DBEMT_frozen)
++case(9)
++CALL computeFrozenWake(m % BEMT_u(op_indx), p % BEMT, m % BEMT_y, m % BEMT)
++case(10)
++call j2_store(m % BEMT % UseFrozenWake, j2_sink)
++case(11)
++CALL ad_copyrotconstraintstatetype(z, z_perturb, mesh_newcopy, errstat2, errmsg2)
++case(12)
++call j2_load(j2_sink, PRESENT(dYdz))
++case(13)
++call j2_load(j2_sink, ALLOCATED(dYdz))
++case(14)
++CALL allocary(dydz, p % jac_ny, SIZE(z % bemt % phi), 'dYdz', errstat2, errmsg2)
++case(15)
++CALL ad_copyrotoutputtype(y, y_p, mesh_newcopy, errstat2, errmsg2)
++case(16)
++CALL ad_copyrotoutputtype(y, y_m, mesh_newcopy, errstat2, errmsg2)
++case(17)
++call j2_load(j2_sink, p % NumBlades)
++case(18)
++call j2_store(k, j2_sink)
++case(19)
++call j2_load(j2_sink, p % NumBlNds)
++case(20)
++call j2_store(j, j2_sink)
++case(21)
++call j2_load(j2_sink, k)
++case(22)
++call j2_load(j2_sink, j)
++case(23)
++call j2_store(i, j2_sink)
++case(24)
++call j2_load(j2_sink, p % BEMT % FixedInductions(j, k))
++case(25)
++call j2_store(dYdz(:, i), j2_sink)
++case(26)
++CALL Get_phi_perturbations(p % BEMT, m % BEMT, z % BEMT % phi(j, k), delta_p, delta_m)
++case(27)
++call j2_load(j2_sink, z % BEMT % phi(j, k))
++case(28)
++call j2_load(j2_sink, delta_p)
++case(29)
++call j2_store(z_perturb % BEMT % phi(j, k), j2_sink)
++case(30)
++CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, y_p, m, m_ad, irot, errstat2, errmsg2)
++case(31)
++call j2_load(j2_sink, delta_m)
++case(32)
++CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, y_m, m, m_ad, irot, errstat2, errmsg2)
++case(33)
++CALL Compute_dY(p, p_AD, y_p, y_m, delta_p, delta_m, dYdz(:, i))
++case(34)
++call j2_load(j2_sink, PRESENT(dXdz))
++case(35)
++call j2_load(j2_sink, ALLOCATED(dXdz))
++case(36)
++DEALLOCATE(dXdz)
++case(37)
++call j2_load(j2_sink, PRESENT(dXddz))
++case(38)
++call j2_load(j2_sink, ALLOCATED(dXddz))
++case(39)
++DEALLOCATE(dXddz)
++case(40)
++call j2_load(j2_sink, PRESENT(dZdz))
++case(41)
++CALL checklinearizationinput(p % bemt, m % bemt_u(op_indx), z % bemt, m % bemt, otherstate % bemt, errstat2, errmsg2)
++case(42)
++call j2_load(j2_sink, ALLOCATED(dZdz))
++case(43)
++CALL allocary(dzdz, SIZE(z % bemt % phi), SIZE(z % bemt % phi), 'dZdz', errstat2, errmsg2)
++case(44)
++CALL ad_copyrotconstraintstatetype(z, z_perturb, mesh_updatecopy, errstat2, errmsg2)
++case(45)
++call j2_store(dZdz(:, i), j2_sink)
++case(46)
++call j2_store(dZdz(i, i), j2_sink)
++case(47)
++CALL Get_phi_perturbations(p % BEMT, m % BEMT, z % BEMT % phi(j, k), delta_p, delta_m)
++case(48)
++CALL rotcalcconstrstateresidual(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_p, errstat2, errmsg2)
++case(49)
++CALL rotcalcconstrstateresidual(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_m, errstat2, errmsg2)
++case(50)
++call j2_store(k2, j2_sink)
++case(51)
++call j2_store(j2, j2_sink)
++case(52)
++call j2_load(j2_sink, k2)
++case(53)
++call j2_load(j2_sink, j2)
++case(54)
++call j2_store(n, j2_sink)
++case(55)
++call j2_load(j2_sink, z_p % BEMT % Phi(j2, k2))
++case(56)
++call j2_load(j2_sink, z_m % BEMT % Phi(j2, k2))
++case(57)
++call j2_store(dZdz(n, i), j2_sink)
++case(58)
++call j2_load(j2_sink, dZdz(:, i))
++case(59)
++CALL j2_AeroDyn_RotJacobianPConstrState_cleanup(t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, irot=irot, errstat=errstat, errmsg=errmsg, dydz=dydz, dxdz=dxdz, dxddz=dxddz, dzdz=dzdz, y_p=y_p, y_m=y_m, z_p=z_p, z_m=z_m, z_perturb=z_perturb, delta_p=delta_p, delta_m=delta_m, i=i, j=j, k=k, n=n, k2=k2, j2=j2, errstat2=errstat2, errmsg2=errmsg2)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_44
++end subroutine RotJacobianPConstrState
++#else
+ SUBROUTINE RotJacobianPConstrState( t, u, RotInflow, GSInflow, p, p_AD, x, xd, z, OtherState, y, m, m_AD, iRot, ErrStat, ErrMsg, dYdz, dXdz, dXddz, dZdz )
+    REAL(DbKi),                           INTENT(IN   )           :: t          !< Time in seconds at operating point
+    TYPE(RotInputType),                   INTENT(IN   )           :: u          !< Inputs at operating point (may change to inout if a mesh copy is required)
+@@ -13436,6 +14129,7 @@
+    end subroutine cleanup   
+ 
+ END SUBROUTINE RotJacobianPConstrState
++#endif
+ 
+ #ifdef OPENFAST_KOKKOS
+ ! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+@@ -14805,6 +15499,460 @@
+ end select
+ end subroutine j2_dispatch_33
+ end function j2_AeroDyn_AD_InitVars_Failed
++SUBROUTINE j2_AeroDyn_AD_JacobianPInput_PerturbFlowField(Var, BaseFF, PerturbSign, PerturbFF, vars, irotor, t, u_ad, p_ad, x_ad, xd_ad, z_ad, otherstate_ad, y_ad, m_ad, errstat, errmsg, dydu, dxdu, dxddu, dzdu, errstat2, errmsg2, otherstate_copy, i, j, col, startnode, ivarhwindspeed, ivarplexp, ivarpropagationdir, uf_op, ff_perturb, ff_ptr, rotinflow_perturb)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++USE IfW_FlowField, ONLY: FlowFieldType, UniformField_InterpLinear
++TYPE(ModVarType), INTENT(IN) :: Var
++TYPE(FlowFieldType), INTENT(IN) :: BaseFF
++INTEGER(KIND = IntKi), INTENT(IN) :: PerturbSign
++TYPE(FlowFieldType), INTENT(INOUT) :: PerturbFF
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPInput'
++INTEGER, PARAMETER :: indx = 1
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(INOUT) :: u_AD
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x_AD
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd_AD
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z_AD
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState_AD
++TYPE(AD_OutputType), INTENT(INOUT) :: y_AD
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdu(:, :)
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++TYPE(RotOtherStateType) :: OtherState_copy
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: col
++INTEGER(KIND = IntKi) :: StartNode
++INTEGER(KIND = IntKi) :: iVarHWindSpeed
++INTEGER(KIND = IntKi) :: iVarPLexp
++INTEGER(KIND = IntKi) :: iVarPropagationDir
++TYPE(UniformField_Interp) :: UF_op
++TYPE(FlowFieldType), TARGET :: FF_perturb
++TYPE(FlowFieldType), POINTER :: FF_ptr
++TYPE(RotInflowType) :: RotInflow_perturb
++integer(c_int) :: j2_status
++j2_status = j2_execute(35, c_funloc(j2_dispatch_35))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_35(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_load(j2_sink, BaseFF % Uniform % VelH)
++case(2)
++call j2_store_alloc(PerturbFF % Uniform % VelH, j2_sink)
++case(3)
++call j2_load(j2_sink, BaseFF % Uniform % ShrV)
++case(4)
++call j2_store_alloc(PerturbFF % Uniform % ShrV, j2_sink)
++case(5)
++call j2_load(j2_sink, BaseFF % PropagationDir)
++case(6)
++call j2_store(PerturbFF % PropagationDir, j2_sink)
++case(7)
++call j2_load(j2_sink, Var % DL % Num)
++case(8)
++call j2_load(j2_sink, AD_u_HWindSpeed)
++case(9)
++call j2_load(j2_sink, Var % Perturb)
++case(10)
++call j2_load(j2_sink, PerturbSign)
++case(11)
++call j2_load(j2_sink, AD_u_PLexp)
++case(12)
++call j2_load(j2_sink, AD_u_PropagationDir)
++case(13)
++call j2_load(j2_sink, BaseFF % RotToWind)
++case(14)
++call j2_store(PerturbFF % RotToWind, j2_sink)
++case(15)
++call j2_load(j2_sink, BaseFF % RotFromWind)
++case(16)
++call j2_store(PerturbFF % RotFromWind, j2_sink)
++case(17)
++call j2_load(j2_sink, BaseFF % RotateWindBox)
++case(18)
++call j2_store(PerturbFF % RotateWindBox, j2_sink)
++case(19)
++call j2_load(j2_sink, [cos(-PerturbFF % VFlowAngle) * cos(-PerturbFF % PropagationDir), cos(-PerturbFF % VFlowAngle) * sin(-PerturbFF % PropagationDir), -sin(-PerturbFF % VFlowAngle)])
++case(20)
++call j2_store(PerturbFF % RotToWind(1, :), j2_sink)
++case(21)
++call j2_load(j2_sink, [-sin(-PerturbFF % PropagationDir), cos(-PerturbFF % PropagationDir), 0.0_ReKi])
++case(22)
++call j2_store(PerturbFF % RotToWind(2, :), j2_sink)
++case(23)
++call j2_load(j2_sink, [sin(-PerturbFF % VFlowAngle) * cos(-PerturbFF % PropagationDir), sin(-PerturbFF % VFlowAngle) * sin(-PerturbFF % PropagationDir), cos(-PerturbFF % VFlowAngle)])
++case(24)
++call j2_store(PerturbFF % RotToWind(3, :), j2_sink)
++case(25)
++call j2_load(j2_sink, PerturbFF % RotToWind)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_35
++end subroutine j2_AeroDyn_AD_JacobianPInput_PerturbFlowField
++LOGICAL FUNCTION j2_AeroDyn_AD_JacobianPInput_Failed(vars, irotor, t, u_ad, p_ad, x_ad, xd_ad, z_ad, otherstate_ad, y_ad, m_ad, errstat, errmsg, dydu, dxdu, dxddu, dzdu, errstat2, errmsg2, otherstate_copy, i, j, col, startnode, ivarhwindspeed, ivarplexp, ivarpropagationdir, uf_op, ff_perturb, ff_ptr, rotinflow_perturb, gsinflow_perturb) RESULT(Failed)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++USE IfW_FlowField, ONLY: FlowFieldType, UniformField_InterpLinear
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPInput'
++INTEGER, PARAMETER :: indx = 1
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(INOUT) :: u_AD
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x_AD
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd_AD
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z_AD
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState_AD
++TYPE(AD_OutputType), INTENT(INOUT) :: y_AD
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdu(:, :)
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++TYPE(RotOtherStateType) :: OtherState_copy
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: col
++INTEGER(KIND = IntKi) :: StartNode
++INTEGER(KIND = IntKi) :: iVarHWindSpeed
++INTEGER(KIND = IntKi) :: iVarPLexp
++INTEGER(KIND = IntKi) :: iVarPropagationDir
++TYPE(UniformField_Interp) :: UF_op
++TYPE(FlowFieldType), TARGET :: FF_perturb
++TYPE(FlowFieldType), POINTER :: FF_ptr
++TYPE(RotInflowType) :: RotInflow_perturb
++TYPE(ElemInflowType) :: GSInflow_perturb
++integer(c_int) :: j2_status
++j2_status = j2_execute(36, c_funloc(j2_dispatch_36))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_36(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
++case(2)
++call j2_load(j2_sink, ErrStat)
++case(3)
++call j2_load(j2_sink, AbortErrLev)
++case(4)
++call j2_store(Failed, j2_sink)
++case(5)
++call j2_load(j2_sink, Failed)
++case(6)
++CALL j2_AeroDyn_AD_JacobianPInput_cleanup(vars=vars, irotor=irotor, t=t, u_ad=u_ad, p_ad=p_ad, x_ad=x_ad, xd_ad=xd_ad, z_ad=z_ad, otherstate_ad=otherstate_ad, y_ad=y_ad, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydu=dydu, dxdu=dxdu, dxddu=dxddu, dzdu=dzdu, errstat2=errstat2, errmsg2=errmsg2, otherstate_copy=otherstate_copy, i=i, j=j, col=col, startnode=startnode, ivarhwindspeed=ivarhwindspeed, ivarplexp=ivarplexp, ivarpropagationdir=ivarpropagationdir, uf_op=uf_op, ff_perturb=ff_perturb, ff_ptr=ff_ptr, rotinflow_perturb=rotinflow_perturb, gsinflow_perturb=gsinflow_perturb)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_36
++end function j2_AeroDyn_AD_JacobianPInput_Failed
++SUBROUTINE j2_AeroDyn_AD_JacobianPInput_cleanup(vars, irotor, t, u_ad, p_ad, x_ad, xd_ad, z_ad, otherstate_ad, y_ad, m_ad, errstat, errmsg, dydu, dxdu, dxddu, dzdu, errstat2, errmsg2, otherstate_copy, i, j, col, startnode, ivarhwindspeed, ivarplexp, ivarpropagationdir, uf_op, ff_perturb, ff_ptr, rotinflow_perturb, gsinflow_perturb)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++USE IfW_FlowField, ONLY: FlowFieldType, UniformField_InterpLinear
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPInput'
++INTEGER, PARAMETER :: indx = 1
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(AD_InputType), INTENT(INOUT) :: u_AD
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(AD_ContinuousStateType), INTENT(IN) :: x_AD
++TYPE(AD_DiscreteStateType), INTENT(IN) :: xd_AD
++TYPE(AD_ConstraintStateType), INTENT(IN) :: z_AD
++TYPE(AD_OtherStateType), INTENT(IN) :: OtherState_AD
++TYPE(AD_OutputType), INTENT(INOUT) :: y_AD
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddu(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdu(:, :)
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++TYPE(RotOtherStateType) :: OtherState_copy
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: col
++INTEGER(KIND = IntKi) :: StartNode
++INTEGER(KIND = IntKi) :: iVarHWindSpeed
++INTEGER(KIND = IntKi) :: iVarPLexp
++INTEGER(KIND = IntKi) :: iVarPropagationDir
++TYPE(UniformField_Interp) :: UF_op
++TYPE(FlowFieldType), TARGET :: FF_perturb
++TYPE(FlowFieldType), POINTER :: FF_ptr
++TYPE(RotInflowType) :: RotInflow_perturb
++TYPE(ElemInflowType) :: GSInflow_perturb
++integer(c_int) :: j2_status
++j2_status = j2_execute(37, c_funloc(j2_dispatch_37))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_37(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_store(m_AD % rotors(iRotor) % BEMT % UseFrozenWake, j2_sink)
++case(2)
++CALL AD_DestroyRotInflowType(RotInflow_perturb, ErrStat2, ErrMsg2)
++case(3)
++CALL AD_DestroyElemInflowType(GSInflow_perturb, ErrStat2, ErrMsg2)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_37
++end subroutine j2_AeroDyn_AD_JacobianPInput_cleanup
++LOGICAL FUNCTION j2_AeroDyn_RotJacobianPContState_Failed(vars, irotor, t, u, rotinflow, p, p_ad, x, xd, z, otherstate, y, m, m_ad, errstat, errmsg, dydx, dxdx, dxddx, dzdx, errstat2, errmsg2, i, j, col) RESULT(Failed)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPContState'
++INTEGER, PARAMETER :: indx = 1
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdx(:, :)
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: col
++integer(c_int) :: j2_status
++j2_status = j2_execute(40, c_funloc(j2_dispatch_40))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_40(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
++case(2)
++call j2_load(j2_sink, ErrStat)
++case(3)
++call j2_load(j2_sink, AbortErrLev)
++case(4)
++call j2_store(Failed, j2_sink)
++case(5)
++call j2_load(j2_sink, Failed)
++case(6)
++CALL j2_AeroDyn_RotJacobianPContState_cleanup(vars=vars, irotor=irotor, t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, errstat=errstat, errmsg=errmsg, dydx=dydx, dxdx=dxdx, dxddx=dxddx, dzdx=dzdx, errstat2=errstat2, errmsg2=errmsg2, i=i, j=j, col=col)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_40
++end function j2_AeroDyn_RotJacobianPContState_Failed
++SUBROUTINE j2_AeroDyn_RotJacobianPContState_cleanup(vars, irotor, t, u, rotinflow, p, p_ad, x, xd, z, otherstate, y, m, m_ad, errstat, errmsg, dydx, dxdx, dxddx, dzdx, errstat2, errmsg2, i, j, col)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPContState'
++INTEGER, PARAMETER :: indx = 1
++TYPE(ModVarsType), INTENT(IN) :: Vars
++INTEGER(KIND = IntKi), INTENT(IN) :: iRotor
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddx(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdx(:, :)
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: col
++integer(c_int) :: j2_status
++j2_status = j2_execute(41, c_funloc(j2_dispatch_41))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_41(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_store(m % BEMT % UseFrozenWake, j2_sink)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_41
++end subroutine j2_AeroDyn_RotJacobianPContState_cleanup
++LOGICAL FUNCTION j2_AeroDyn_RotJacobianPConstrState_Failed(t, u, rotinflow, p, p_ad, x, xd, z, otherstate, y, m, m_ad, irot, errstat, errmsg, dydz, dxdz, dxddz, dzdz, y_p, y_m, z_p, z_m, z_perturb, delta_p, delta_m, i, j, k, n, k2, j2, errstat2, errmsg2) RESULT(Failed)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPConstrState'
++INTEGER, PARAMETER :: indx = 1
++INTEGER, PARAMETER :: op_indx = 2
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER, INTENT(IN) :: iRot
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdz(:, :)
++TYPE(RotOutputType) :: y_p
++TYPE(RotOutputType) :: y_m
++TYPE(RotConstraintStateType) :: Z_p
++TYPE(RotConstraintStateType) :: Z_m
++TYPE(RotConstraintStateType) :: z_perturb
++REAL(KIND = R8Ki) :: delta_p
++REAL(KIND = R8Ki) :: delta_m
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: k
++INTEGER(KIND = IntKi) :: n
++INTEGER(KIND = IntKi) :: k2
++INTEGER(KIND = IntKi) :: j2
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++integer(c_int) :: j2_status
++j2_status = j2_execute(45, c_funloc(j2_dispatch_45))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_45(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
++case(2)
++call j2_load(j2_sink, ErrStat)
++case(3)
++call j2_load(j2_sink, AbortErrLev)
++case(4)
++call j2_store(Failed, j2_sink)
++case(5)
++call j2_load(j2_sink, Failed)
++case(6)
++CALL j2_AeroDyn_RotJacobianPConstrState_cleanup(t=t, u=u, rotinflow=rotinflow, p=p, p_ad=p_ad, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, m_ad=m_ad, irot=irot, errstat=errstat, errmsg=errmsg, dydz=dydz, dxdz=dxdz, dxddz=dxddz, dzdz=dzdz, y_p=y_p, y_m=y_m, z_p=z_p, z_m=z_m, z_perturb=z_perturb, delta_p=delta_p, delta_m=delta_m, i=i, j=j, k=k, n=n, k2=k2, j2=j2, errstat2=errstat2, errmsg2=errmsg2)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_45
++end function j2_AeroDyn_RotJacobianPConstrState_Failed
++SUBROUTINE j2_AeroDyn_RotJacobianPConstrState_cleanup(t, u, rotinflow, p, p_ad, x, xd, z, otherstate, y, m, m_ad, irot, errstat, errmsg, dydz, dxdz, dxddz, dzdz, y_p, y_m, z_p, z_m, z_perturb, delta_p, delta_m, i, j, k, n, k2, j2, errstat2, errmsg2)
++use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
++use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
++CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_JacobianPConstrState'
++INTEGER, PARAMETER :: indx = 1
++INTEGER, PARAMETER :: op_indx = 2
++REAL(KIND = DbKi), INTENT(IN) :: t
++TYPE(RotInputType), INTENT(IN) :: u
++TYPE(RotInflowType), INTENT(IN) :: RotInflow
++TYPE(RotParameterType), INTENT(IN) :: p
++TYPE(AD_ParameterType), INTENT(IN) :: p_AD
++TYPE(RotContinuousStateType), INTENT(IN) :: x
++TYPE(RotDiscreteStateType), INTENT(IN) :: xd
++TYPE(RotConstraintStateType), INTENT(IN) :: z
++TYPE(RotOtherStateType), INTENT(IN) :: OtherState
++TYPE(RotOutputType), INTENT(INOUT) :: y
++TYPE(RotMiscVarType), INTENT(INOUT) :: m
++TYPE(AD_MiscVarType), INTENT(INOUT) :: m_AD
++INTEGER, INTENT(IN) :: iRot
++INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
++CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dYdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXdz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dXddz(:, :)
++REAL(KIND = R8Ki), ALLOCATABLE, OPTIONAL, INTENT(INOUT) :: dZdz(:, :)
++TYPE(RotOutputType) :: y_p
++TYPE(RotOutputType) :: y_m
++TYPE(RotConstraintStateType) :: Z_p
++TYPE(RotConstraintStateType) :: Z_m
++TYPE(RotConstraintStateType) :: z_perturb
++REAL(KIND = R8Ki) :: delta_p
++REAL(KIND = R8Ki) :: delta_m
++INTEGER(KIND = IntKi) :: i
++INTEGER(KIND = IntKi) :: j
++INTEGER(KIND = IntKi) :: k
++INTEGER(KIND = IntKi) :: n
++INTEGER(KIND = IntKi) :: k2
++INTEGER(KIND = IntKi) :: j2
++INTEGER(KIND = intKi) :: ErrStat2
++CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
++integer(c_int) :: j2_status
++j2_status = j2_execute(46, c_funloc(j2_dispatch_46))
++if (j2_status /= 0) error stop "Job 2 C++ execution failed"
++contains
++subroutine j2_dispatch_46(j2_operation, j2_sink) bind(C)
++integer(c_int), value :: j2_operation
++type(c_ptr), value :: j2_sink
++select case(j2_operation)
++case(1)
++call j2_store(m % BEMT % UseFrozenWake, j2_sink)
++case(2)
++CALL AD_DestroyRotOutputType(y_p, ErrStat2, ErrMsg2)
++case(3)
++CALL AD_DestroyRotOutputType(y_m, ErrStat2, ErrMsg2)
++case(4)
++CALL AD_DestroyRotConstraintStateType(z_p, ErrStat2, ErrMsg2)
++case(5)
++CALL AD_DestroyRotConstraintStateType(z_m, ErrStat2, ErrMsg2)
++case(6)
++CALL AD_DestroyRotConstraintStateType(z_perturb, ErrStat2, ErrMsg2)
++case default
++error stop "Unknown Job 2 adapter operation"
++end select
++end subroutine j2_dispatch_46
++end subroutine j2_AeroDyn_RotJacobianPConstrState_cleanup
+ #endif
+ !----------------------------------------------------------------------------------------------------------------------------------
+ END MODULE AeroDyn

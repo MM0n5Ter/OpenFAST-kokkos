@@ -3,22 +3,22 @@ module Job2_HostBridge
 use, intrinsic :: iso_c_binding
 implicit none
 interface
-integer(c_int) function j2_execute(id, callback) bind(C)
+integer(c_int) function j2_execute(id, callback) bind(C, name="ofk_j2_execute")
 import c_int, c_funptr
 integer(c_int), value :: id
 type(c_funptr), value :: callback
 end function
-subroutine j2_capture(sink, data) bind(C)
+subroutine j2_capture(sink, data) bind(C, name="ofk_j2_capture")
 import c_ptr
 type(c_ptr), value :: sink
 type(*), dimension(..), intent(in) :: data
 end subroutine
-subroutine j2_publish(sink, data) bind(C)
+subroutine j2_publish(sink, data) bind(C, name="ofk_j2_publish")
 import c_ptr
 type(c_ptr), value :: sink
 type(*), dimension(..), intent(inout) :: data
 end subroutine
-subroutine j2_value_info(sink, rank, dims, length) bind(C)
+subroutine j2_value_info(sink, rank, dims, length) bind(C, name="ofk_j2_value_info")
 import c_ptr,c_int,c_int64_t
 type(c_ptr),value::sink
 integer(c_int)::rank

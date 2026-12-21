@@ -419,6 +419,12 @@ void AeroDyn_AD_Init(Frame& f) {
      f.set(66, f.get(65));
      // InputFileData % TwrAero = TwrAero_none
      f.set(68, f.get(67));
+     // InputFileData % GS % GSPotent = GSPotent_none
+     f.set(168, f.get(167));
+     // InputFileData % GS % GSShadow = GSShadow_none
+     f.set(170, f.get(169));
+     // InputFileData % GS % GSAero = GSAero_none
+     f.set(172, f.get(171));
      // InputFileData % DBEMT_Mod = DBEMT_none
      f.set(70, f.get(69));
    }
@@ -532,6 +538,37 @@ void AeroDyn_AD_Init(Frame& f) {
    if (bool(f.get(112))) {
      // p % FlowField => InitInp % FlowField
      f.service(113);
+   }
+   // CALL Init_GSParam(InputFileData % GS, p % GS, InputFileData % AirDens, InitInp % MHK, InitInp % WtrDpth, errStat2, errMsg2)
+   f.service(173);
+   // IF (Failed()) RETURN
+   if (bool(f.get(30))) {
+     return;
+   }
+   if (bool(compare(f.get(27), v(std::int64_t(1)), Relation::ge))) {
+     // p % rotors(1) % hasGSMod = p % GS % hasGSMod
+     f.set(178, f.get(174));
+     // p % rotors(1) % GSPotent = p % GS % GSPotent
+     f.set(179, f.get(175));
+     // p % rotors(1) % GSShadow = p % GS % GSShadow
+     f.set(180, f.get(176));
+     // p % rotors(1) % GSAero = p % GS % GSAero
+     f.set(181, f.get(177));
+   }
+   {
+     const auto loop_gs1_end = f.get(27).integer();
+     for (auto loop_gs1_i = std::int64_t(2); ; loop_gs1_i += 1) {
+       f.set(28, v(loop_gs1_i));
+       if (loop_gs1_i > loop_gs1_end) break;
+       // p % rotors(iR) % hasGSMod = p % GS % hasGSMod
+       f.set(182, f.get(174));
+       // p % rotors(iR) % GSPotent = p % GS % GSPotent
+       f.set(183, f.get(175));
+       // p % rotors(iR) % GSShadow = p % GS % GSShadow
+       f.set(184, f.get(176));
+       // p % rotors(iR) % GSAero = GSAero_none
+       f.set(185, f.get(171));
+     }
    }
    {
      const auto loop_8_end = f.get(27).integer();
@@ -701,6 +738,14 @@ void AeroDyn_AD_Init(Frame& f) {
      }
      loop_15_exit:;
    }
+   // CALL AllocAry(m % Inflow(1) % GSInflow % InflowVel, 3_IntKi, p % GS % NNodes, 'GSInflow%InflowVel', ErrStat2, ErrMsg2)
+   f.service(186);
+   // IF (Failed()) RETURN
+   if (bool(f.get(134))) {
+     return;
+   }
+   // m % Inflow(1) % GSInflow % InflowVel = 0.0_ReKi
+   f.set(187, v(0.0));
    // CALL AD_CopyInflowType(m % Inflow(1), m % Inflow(2), MESH_NEWCOPY, ErrStat2, ErrMsg2)
    f.service(135);
    // IF (Failed()) RETURN
@@ -859,6 +904,13 @@ void AeroDyn_AD_Init(Frame& f) {
        }
        loop_21_exit:;
      }
+     if (bool(f.get(174))) {
+       // CALL AD_PrintSum_GS(p % GS, p, u % rotors(1), ErrStat2, ErrMsg2); IF (Failed()) RETURN
+       f.service(188);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
    }
    // Interval = p % DT
    f.set(165, f.get(164));
@@ -1016,6 +1068,12 @@ void AeroDyn_Init_MiscVars(Frame& f) {
    if (bool(v(bool(compare(f.get(34), f.get(35), Relation::ne)) || bool(compare(f.get(36), f.get(37), Relation::ne))))) {
      // CALL AllocAry(m % TwrClrnc, p % NumBlNds, p % NumBlades, 'm%TwrClrnc', ErrStat2, ErrMsg2)
      f.service(38);
+     // CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+     f.service(39);
+   }
+   if (bool(v(bool(compare(f.get(149), f.get(150), Relation::ne)) || bool(compare(f.get(151), f.get(152), Relation::ne))))) {
+     // CALL AllocAry(m % GSClrnc, p % NumBlNds, p % NumBlades, 'm%GSClrnc', ErrStat2, ErrMsg2)
+     f.service(153);
      // CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
      f.service(39);
    }
@@ -1463,6 +1521,17 @@ void AeroDyn_Init_y(Frame& f) {
    f.set(2, f.get(1));
    // errMsg = ""
    f.set(3, text(""));
+   if (bool(compare(f.get(31), f.get(32), Relation::ne))) {
+     // CALL MeshCopy(SrcMesh = u % GSMotion, DestMesh = y % GSLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+     f.service(33);
+     // CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+     f.service(10);
+     // IF (ErrStat >= AbortErrLev) RETURN
+     if (bool(compare(f.get(11), f.get(12), Relation::ge))) {
+       // RETURN
+       return;
+     }
+   }
    if (bool(v(bool(compare(f.get(4), v(std::int64_t(0)), Relation::gt)) && bool((v(bool(compare(f.get(5), f.get(6), Relation::ne)) || bool(compare(f.get(7), f.get(8), Relation::ne)))))))) {
      // CALL MeshCopy(SrcMesh = u % TowerMotion, DestMesh = y % TowerLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
      f.service(9);
@@ -1557,6 +1626,87 @@ void AeroDyn_Init_u(Frame& f) {
    }
    // u % UserProp = 0.0_ReKi
    f.set(8, v(0.0));
+   if (bool(f.get(89))) {
+     // CALL MeshCreate(BlankMesh = u % GSMotion, IOS = COMPONENT_INPUT, Nnodes = p_AD % GS % NNodes, ErrStat = ErrStat2, ErrMess = ErrMsg2, TranslationDisp = .TRUE., TranslationVel = .TRUE.)
+     f.service(90);
+     // IF (failed()) RETURN
+     if (bool(f.get(31))) {
+       return;
+     }
+     // nodeCntr = 0_IntKi
+     f.set(91, v(std::int64_t(0)));
+     {
+       const auto loop_gs1_end = f.get(93).integer();
+       for (auto loop_gs1_i = std::int64_t(1); ; loop_gs1_i += 1) {
+         f.set(94, v(loop_gs1_i));
+         if (loop_gs1_i > loop_gs1_end) break;
+         // position = p_AD % GS % Joints(j) % position
+         f.set(96, f.get(95));
+         // nodeCntr = nodeCntr + 1_IntKi
+         f.set(91, (f.get(92) + v(std::int64_t(1))));
+         // CALL MeshPositionNode(u % GSMotion, nodeCntr, position, errStat2, errMsg2)
+         f.service(97);
+         // IF (failed()) RETURN
+         if (bool(f.get(31))) {
+           return;
+         }
+       }
+     }
+     {
+       const auto loop_gs2_end = f.get(98).integer();
+       for (auto loop_gs2_i = std::int64_t(1); ; loop_gs2_i += 1) {
+         f.set(94, v(loop_gs2_i));
+         if (loop_gs2_i > loop_gs2_end) break;
+         // nnodes = p_AD % GS % Members(j) % NElements + 1_IntKi
+         f.set(100, (f.get(99) + v(std::int64_t(1))));
+         // p1 = p_AD % GS % Joints(p_AD % GS % Members(j) % NodeIndx(1)) % position
+         f.set(103, f.get(102));
+         // p2 = p_AD % GS % Joints(p_AD % GS % Members(j) % NodeIndx(nnodes)) % position
+         f.set(105, f.get(104));
+         {
+           const auto loop_gs3_end = (f.get(101) - v(std::int64_t(1))).integer();
+           for (auto loop_gs3_i = std::int64_t(2); ; loop_gs3_i += 1) {
+             f.set(106, v(loop_gs3_i));
+             if (loop_gs3_i > loop_gs3_end) break;
+             // s = real(k - 1_IntKi, ReKi) / real(nnodes - 1_IntKi, ReKi)
+             f.set(108, (intrinsic("real", {(f.get(107) - v(std::int64_t(1))), f.get(87)}) / intrinsic("real", {(f.get(101) - v(std::int64_t(1))), f.get(87)})));
+             // position = p1 * (1.0_ReKi - s) + p2 * s
+             f.set(96, ((f.get(110) * (v(1.0) - f.get(109))) + (f.get(111) * f.get(109))));
+             // nodeCntr = nodeCntr + 1_IntKi
+             f.set(91, (f.get(92) + v(std::int64_t(1))));
+             // CALL MeshPositionNode(u % GSMotion, nodeCntr, position, errStat2, errMsg2)
+             f.service(97);
+             // IF (failed()) RETURN
+             if (bool(f.get(31))) {
+               return;
+             }
+           }
+         }
+       }
+     }
+     {
+       const auto loop_gs4_end = f.get(92).integer();
+       for (auto loop_gs4_i = std::int64_t(1); ; loop_gs4_i += 1) {
+         f.set(94, v(loop_gs4_i));
+         if (loop_gs4_i > loop_gs4_end) break;
+         // CALL MeshConstructElement(u % GSMotion, ELEMENT_POINT, errStat2, errMsg2, j)
+         f.service(112);
+         // IF (failed()) RETURN
+         if (bool(f.get(31))) {
+           return;
+         }
+       }
+     }
+     // CALL MeshCommit(u % GSMotion, errStat2, errMsg2); IF (failed()) RETURN
+     f.service(113);
+     if (bool(f.get(31))) {
+       return;
+     }
+     // u % GSMotion % TranslationDisp = 0.0_R8Ki
+     f.set(114, v(0.0));
+     // u % GSMotion % TranslationVel = 0.0_ReKi
+     f.set(115, v(0.0));
+   }
    if (bool(compare(f.get(9), v(std::int64_t(0)), Relation::gt))) {
      // CALL MeshCreate(BlankMesh = u % TowerMotion, IOS = COMPONENT_INPUT, Nnodes = p % NumTwrNds, ErrStat = ErrStat2, ErrMess = ErrMsg2, Orientation = .TRUE., TranslationDisp = .TRUE., TranslationVel = .TRUE., TranslationAcc = .TRUE.)
      f.service(10);
@@ -1831,7 +1981,7 @@ void AeroDyn_Init_RotInflow(Frame& f) {
        }
        // RotInflow % Blade(k) % InflowVel = 0.0_ReKi
        f.set(11, v(0.0));
-       if (bool(compare(f.get(12), v(std::int64_t(0)), Relation::gt))) {
+       if (bool(compare(f.get(12), f.get(22), Relation::ne))) {  // pin: p%MHK /= MHK_None
          // CALL AllocAry(RotInflow % Blade(k) % InflowAcc, 3_IntKi, p % NumBlNds, 'RotInflow%Blade(k)%InflowAcc', ErrStat2, ErrMsg2)
          f.service(13);
          // IF (Failed()) RETURN
@@ -1853,7 +2003,7 @@ void AeroDyn_Init_RotInflow(Frame& f) {
      // RETURN
      return;
    }
-   if (bool(compare(f.get(12), v(std::int64_t(0)), Relation::gt))) {
+   if (bool(compare(f.get(12), f.get(22), Relation::ne))) {  // pin: p%MHK /= MHK_None
      // CALL AllocAry(RotInflow % Tower % InflowAcc, 3_IntKi, p % NumTwrNds, 'RotInflow%Tower%InflowAcc', ErrStat2, ErrMsg2)
      f.service(16);
      // IF (Failed()) RETURN
@@ -1910,6 +2060,12 @@ void AeroDyn_SetParameters(Frame& f) {
    f.set(29, f.get(28));
    // p % TwrAero = InputFileData % TwrAero
    f.set(31, f.get(30));
+   // p % GSPotent = InputFileData % GS % GSPotent
+   f.set(122, f.get(121));
+   // p % GSShadow = InputFileData % GS % GSShadow
+   f.set(124, f.get(123));
+   // p % GSAero = InputFileData % GS % GSAero
+   f.set(126, f.get(125));
    // p % CavitCheck = InputFileData % CavitCheck
    f.set(33, f.get(32));
    // p % NacelleDrag = InputFileData % NacelleDrag
@@ -2390,6 +2546,22 @@ void AeroDyn_ValidateInputData(Frame& f) {
      // RETURN
      return;
    }
+   if (bool(v(bool(compare(f.get(170), f.get(171), Relation::ne)) && bool(compare(f.get(170), f.get(172), Relation::ne))))) {
+     // CALL SetErrStat(ErrID_Fatal, 'GSAero must be 0 (none) or 1 (multi-member generalized tower aero/hydro on).', ErrStat, ErrMsg, RoutineName)
+     f.service(173);
+   }
+   if (bool(v(bool(v(bool(compare(f.get(174), f.get(175), Relation::ne)) && bool(compare(f.get(174), f.get(176), Relation::ne)))) && bool(compare(f.get(174), f.get(177), Relation::ne))))) {
+     // CALL SetErrStat(ErrID_Fatal, 'GSPotent must be 0 (none), 1 (baseline potential flow), or 2 (potential flow with Bak correction).', ErrStat, ErrMsg, RoutineName)
+     f.service(178);
+   }
+   if (bool(v(bool(v(bool(compare(f.get(179), f.get(180), Relation::ne)) && bool(compare(f.get(179), f.get(181), Relation::ne)))) && bool(compare(f.get(179), f.get(182), Relation::ne))))) {
+     // CALL SetErrStat(ErrID_Fatal, 'GSShadow must be 0 (none), 1 (Powles model), or 2 (Eames model).', ErrStat, ErrMsg, RoutineName)
+     f.service(183);
+   }
+   // IF (Failed()) RETURN
+   if (bool(f.get(30))) {
+     return;
+   }
    // IF (InitInp % MHK == MHK_None .AND. InputFileData % CavitCheck) CALL SetErrStat(ErrID_Fatal, 'A cavitation check can only be performed for an MHK turbine.', ErrStat, ErrMsg, RoutineName)
    if (bool(v(bool(compare(f.get(31), f.get(32), Relation::eq)) && bool(f.get(33))))) {
      // CALL SetErrStat(ErrID_Fatal, 'A cavitation check can only be performed for an MHK turbine.', ErrStat, ErrMsg, RoutineName)
@@ -2692,7 +2864,7 @@ void AeroDyn_ValidateInputData(Frame& f) {
      // RETURN
      return;
    }
-   if (bool(v(bool(v(bool(v(bool(compare(f.get(11), f.get(12), Relation::ne)) || bool(compare(f.get(16), f.get(17), Relation::ne)))) || bool(compare(f.get(26), f.get(27), Relation::ne)))) || bool(compare(f.get(31), v(std::int64_t(0)), Relation::gt))))) {
+   if (bool(v(bool(v(bool(v(bool(compare(f.get(11), f.get(12), Relation::ne)) || bool(compare(f.get(16), f.get(17), Relation::ne)))) || bool(compare(f.get(26), f.get(27), Relation::ne)))) || bool(compare(f.get(31), f.get(32), Relation::ne))))) {  // pin: InitInp%MHK /= MHK_None
      {
        const auto loop_13_end = f.get(21).integer();
        const auto loop_13_step = std::int64_t(1);
@@ -2967,6 +3139,180 @@ void AeroDyn_ValidateInputData(Frame& f) {
          loop_26_continue:;
        }
        loop_26_exit:;
+     }
+   }
+   // ... check for generalized support structure (pin AeroDyn.f90:4927-5005)
+   if (bool(compare(f.get(184), v(std::int64_t(0)), Relation::lt))) {
+     // CALL SetErrStat(ErrID_Fatal, 'NumGSJoints cannot be negative.', ...); IF (Failed()) RETURN
+     f.service(185);
+     if (bool(f.get(30))) {
+       return;
+     }
+   }
+   if (bool(compare(f.get(184), v(std::int64_t(1)), Relation::eq))) {
+     // CALL SetErrStat(ErrID_Fatal, 'Generalized support structure requires at least two joints (NumGSJoints>=2).', ...); IF (Failed()) RETURN
+     f.service(186);
+     if (bool(f.get(30))) {
+       return;
+     }
+   }
+   {
+     const auto loop_gs1_end = f.get(184).integer();
+     for (auto loop_gs1_i = std::int64_t(1); ; loop_gs1_i += 1) {
+       f.set(95, v(loop_gs1_i));
+       if (loop_gs1_i > loop_gs1_end) break;
+     if (bool(compare(f.get(187), v(std::int64_t(0)), Relation::lt))) {
+       // GSJointID cannot be negative; check row j
+       f.service(188);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+       {
+         const auto loop_gs2_end = f.get(184).integer();
+         for (auto loop_gs2_i = std::int64_t(1); ; loop_gs2_i += 1) {
+           f.set(91, v(loop_gs2_i));
+           if (loop_gs2_i > loop_gs2_end) break;
+           // IF (j == k) CYCLE
+           if (bool(compare(f.get(150), f.get(149), Relation::eq))) continue;
+     if (bool(compare(f.get(187), f.get(189), Relation::eq))) {
+       // GSJointID must be unique for each joint
+       f.service(190);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+         }
+       }
+     }
+   }
+   if (bool(compare(f.get(191), v(std::int64_t(0)), Relation::lt))) {
+     // CALL SetErrStat(ErrID_Fatal, 'NumGSMembers cannot be negative.', ...); IF (Failed()) RETURN
+     f.service(192);
+     if (bool(f.get(30))) {
+       return;
+     }
+   }
+   if (bool(v(bool(compare(f.get(191), v(std::int64_t(0)), Relation::eq)) && bool(v(bool(v(bool(compare(f.get(174), f.get(175), Relation::ne)) || bool(compare(f.get(179), f.get(180), Relation::ne)))) || bool(compare(f.get(170), f.get(171), Relation::ne))))))) {
+     // CALL SetErrStat(ErrID_Warn, 'A generalized support (GS) model is enabled ...', ErrStat, ErrMsg, RoutineName)
+     f.service(193);
+   }
+   {
+     const auto loop_gs3_end = f.get(191).integer();
+     for (auto loop_gs3_i = std::int64_t(1); ; loop_gs3_i += 1) {
+       f.set(95, v(loop_gs3_i));
+       if (loop_gs3_i > loop_gs3_end) break;
+     if (bool(compare(f.get(194), v(std::int64_t(0)), Relation::lt))) {
+       // GSMemberID cannot be negative
+       f.service(195);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+       {
+         const auto loop_gs4_end = f.get(191).integer();
+         for (auto loop_gs4_i = std::int64_t(1); ; loop_gs4_i += 1) {
+           f.set(91, v(loop_gs4_i));
+           if (loop_gs4_i > loop_gs4_end) break;
+           // IF (j == k) CYCLE
+           if (bool(compare(f.get(150), f.get(149), Relation::eq))) continue;
+     if (bool(compare(f.get(194), f.get(196), Relation::eq))) {
+       // GSMemberID must be unique for each member
+       f.service(197);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+         }
+       }
+     if (bool(compare(f.get(198), v(std::int64_t(0)), Relation::lt))) {
+       // GSMJointID1 cannot be negative
+       f.service(199);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+     if (bool(compare(f.get(200), v(std::int64_t(0)), Relation::lt))) {
+       // GSMJointID2 cannot be negative
+       f.service(201);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+     if (bool(compare(f.get(198), f.get(200), Relation::eq))) {
+       // GSMJointID1 and GSMJointID2 must be distinct
+       f.service(202);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+       if (bool(compare(f.get(203), v(0.0), Relation::lt))) {
+         // GSMDia1 cannot be negative
+         f.service(204);
+         if (bool(f.get(30))) {
+           return;
+         }
+       } else if (bool(v(bool(v(bool(compare(f.get(174), f.get(175), Relation::ne)) || bool(compare(f.get(179), f.get(180), Relation::ne)))) && bool(f.get(205))))) {
+         // GSMDia1 must be greater than zero when GSPotent or GSShadow is enabled
+         f.service(206);
+         if (bool(f.get(30))) {
+           return;
+         }
+       }
+       if (bool(compare(f.get(207), v(0.0), Relation::lt))) {
+         // GSMDia2 cannot be negative
+         f.service(208);
+         if (bool(f.get(30))) {
+           return;
+         }
+       } else if (bool(v(bool(v(bool(compare(f.get(174), f.get(175), Relation::ne)) || bool(compare(f.get(179), f.get(180), Relation::ne)))) && bool(f.get(209))))) {
+         // GSMDia2 must be greater than zero when GSPotent or GSShadow is enabled
+         f.service(210);
+         if (bool(f.get(30))) {
+           return;
+         }
+       }
+     if (bool(compare(f.get(211), v(0.0), Relation::lt))) {
+       // GSMCd1 cannot be negative
+       f.service(212);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+     if (bool(compare(f.get(213), v(0.0), Relation::lt))) {
+       // GSMCd2 cannot be negative
+       f.service(214);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+     if (bool(compare(f.get(215), v(0.0), Relation::lt))) {
+       // GSMTI1 cannot be negative
+       f.service(216);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+     if (bool(compare(f.get(217), v(0.0), Relation::lt))) {
+       // GSMTI2 cannot be negative
+       f.service(218);
+       if (bool(f.get(30))) {
+         return;
+       }
+     }
+       if (bool(compare(f.get(179), f.get(182), Relation::eq))) {
+         if (bool(v(bool(v(bool(v(bool(compare(f.get(215), v(0.05), Relation::le)) || bool(compare(f.get(215), v(1.0), Relation::ge)))) || bool(compare(f.get(217), v(0.05), Relation::le)))) || bool(compare(f.get(217), v(1.0), Relation::ge))))) {
+           // The turbulence intensity (GSMTI1/GSMTI2) for the Eames GS shadow model must be greater than 0.05 and less than 1
+           f.service(219);
+           if (bool(f.get(30))) {
+             return;
+           }
+         }
+         if (bool(v(bool(v(bool(compare(f.get(215), v(0.4), Relation::gt)) && bool(compare(f.get(215), v(1.0), Relation::lt)))) || bool(v(bool(compare(f.get(217), v(0.4), Relation::gt)) && bool(compare(f.get(217), v(1.0), Relation::lt))))))) {
+           // CALL SetErrStat(ErrID_Warn, 'The turbulence intensity (GSMTI1/GSMTI2) for the Eames GS shadow model above 0.4 may return unphysical results. ...')
+           f.service(220);
+         }
+       }
      }
    }
 }
@@ -3793,6 +4139,8 @@ void AeroDyn_AD_InitVars(Frame& f) {
    f.service(42);
    // CALL MV_AddMeshVar(InitOut % Vars % u, "Tower", [FieldTransDisp, FieldOrientation, FieldTransVel, FieldTransAcc], DatLoc(AD_u_TowerMotion), Mesh = u % TowerMotion, Perturbs = [PerturbTower, Perturb, PerturbTower, PerturbTower])
    f.service(43);
+   // CALL MV_AddMeshVar(InitOut % Vars % u, "General Support", [FieldTransDisp, FieldTransVel], DatLoc(AD_u_GSMotion), Mesh = u % GSMotion, Perturbs = [PerturbTower, PerturbTower], Active = p % hasGSMod)
+   f.service(81);
    {
      const auto loop_8_end = f.get(13).integer();
      const auto loop_8_step = std::int64_t(1);
@@ -3832,7 +4180,7 @@ void AeroDyn_AD_InitVars(Frame& f) {
      for (auto loop_10_i = v(std::int64_t(1)).integer(); ; loop_10_i += loop_10_step) {
        f.set(22, v(loop_10_i));
        if (loop_10_step > 0 ? loop_10_i > loop_10_end : loop_10_i < loop_10_end) break;
-       // CALL MV_AddVar(InitOut % Vars % u, "UserProp Blade" // IdxStr(j), FieldScalar, DatLoc(AD_u_UserProp), jAry = j, Flags = VF_Linearize + VF_RotFrame, Num = p % NumBlNds, Perturb = Perturb, LinNames = [('User property on blade ' // TRIM(Num2LStr(j)) // ', node ' // TRIM(Num2LStr(i)) // ', -', i = 1, p % NumBlNds)])
+       // CALL MV_AddVar(InitOut % Vars % u, "UserProp Blade" // IdxStr(j), FieldScalar, DatLoc(AD_u_UserProp), jAry = j, Flags = VF_Linearize + VF_RotFrame, Num = p % NumBlNds, Perturb = Perturb, LinNames = [(MV_LinName('User property on blade ' // TRIM(Num2LStr(j)) // ', node ' // TRIM(Num2LStr(i)) // ', -'), i = 1, p % NumBlNds)])
        f.service(51);
        loop_10_continue:;
      }
@@ -3852,6 +4200,8 @@ void AeroDyn_AD_InitVars(Frame& f) {
    f.service(57);
    // CALL MV_AddMeshVar(InitOut % Vars % y, "Tower", LoadFields, DatLoc(AD_y_TowerLoad), Mesh = y % TowerLoad)
    f.service(58);
+   // CALL MV_AddMeshVar(InitOut % Vars % y, "General Support", LoadFields, DatLoc(AD_y_GSLoad), Mesh = y % GSLoad, Active = (p % GSAero /= GSAero_none))
+   f.service(82);
    {
      const auto loop_11_end = f.get(13).integer();
      const auto loop_11_step = std::int64_t(1);
@@ -4044,6 +4394,12 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
        // RETURN
        return;
      }
+     // CALL AD_CalcWind_GS(t, u, p_AD % FlowField, p_AD % GS, p_AD, m_AD, GSInflow, StartNode, ErrStat, ErrMsg)
+     f.service(105);
+     // IF (ErrStat >= AbortErrLev) RETURN
+     if (bool(compare(f.get(16), f.get(17), Relation::ge))) {
+       return;
+     }
      if (bool(v(bool(v(bool(compare(f.get(18), v(std::int64_t(0)), Relation::gt)) || bool(compare(f.get(19), v(std::int64_t(0)), Relation::gt)))) || bool(compare(f.get(20), v(std::int64_t(0)), Relation::gt))))) {
        // CALL ifw_flowfield_copyflowfieldtype(p_ad % flowfield, ff_perturb, mesh_newcopy, errstat2, errmsg2)
        f.service(21);
@@ -4059,7 +4415,7 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
        f.service(24);
      }
      if (bool(compare(f.get(25), f.get(26), Relation::eq))) {
-       // CALL setinputs(t, p, p_ad, u, rotinflow, m, indx, errstat2, errmsg2)
+       // CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
        f.service(27);
        // IF (failed()) RETURN
        if (bool(f.get(22))) {
@@ -4093,7 +4449,7 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
        return;
      }
      if (bool(v(bool((compare(f.get(33), f.get(34), Relation::ne))) && bool((unary(f.get(35), "not")))))) {
-       // CALL setinputs(t, p, p_ad, u, rotinflow, m, indx, errstat2, errmsg2)
+       // CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
        f.service(36);
        // IF (failed()) RETURN
        if (bool(f.get(22))) {
@@ -4117,6 +4473,16 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
      }
      // CALL AD_VarsPackInput(Vars, u, m % Jac % u)
      f.service(39);
+     // CALL ad_copyrotinflowtype(rotinflow, rotinflow_perturb, mesh_newcopy, errstat2, errmsg2); IF (failed()) RETURN
+     f.service(43);
+     if (bool(f.get(22))) {
+       return;
+     }
+     // CALL AD_CopyElemInflowType(GSInflow, GSInflow_perturb, MESH_NEWCOPY, ErrStat2, ErrMsg2); IF (failed()) RETURN
+     f.service(106);
+     if (bool(f.get(22))) {
+       return;
+     }
      if (bool(f.get(40))) {
        if (bool(unary(f.get(41), "not"))) {
          // CALL allocary(dydu, vars % ny, vars % nu, 'dYdu', errstat2, errmsg2)
@@ -4126,13 +4492,6 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
            // RETURN
            return;
          }
-       }
-       // CALL ad_copyrotinflowtype(rotinflow, rotinflow_perturb, mesh_newcopy, errstat2, errmsg2)
-       f.service(43);
-       // IF (failed()) RETURN
-       if (bool(f.get(22))) {
-         // RETURN
-         return;
        }
        {
          const auto loop_3_end = f.get(8).integer();
@@ -4178,7 +4537,12 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL setinputs(t, p, p_ad, u_perturb, rotinflow_perturb, m, indx, errstat2, errmsg2)
+               // CALL AD_CalcWind_GS(t, u_perturb, FF_ptr, p_AD % GS, p_AD, m_AD, GSInflow_perturb, StartNode, ErrStat2, ErrMsg2); IF (failed()) RETURN
+               f.service(107);
+               if (bool(f.get(22))) {
+                 return;
+               }
+               // CALL setinputs(t, p, p_ad, u_perturb, rotinflow_perturb, gsinflow_perturb, m, indx, errstat2, errmsg2)
                f.service(53);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4192,7 +4556,7 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL rotcalcoutput(t, u_perturb, rotinflow_perturb, p, p_ad, m % x_init, xd, m % z_lin, m % otherstate_jac, y_lin, m, m_ad, irotor, errstat2, errmsg2)
+               // CALL rotcalcoutput(t, u_perturb, rotinflow_perturb, gsinflow_perturb, p, p_ad, m % x_init, xd, m % z_lin, m % otherstate_jac, y_lin, m, m_ad, irotor, errstat2, errmsg2)
                f.service(55);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4256,7 +4620,12 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL setinputs(t, p, p_ad, u_perturb, rotinflow_perturb, m, indx, errstat2, errmsg2)
+               // CALL AD_CalcWind_GS(t, u_perturb, FF_ptr, p_AD % GS, p_AD, m_AD, GSInflow_perturb, StartNode, ErrStat2, ErrMsg2); IF (failed()) RETURN
+               f.service(107);
+               if (bool(f.get(22))) {
+                 return;
+               }
+               // CALL setinputs(t, p, p_ad, u_perturb, rotinflow_perturb, gsinflow_perturb, m, indx, errstat2, errmsg2)
                f.service(66);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4270,7 +4639,7 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL rotcalcoutput(t, u_perturb, rotinflow_perturb, p, p_ad, m % x_init, xd, m % z_lin, m % otherstate_jac, y_lin, m, m_ad, irotor, errstat2, errmsg2)
+               // CALL rotcalcoutput(t, u_perturb, rotinflow_perturb, gsinflow_perturb, p, p_ad, m % x_init, xd, m % z_lin, m % otherstate_jac, y_lin, m, m_ad, irotor, errstat2, errmsg2)
                f.service(68);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4361,7 +4730,12 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL rotcalccontstatederiv(t, u_perturb, rotinflow_perturb, p, p_ad, m % x_init, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
+               // CALL AD_CalcWind_GS(t, u_perturb, FF_ptr, p_AD % GS, p_AD, m_AD, GSInflow_perturb, StartNode, ErrStat2, ErrMsg2); IF (failed()) RETURN
+               f.service(107);
+               if (bool(f.get(22))) {
+                 return;
+               }
+               // CALL rotcalccontstatederiv(t, u_perturb, rotinflow_perturb, gsinflow_perturb, p, p_ad, m % x_init, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
                f.service(86);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4388,7 +4762,12 @@ void AeroDyn_AD_JacobianPInput(Frame& f) {
                  // RETURN
                  return;
                }
-               // CALL rotcalccontstatederiv(t, u_perturb, rotinflow_perturb, p, p_ad, m % x_init, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
+               // CALL AD_CalcWind_GS(t, u_perturb, FF_ptr, p_AD % GS, p_AD, m_AD, GSInflow_perturb, StartNode, ErrStat2, ErrMsg2); IF (failed()) RETURN
+               f.service(107);
+               if (bool(f.get(22))) {
+                 return;
+               }
+               // CALL rotcalccontstatederiv(t, u_perturb, rotinflow_perturb, gsinflow_perturb, p, p_ad, m % x_init, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
                f.service(92);
                // IF (failed()) RETURN
                if (bool(f.get(22))) {
@@ -4435,6 +4814,12 @@ void AeroDyn_AD_JacobianPInput_PerturbFlowField(Frame& f) {
    f.set(4, f.get(3));
    // PerturbFF % PropagationDir = BaseFF % PropagationDir
    f.set(6, f.get(5));
+   // PerturbFF % RotToWind = BaseFF % RotToWind
+   f.set(14, f.get(13));
+   // PerturbFF % RotFromWind = BaseFF % RotFromWind
+   f.set(16, f.get(15));
+   // PerturbFF % RotateWindBox = BaseFF % RotateWindBox
+   f.set(18, f.get(17));
    { const auto select_1 = f.get(7);
      if (bool(binary(select_1, f.get(8), "=="))) {
        // PerturbFF % Uniform % VelH = BaseFF % Uniform % VelH + Var % Perturb * PerturbSign
@@ -4445,6 +4830,16 @@ void AeroDyn_AD_JacobianPInput_PerturbFlowField(Frame& f) {
      } else if (bool(binary(select_1, f.get(12), "=="))) {
        // PerturbFF % PropagationDir = BaseFF % PropagationDir + Var % Perturb * PerturbSign
        f.set(6, (f.get(5) + (f.get(9) * f.get(10))));
+       // PerturbFF % RotToWind(1, :) = [cos(-VFlowAngle)*cos(-PropagationDir), cos(-VFlowAngle)*sin(-PropagationDir), -sin(-VFlowAngle)]  (row evaluated by Fortran)
+       f.set(20, f.get(19));
+       // PerturbFF % RotToWind(2, :) = [-sin(-PropagationDir), cos(-PropagationDir), 0.0_ReKi]
+       f.set(22, f.get(21));
+       // PerturbFF % RotToWind(3, :) = [sin(-VFlowAngle)*cos(-PropagationDir), sin(-VFlowAngle)*sin(-PropagationDir), cos(-VFlowAngle)]
+       f.set(24, f.get(23));
+       // PerturbFF % RotFromWind = TRANSPOSE(PerturbFF % RotToWind)
+       f.set(16, intrinsic("transpose", {f.get(25)}));
+       // PerturbFF % RotateWindBox = .TRUE.
+       f.set(18, v(true));
      }
    }
 }
@@ -4460,6 +4855,10 @@ void AeroDyn_AD_JacobianPInput_Failed(Frame& f) {
    }
 }
 void AeroDyn_AD_JacobianPInput_cleanup(Frame& f) {
+   // CALL AD_DestroyRotInflowType(RotInflow_perturb, ErrStat2, ErrMsg2)
+   f.service(2);
+   // CALL AD_DestroyElemInflowType(GSInflow_perturb, ErrStat2, ErrMsg2)
+   f.service(3);
    // m_AD % rotors(iRotor) % BEMT % UseFrozenWake = .FALSE.
    f.set(1, v(false));
 }
@@ -4473,7 +4872,13 @@ void AeroDyn_AD_JacobianPContState(Frame& f) {
      // RETURN
      return;
    }
-   // CALL RotJacobianPContState(Vars, iRotor, t, u % rotors(iRotor), m % Inflow(1) % RotInflow(iRotor), p % rotors(iRotor), p, x % rotors(iRotor), xd % rotors(iRotor), z % rotors(iRotor), OtherState % rotors(iRotor), y % rotors(iRotor), m % rotors(iRotor), m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
+   // CALL AD_CalcWind_GS(t, u % rotors(1), p % FlowField, p % GS, p, m, m % Inflow(1) % GSInflow, StartNode, ErrStat, ErrMsg)
+   f.service(6);
+   // IF (ErrStat >= AbortErrLev) RETURN
+   if (bool(compare(f.get(3), f.get(4), Relation::ge))) {
+     return;
+   }
+   // CALL RotJacobianPContState(Vars, iRotor, t, u % rotors(iRotor), m % Inflow(1) % RotInflow(iRotor), m % Inflow(1) % GSInflow, p % rotors(iRotor), p, x % rotors(iRotor), xd % rotors(iRotor), z % rotors(iRotor), OtherState % rotors(iRotor), y % rotors(iRotor), m % rotors(iRotor), m, ErrStat, ErrMsg, dYdx, dXdx, dXddx, dZdx)
    f.service(5);
 }
 void AeroDyn_RotJacobianPContState(Frame& f) {
@@ -4482,7 +4887,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
    // ErrMsg = ''
    f.set(3, text(""));
    if (bool(compare(f.get(4), f.get(5), Relation::eq))) {
-     // CALL setinputs(t, p, p_ad, u, rotinflow, m, indx, errstat2, errmsg2)
+     // CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
      f.service(6);
      // IF (failed()) RETURN
      if (bool(f.get(7))) {
@@ -4509,7 +4914,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
      return;
    }
    if (bool(unary(f.get(12), "not"))) {
-     // CALL setinputs(t, p, p_ad, u, rotinflow, m, indx, errstat2, errmsg2)
+     // CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
      f.service(13);
      // IF (failed()) RETURN
      if (bool(f.get(7))) {
@@ -4559,7 +4964,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
              f.service(24);
              // CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
              f.service(25);
-             // CALL rotcalcoutput(t, u, rotinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
+             // CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
              f.service(26);
              // IF (failed()) RETURN
              if (bool(f.get(7))) {
@@ -4572,7 +4977,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
              f.service(28);
              // CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
              f.service(29);
-             // CALL rotcalcoutput(t, u, rotinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
+             // CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m % y_lin, m, m_ad, irotor, errstat2, errmsg2)
              f.service(30);
              // IF (failed()) RETURN
              if (bool(f.get(7))) {
@@ -4620,7 +5025,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
              f.service(39);
              // CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
              f.service(40);
-             // CALL rotcalccontstatederiv(t, u, rotinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
+             // CALL rotcalccontstatederiv(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
              f.service(41);
              // IF (failed()) RETURN
              if (bool(f.get(7))) {
@@ -4633,7 +5038,7 @@ void AeroDyn_RotJacobianPContState(Frame& f) {
              f.service(43);
              // CALL AD_VarsUnpackContState(Vars, m % Jac % x_perturb, m % x_perturb)
              f.service(44);
-             // CALL rotcalccontstatederiv(t, u, rotinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
+             // CALL rotcalccontstatederiv(t, u, rotinflow, gsinflow, p, p_ad, m % x_perturb, xd, z, m % otherstate_init, m, m % dxdt_lin, errstat2, errmsg2)
              f.service(45);
              // IF (failed()) RETURN
              if (bool(f.get(7))) {
@@ -4701,7 +5106,13 @@ void AeroDyn_AD_JacobianPConstrState(Frame& f) {
      // RETURN
      return;
    }
-   // CALL RotJacobianPConstrState(t, u % rotors(iR), m % Inflow(1) % RotInflow(iR), p % rotors(iR), p, x % rotors(iR), xd % rotors(iR), z % rotors(iR), OtherState % rotors(iR), y % rotors(iR), m % rotors(iR), m, iR, errStat, errMsg, dYdz, dXdz, dXddz, dZdz)
+   // CALL AD_CalcWind_GS(t, u % rotors(1), p % FlowField, p % GS, p, m, m % Inflow(1) % GSInflow, StartNode, ErrStat, ErrMsg)
+   f.service(10);
+   // IF (ErrStat >= AbortErrLev) RETURN
+   if (bool(compare(f.get(7), f.get(8), Relation::ge))) {
+     return;
+   }
+   // CALL RotJacobianPConstrState(t, u % rotors(iR), m % Inflow(1) % RotInflow(iR), m % Inflow(1) % GSInflow, p % rotors(iR), p, x % rotors(iR), xd % rotors(iR), z % rotors(iR), OtherState % rotors(iR), y % rotors(iR), m % rotors(iR), m, iR, errStat, errMsg, dYdz, dXdz, dXddz, dZdz)
    f.service(9);
 }
 void AeroDyn_RotJacobianPConstrState(Frame& f) {
@@ -4709,7 +5120,7 @@ void AeroDyn_RotJacobianPConstrState(Frame& f) {
    f.set(2, f.get(1));
    // ErrMsg = ''
    f.set(3, text(""));
-   // CALL setinputs(t, p, p_ad, u, rotinflow, m, indx, errstat2, errmsg2)
+   // CALL setinputs(t, p, p_ad, u, rotinflow, gsinflow, m, indx, errstat2, errmsg2)
    f.service(4);
    // IF (failed()) RETURN
    if (bool(f.get(5))) {
@@ -4782,7 +5193,7 @@ void AeroDyn_RotJacobianPConstrState(Frame& f) {
                f.service(26);
                // z_perturb % BEMT % phi(j, k) = z % BEMT % phi(j, k) + delta_p
                f.set(29, (f.get(27) + f.get(28)));
-               // CALL rotcalcoutput(t, u, rotinflow, p, p_ad, x, xd, z_perturb, otherstate, y_p, m, m_ad, irot, errstat2, errmsg2)
+               // CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, y_p, m, m_ad, irot, errstat2, errmsg2)
                f.service(30);
                // IF (failed()) RETURN
                if (bool(f.get(5))) {
@@ -4791,7 +5202,7 @@ void AeroDyn_RotJacobianPConstrState(Frame& f) {
                }
                // z_perturb % BEMT % phi(j, k) = z % BEMT % phi(j, k) - delta_m
                f.set(29, (f.get(27) - f.get(31)));
-               // CALL rotcalcoutput(t, u, rotinflow, p, p_ad, x, xd, z_perturb, otherstate, y_m, m, m_ad, irot, errstat2, errmsg2)
+               // CALL rotcalcoutput(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, y_m, m, m_ad, irot, errstat2, errmsg2)
                f.service(32);
                // IF (failed()) RETURN
                if (bool(f.get(5))) {
@@ -4874,7 +5285,7 @@ void AeroDyn_RotJacobianPConstrState(Frame& f) {
                f.service(47);
                // z_perturb % BEMT % phi(j, k) = z % BEMT % phi(j, k) + delta_p
                f.set(29, (f.get(27) + f.get(28)));
-               // CALL rotcalcconstrstateresidual(t, u, rotinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_p, errstat2, errmsg2)
+               // CALL rotcalcconstrstateresidual(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_p, errstat2, errmsg2)
                f.service(48);
                // IF (failed()) RETURN
                if (bool(f.get(5))) {
@@ -4883,7 +5294,7 @@ void AeroDyn_RotJacobianPConstrState(Frame& f) {
                }
                // z_perturb % BEMT % phi(j, k) = z % BEMT % phi(j, k) - delta_m
                f.set(29, (f.get(27) - f.get(31)));
-               // CALL rotcalcconstrstateresidual(t, u, rotinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_m, errstat2, errmsg2)
+               // CALL rotcalcconstrstateresidual(t, u, rotinflow, gsinflow, p, p_ad, x, xd, z_perturb, otherstate, m, z_m, errstat2, errmsg2)
                f.service(49);
                // IF (failed()) RETURN
                if (bool(f.get(5))) {
@@ -5340,6 +5751,31 @@ void AeroDyn_IO_ParsePrimaryFileInfo(Frame& f) {
    } else {
      // InputFileData % TwrAero = TwrAero_None
      f.set(49, f.get(50));
+   }
+   // CALL ParseVar(FileInfo_In, CurLine, "GSPotent", InputFileData % GS % GSPotent, ErrStat2, ErrMsg2, UnEc)
+   f.service(298);
+   // IF (Failed()) RETURN
+   if (bool(f.get(29))) {
+     return;
+   }
+   // CALL ParseVar(FileInfo_In, CurLine, "GSShadow", InputFileData % GS % GSShadow, ErrStat2, ErrMsg2, UnEc)
+   f.service(299);
+   // IF (Failed()) RETURN
+   if (bool(f.get(29))) {
+     return;
+   }
+   // CALL ParseVar(FileInfo_In, CurLine, "GSAero", GSAeroLogical, ErrStat2, ErrMsg2, UnEc)
+   f.service(300);
+   // IF (Failed()) RETURN
+   if (bool(f.get(29))) {
+     return;
+   }
+   if (bool(f.get(301))) {
+     // InputFileData % GS % GSAero = GSAero_NoVIV
+     f.set(304, f.get(302));
+   } else {
+     // InputFileData % GS % GSAero = GSAero_None
+     f.set(304, f.get(303));
    }
    // CALL ParseVar(FileInfo_In, CurLine, "FrozenWake", FrozenWake_Old, ErrStat2, ErrMsg2, UnEc)
    f.service(51);
@@ -6043,26 +6479,26 @@ void AeroDyn_IO_ParsePrimaryFileInfo(Frame& f) {
          for (auto loop_7_i = v(std::int64_t(1)).integer(); ; loop_7_i += loop_7_step) {
            f.set(164, v(loop_7_i));
            if (loop_7_step > 0 ? loop_7_i > loop_7_end : loop_7_i < loop_7_end) break;
-           // CALL ParseAry(FileInfo_In, CurLine, 'Properties for tower node ' // TRIM(Int2LStr(I)) // '.', TmpRe7, 7, ErrStat2, ErrMsg2, UnEc)
+           // CALL ParseAry(FileInfo_In, CurLine, 'Properties for tower node ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 7, ErrStat2, ErrMsg2, UnEc)
            f.service(208);
            // IF (failed()) RETURN
            if (bool(f.get(21))) {
              // RETURN
              return;
            }
-           // InputFileData % rotors(iR) % TwrElev(I) = TmpRe7(1)
+           // InputFileData % rotors(iR) % TwrElev(I) = TmpRe10(1)
            f.set(210, f.get(209));
-           // InputFileData % rotors(iR) % TwrDiam(I) = TmpRe7(2)
+           // InputFileData % rotors(iR) % TwrDiam(I) = TmpRe10(2)
            f.set(212, f.get(211));
-           // InputFileData % rotors(iR) % TwrCd(I) = TmpRe7(3)
+           // InputFileData % rotors(iR) % TwrCd(I) = TmpRe10(3)
            f.set(214, f.get(213));
-           // InputFileData % rotors(iR) % TwrTI(I) = TmpRe7(4)
+           // InputFileData % rotors(iR) % TwrTI(I) = TmpRe10(4)
            f.set(216, f.get(215));
-           // InputFileData % rotors(iR) % TwrCb(I) = TmpRe7(5)
+           // InputFileData % rotors(iR) % TwrCb(I) = TmpRe10(5)
            f.set(218, f.get(217));
-           // InputFileData % rotors(iR) % TwrCp(I) = TmpRe7(6)
+           // InputFileData % rotors(iR) % TwrCp(I) = TmpRe10(6)
            f.set(220, f.get(219));
-           // InputFileData % rotors(iR) % TwrCa(I) = TmpRe7(7)
+           // InputFileData % rotors(iR) % TwrCa(I) = TmpRe10(7)
            f.set(222, f.get(221));
            loop_7_continue:;
          }
@@ -6071,6 +6507,121 @@ void AeroDyn_IO_ParsePrimaryFileInfo(Frame& f) {
        loop_6_continue:;
      }
      loop_6_exit:;
+   }
+   // ---- general support structure tables (pin AeroDyn_IO.f90, after the tower tables)
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(223);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // CALL ParseVar(FileInfo_In, CurLine, "NumGSJoints", InputFileData % GS % NJoints, ErrStat2, ErrMsg2, UnEc)
+   f.service(306);
+   // IF (Failed()) RETURN
+   if (bool(f.get(29))) {
+     return;
+   }
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') '... Table Header: ' // FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(305);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') '... Table Header: ' // FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(305);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // ALLOCATE(..., STAT = ErrStat2)
+   f.service(307);
+   if (bool(compare(f.get(308), v(std::int64_t(0)), Relation::ne))) {
+     // ErrStat2 = ErrID_Fatal
+     f.set(310, f.get(309));
+     // ErrMsg2 = 'Error allocating space for GSInpJoints array.'
+     f.set(311, text("Error allocating space for GSInpJoints array."));
+     // IF (Failed()) RETURN
+     if (bool(f.get(29))) {
+       return;
+     }
+   }
+   {
+     const auto loop_gs1_end = f.get(312).integer();
+     for (auto loop_gs1_i = std::int64_t(1); ; loop_gs1_i += 1) {
+       f.set(164, v(loop_gs1_i));
+       if (loop_gs1_i > loop_gs1_end) break;
+       // CALL ParseAry(FileInfo_In, CurLine, 'General support joint ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 4, ErrStat2, ErrMsg2, UnEc)
+       f.service(313);
+       // IF (Failed()) RETURN
+       if (bool(f.get(29))) {
+         return;
+       }
+       // JointID = NINT(TmpRe10(1)); position(1:3) = TmpRe10(2:4)
+       f.set(315, f.get(314));
+       f.set(317, f.get(316));
+       f.set(319, f.get(318));
+       f.set(321, f.get(320));
+     }
+   }
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(223);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // CALL ParseVar(FileInfo_In, CurLine, "NumGSMembers", InputFileData % GS % NMembers, ErrStat2, ErrMsg2, UnEc)
+   f.service(322);
+   // IF (Failed()) RETURN
+   if (bool(f.get(29))) {
+     return;
+   }
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') '... Table Header: ' // FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(323);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // IF (InputFileData % Echo) WRITE(UnEc, '(A)') '... Table Header: ' // FileInfo_In % Lines(CurLine)
+   if (bool(f.get(22))) {
+     f.service(323);
+   }
+   // CurLine = CurLine + 1
+   f.set(19, (f.get(63) + v(std::int64_t(1))));
+   // ALLOCATE(..., STAT = ErrStat2)
+   f.service(324);
+   if (bool(compare(f.get(308), v(std::int64_t(0)), Relation::ne))) {
+     // ErrStat2 = ErrID_Fatal
+     f.set(310, f.get(309));
+     // ErrMsg2 = 'Error allocating space for GSInpMembers array.'
+     f.set(311, text("Error allocating space for GSInpMembers array."));
+     // IF (Failed()) RETURN
+     if (bool(f.get(29))) {
+       return;
+     }
+   }
+   {
+     const auto loop_gs2_end = f.get(325).integer();
+     for (auto loop_gs2_i = std::int64_t(1); ; loop_gs2_i += 1) {
+       f.set(164, v(loop_gs2_i));
+       if (loop_gs2_i > loop_gs2_end) break;
+       // CALL ParseAry(FileInfo_In, CurLine, 'General support member ' // TRIM(Int2LStr(I)) // '.', TmpRe10, 10, ErrStat2, ErrMsg2, UnEc)
+       f.service(326);
+       // IF (Failed()) RETURN
+       if (bool(f.get(29))) {
+         return;
+       }
+       // MemberID, MJointID1, MJointID2 = NINT(TmpRe10(1:3)); MDiam1..MDivSize = TmpRe10(4:10)
+       f.set(328, f.get(327));
+       f.set(330, f.get(329));
+       f.set(332, f.get(331));
+       f.set(334, f.get(333));
+       f.set(336, f.get(335));
+       f.set(338, f.get(337));
+       f.set(340, f.get(339));
+       f.set(342, f.get(341));
+       f.set(344, f.get(343));
+       f.set(346, f.get(345));
+     }
    }
    // IF (InputFileData % Echo) WRITE(UnEc, '(A)') FileInfo_In % Lines(CurLine)
    if (bool(f.get(22))) {

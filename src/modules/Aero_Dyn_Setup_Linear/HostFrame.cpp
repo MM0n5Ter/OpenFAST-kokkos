@@ -149,7 +149,7 @@ static std::size_t count(const CFI_cdesc_t*d) {
 static char* element(const CFI_cdesc_t*d,std::size_t index) {auto p=static_cast<char*>(d->base_addr);for(int j=0;j<d->rank;++j){auto extent=std::size_t(d->dim[j].extent);p+=(index%extent)*d->dim[j].sm;index/=extent;}return p;}
 } // namespace openfast::aerodyn::setup
 
-extern "C" void j2_capture(void* destination,const CFI_cdesc_t* d) {
+extern "C" void ofk_j2_capture(void* destination,const CFI_cdesc_t* d) {
  using namespace openfast::aerodyn::setup;ProfileScope profile(0);if(profiling())profile_record(d->rank==0?4:5,0.);auto& out=*static_cast<Value*>(destination);
  try {
   auto type=d->type&CFI_type_mask;out.shape.clear();for(int j=0;j<d->rank;++j)out.shape.push_back(extent(d,j));
@@ -165,7 +165,7 @@ extern "C" void j2_capture(void* destination,const CFI_cdesc_t* d) {
   }
  }catch(const std::exception& e){out.error=e.what();}
 }
-extern "C" void j2_publish(const void* source,CFI_cdesc_t* d) {
+extern "C" void ofk_j2_publish(const void* source,CFI_cdesc_t* d) {
  using namespace openfast::aerodyn::setup;ProfileScope profile(1);const auto& value=*static_cast<const Value*>(source);
  auto n=count(d);if(!value.shape.empty()&&n!=value.size()){std::fprintf(stderr,"Job 2 store shape mismatch\n");std::abort();}
  auto type=d->type&CFI_type_mask;
@@ -184,17 +184,17 @@ namespace openfast::aerodyn::setup {
 static void observe_descriptor(int id,int op,const CFI_cdesc_t*d) {
  static const char* path=std::getenv("AD_JOB2_OBSERVE");if(!path||id<0||(d->type&CFI_type_mask)!=CFI_type_Real)return;
  static std::ofstream stream(path);static std::size_t rows=0;if(rows++>=10000)return;
- Value value;j2_capture(&value,d);stream<<id<<' '<<op<<' '<<value.size();stream<<std::hexfloat;
+ Value value;ofk_j2_capture(&value,d);stream<<id<<' '<<op<<' '<<value.size();stream<<std::hexfloat;
  for(auto x:value.numbers)stream<<' '<<x;stream<<'\n';stream.flush();
 }
 }
-extern "C" void j2_observe(int32_t id,int32_t op,const CFI_cdesc_t*d) {openfast::aerodyn::setup::observe_descriptor(id,op,d);}
-extern "C" void j2_value_info(const void* source,int32_t* rank,int64_t* dims,int64_t* length) {
+extern "C" void ofk_j2_observe(int32_t id,int32_t op,const CFI_cdesc_t*d) {openfast::aerodyn::setup::observe_descriptor(id,op,d);}
+extern "C" void ofk_j2_value_info(const void* source,int32_t* rank,int64_t* dims,int64_t* length) {
  using namespace openfast::aerodyn::setup;const auto& value=*static_cast<const Value*>(source);*rank=int32_t(value.shape.size());
  for(std::size_t i=0;i<value.shape.size();++i)dims[i]=value.shape[i];*length=0;
  for(const auto& s:value.strings)*length=std::max(*length,std::int64_t(s.size()));
 }
-extern "C" int32_t j2_execute(int32_t id,openfast::aerodyn::setup::Dispatch dispatch) {
+extern "C" int32_t ofk_j2_execute(int32_t id,openfast::aerodyn::setup::Dispatch dispatch) {
  static std::array<std::atomic<std::uint64_t>,128> counts{};
  static bool registered=[](){std::atexit([](){const char* path=std::getenv("AD_JOB2_TRACE");if(!path)return;
   std::ofstream out(path);out<<"{\n";bool first=true;

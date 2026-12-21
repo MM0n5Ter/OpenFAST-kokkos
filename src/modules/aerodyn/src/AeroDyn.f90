@@ -521,6 +521,428 @@ end subroutine AD_SetInitOut
 !> This routine is called at the start of the simulation to perform initialization steps.
 !! The parameters are set here and not changed during the simulation.
 !! The initial states and initial guess for the input are defined.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE AD_Init(InitInp, u, p, x, xd, z, OtherState, y, m, Interval, InitOut, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputType), INTENT(OUT) :: u
+TYPE(AD_ParameterType), INTENT(OUT) :: p
+TYPE(AD_ContinuousStateType), INTENT(OUT) :: x
+TYPE(AD_DiscreteStateType), INTENT(OUT) :: xd
+TYPE(AD_ConstraintStateType), INTENT(OUT) :: z
+TYPE(AD_OtherStateType), INTENT(OUT) :: OtherState
+TYPE(AD_OutputType), INTENT(OUT) :: y
+TYPE(AD_MiscVarType), INTENT(OUT) :: m
+REAL(KIND = DbKi), INTENT(INOUT) :: interval
+TYPE(AD_InitOutputType), INTENT(OUT) :: InitOut
+INTEGER(KIND = IntKi), INTENT(OUT) :: errStat
+CHARACTER(LEN = *), INTENT(OUT) :: errMsg
+INTEGER(KIND = IntKi) :: i, k
+INTEGER(KIND = IntKi) :: iR
+TYPE(AA_InitOutputType) :: AA_InitOut
+INTEGER(KIND = IntKi) :: errStat2
+CHARACTER(LEN = ErrMsgLen) :: errMsg2
+TYPE(FileInfoType) :: FileInfo_In
+TYPE(AD_InputFile) :: InputFileData
+CHARACTER(LEN = 1024) :: PriPath
+INTEGER(KIND = IntKi) :: UnEcho
+INTEGER(KIND = IntKi) :: nRotors
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: NumBlades
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: AeroProjMod
+LOGICAL, ALLOCATABLE, DIMENSION(:) :: calcCrvAngle
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_Init'
+integer(c_int) :: j2_status
+j2_status = j2_execute(1, c_funloc(j2_dispatch_1))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_1(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(errStat, j2_sink)
+case(3)
+call j2_store(errMsg, j2_sink)
+case(4)
+call j2_store(UnEcho, j2_sink)
+case(5)
+CALL NWTC_Init(EchoLibVer = .FALSE.)
+case(6)
+CALL DispNVD(AD_Ver)
+case(7)
+call j2_load(j2_sink, SIZE(InitInp % rotors))
+case(8)
+call j2_store(nRotors, j2_sink)
+case(9)
+ALLOCATE(x % rotors(nRotors), xd % rotors(nRotors), z % rotors(nRotors), OtherState % rotors(nRotors), STAT = errStat2)
+case(10)
+call j2_load(j2_sink, errStat2)
+case(11)
+CALL SetErrStat(ErrID_Fatal, 'Allocating rotor states', errStat, errMsg, RoutineName)
+case(12)
+ALLOCATE(u % rotors(nRotors), y % rotors(nRotors), InitOut % rotors(nRotors), InputFileData % rotors(nRotors), STAT = errStat2)
+case(13)
+CALL SetErrStat(ErrID_Fatal, 'Allocating rotor input/outputs', errStat, errMsg, RoutineName)
+case(14)
+ALLOCATE(p % rotors(nRotors), m % rotors(nRotors), STAT = errStat2)
+case(15)
+CALL SetErrStat(ErrID_Fatal, 'Allocating rotor params/misc', errStat, errMsg, RoutineName)
+case(16)
+ALLOCATE(NumBlades(nRotors), STAT = errStat2)
+case(17)
+CALL SetErrStat(ErrID_Fatal, 'Allocating numblades per rotor', errStat, errMsg, RoutineName)
+case(18)
+ALLOCATE(AeroProjMod(nRotors), STAT = errStat2)
+case(19)
+CALL SetErrStat(ErrID_Fatal, 'Allocating AeroProjMod per rotor', errStat, errMsg, RoutineName)
+case(20)
+ALLOCATE(m % Inflow(3), STAT = errStat2)
+case(21)
+CALL SetErrStat(ErrID_Fatal, 'Allocating Inflow', errStat, errMsg, RoutineName)
+case(22)
+ALLOCATE(m % Inflow(1) % RotInflow(nRotors), STAT = errStat2)
+case(23)
+CALL SetErrStat(ErrID_Fatal, 'Allocating rotor inflow', errStat, errMsg, RoutineName)
+case(24)
+call j2_load(j2_sink, errStat)
+case(25)
+CALL j2_AeroDyn_AD_Init_Cleanup(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle)
+case(26)
+call j2_store_alloc(AeroProjMod, j2_sink)
+case(27)
+call j2_load(j2_sink, nRotors)
+case(28)
+call j2_store(iR, j2_sink)
+case(29)
+CALL ValidateNumBlades(InitInp % rotors(iR) % NumBlades, ErrStat2, ErrMsg2)
+case(30)
+call j2_load(j2_sink, j2_AeroDyn_AD_Init_Failed(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle))
+case(31)
+call j2_load(j2_sink, InitInp % rotors(iR) % NumBlades)
+case(32)
+call j2_store(NumBlades(iR), j2_sink)
+case(33)
+call j2_store(p % rotors(iR) % NumBlades, j2_sink)
+case(34)
+call j2_load(j2_sink, InitInp % rotors(iR) % AeroProjMod)
+case(35)
+call j2_store(AeroProjMod(iR), j2_sink)
+case(36)
+call j2_load(j2_sink, InitInp % RootName)
+case(37)
+call j2_load(j2_sink, num2lstr(iR))
+case(38)
+call j2_store(p % rotors(iR) % RootName, j2_sink)
+case(39)
+call j2_store(p % RootName, j2_sink)
+case(40)
+CALL GetPath(InitInp % InputFile, PriPath)
+case(41)
+call j2_load(j2_sink, InitInp % UsePrimaryInputFile)
+case(42)
+CALL ProcessComFile(InitInp % InputFile, FileInfo_In, ErrStat2, ErrMsg2)
+case(43)
+CALL NWTC_Library_CopyFileInfoType(InitInp % PassedPrimaryInputData, FileInfo_In, MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(44)
+CALL ParsePrimaryFileInfo(PriPath, InitInp, InitInp % InputFile, p % RootName, NumBlades, interval, FileInfo_In, InputFileData, UnEcho, ErrStat2, ErrMsg2)
+case(45)
+call j2_load(j2_sink, AeroProjMod(iR))
+case(46)
+call j2_load(j2_sink, InputFileData % Wake_Mod)
+case(47)
+call j2_load(j2_sink, WakeMod_BEMT)
+case(48)
+CALL WrScr('[INFO] Using the input file input `BEM_Mod` to match BEM coordinate system outputs')
+case(49)
+call j2_load(j2_sink, InputFileData % BEM_Mod)
+case(50)
+call j2_load(j2_sink, bemmod_2d)
+case(51)
+call j2_load(j2_sink, apm_bem_nosweeppitchtwist)
+case(52)
+call j2_store(aeroprojmod(ir), j2_sink)
+case(53)
+call j2_load(j2_sink, bemmod_3d)
+case(54)
+call j2_load(j2_sink, apm_bem_polar)
+case(55)
+CALL j2_AeroDyn_AD_Init_Fatal('Input `BEM_Mod` not supported: ' // TRIM(num2lstr(inputfiledata % bem_mod)), initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle)
+case(56)
+CALL AllocAry(calcCrvAngle, SUM(NumBlades), 'calcCrvAngle', ErrStat2, ErrMsg2)
+case(57)
+CALL ReadInputFiles(InitInp % InputFile, InputFileData, p % RootName, NumBlades, AeroProjMod, UnEcho, calcCrvAngle, ErrStat2, ErrMsg2)
+case(58)
+call j2_load(j2_sink, InitInp % CompAeroMaps)
+case(59)
+call j2_load(j2_sink, interval)
+case(60)
+call j2_store(InputFileData % DTAero, j2_sink)
+case(61)
+call j2_load(j2_sink, UA_None)
+case(62)
+call j2_store(InputFileData % UA_Init % UAMod, j2_sink)
+case(63)
+call j2_load(j2_sink, TwrPotent_none)
+case(64)
+call j2_store(InputFileData % TwrPotent, j2_sink)
+case(65)
+call j2_load(j2_sink, TwrShadow_none)
+case(66)
+call j2_store(InputFileData % TwrShadow, j2_sink)
+case(67)
+call j2_load(j2_sink, TwrAero_none)
+case(68)
+call j2_store(InputFileData % TwrAero, j2_sink)
+case(69)
+call j2_load(j2_sink, DBEMT_none)
+case(70)
+call j2_store(InputFileData % DBEMT_Mod, j2_sink)
+case(71)
+CALL ValidateInputData(InitInp, InputFileData, NumBlades, calcCrvAngle, ErrStat2, ErrMsg2)
+case(72)
+call j2_store(k, j2_sink)
+case(73)
+call j2_load(j2_sink, NumBlades(iR))
+case(74)
+call j2_store(I, j2_sink)
+case(75)
+call j2_load(j2_sink, calcCrvAngle(k))
+case(76)
+CALL setCantAngle(InputFileData % rotors(iR) % BladeProps(I))
+case(77)
+call j2_load(j2_sink, k)
+case(78)
+CALL Init_AFIparams(InputFileData, p % AFI, UnEcho, p % RootName, ErrStat2, ErrMsg2)
+case(79)
+call j2_load(j2_sink, InputFileData % Skew_Mod)
+case(80)
+call j2_store(p % Skew_Mod, j2_sink)
+case(81)
+call j2_load(j2_sink, InputFileData % UA_Init % UAMod)
+case(82)
+call j2_store(p % UA_Flag, j2_sink)
+case(83)
+call j2_store(p % CompAeroMaps, j2_sink)
+case(84)
+call j2_load(j2_sink, InputFileData % DTAero)
+case(85)
+call j2_store(p % DT, j2_sink)
+case(86)
+call j2_store(p % Wake_Mod, j2_sink)
+case(87)
+call j2_store(p % rotors(iR) % AeroProjMod, j2_sink)
+case(88)
+CALL WrScr('   AeroDyn: projMod: ' // TRIM(num2lstr(p % rotors(iR) % AeroProjMod)))
+case(89)
+CALL SetParameters(InitInp, InputFileData, InputFileData % rotors(iR), p % rotors(iR), p, ErrStat2, ErrMsg2)
+case(90)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFinAero)
+case(91)
+call j2_store(p % rotors(iR) % TFinAero, j2_sink)
+case(92)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinMod)
+case(93)
+call j2_store(p % rotors(iR) % TFin % TFinMod, j2_sink)
+case(94)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinArea)
+case(95)
+call j2_store(p % rotors(iR) % TFin % TFinArea, j2_sink)
+case(96)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinIndMod)
+case(97)
+call j2_store(p % rotors(iR) % TFin % TFinIndMod, j2_sink)
+case(98)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinAFID)
+case(99)
+call j2_store(p % rotors(iR) % TFin % TFinAFID, j2_sink)
+case(100)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinChord)
+case(101)
+call j2_store(p % rotors(iR) % TFin % TFinChord, j2_sink)
+case(102)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinKp)
+case(103)
+call j2_store(p % rotors(iR) % TFin % TFinKp, j2_sink)
+case(104)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinSigma)
+case(105)
+call j2_store(p % rotors(iR) % TFin % TFinSigma, j2_sink)
+case(106)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinAStar)
+case(107)
+call j2_store(p % rotors(iR) % TFin % TFinAStar, j2_sink)
+case(108)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinKv)
+case(109)
+call j2_store(p % rotors(iR) % TFin % TFinKv, j2_sink)
+case(110)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinCDc)
+case(111)
+call j2_store(p % rotors(iR) % TFin % TFinCDc, j2_sink)
+case(112)
+call j2_load(j2_sink, ASSOCIATED(InitInp % FlowField))
+case(113)
+p % FlowField => InitInp % FlowField
+case(114)
+CALL Init_u(u % rotors(iR), p % rotors(iR), p, InputFileData % rotors(iR), InitInp % MHK, InitInp % WtrDpth, InitInp % rotors(iR), errStat2, errMsg2)
+case(115)
+call j2_load(j2_sink, p % rotors(iR) % MHK)
+case(116)
+call j2_load(j2_sink, MHK_None)
+case(117)
+CALL SetBuoyancyParameters(InputFileData % rotors(iR), u % rotors(iR), p % rotors(iR), ErrStat2, ErrMsg2)
+case(118)
+CALL SetAddedMassInertiaParameters(InputFileData % rotors(iR), p % rotors(iR), ErrStat2, ErrMsg2)
+case(119)
+call j2_load(j2_sink, p % Wake_Mod)
+case(120)
+call j2_load(j2_sink, WakeMod_FVW)
+case(121)
+CALL Init_BEMTmodule(InputFileData, InputFileData % rotors(iR), u % rotors(iR), m % rotors(iR) % BEMT_u(1), p % rotors(iR), p, x % rotors(iR) % BEMT, xd % rotors(iR) % BEMT, z % rotors(iR) % BEMT, OtherState % rotors(iR) % BEMT, m % rotors(iR) % BEMT_y, m % rotors(iR) % BEMT, ErrStat2, ErrMsg2)
+case(122)
+CALL BEMT_CopyInput(m % rotors(iR) % BEMT_u(1), m % rotors(iR) % BEMT_u(2), MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(123)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(124)
+call j2_load(j2_sink, p % rotors(iR) % CompAA)
+case(125)
+CALL Init_AAmodule(InitInp % rotors(iR), InputFileData, InputFileData % rotors(iR), u % rotors(iR), m % rotors(iR) % AA_u, p % rotors(iR), p, xd % rotors(iR) % AA, OtherState % rotors(iR) % AA, m % rotors(iR) % AA_y, m % rotors(iR) % AA, AA_InitOut, ErrStat2, ErrMsg2)
+case(126)
+call j2_load(j2_sink, ALLOCATED(m % FVW_u))
+case(127)
+ALLOCATE(m % FVW_u(3))
+case(128)
+CALL Init_OLAF(InputFileData, u, m % FVW_u(1), p, x % FVW, xd % FVW, z % FVW, OtherState % FVW, m, ErrStat2, ErrMsg2)
+case(129)
+call j2_store(i, j2_sink)
+case(130)
+CALL FVW_CopyInput(m % FVW_u(1), m % FVW_u(i), MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(131)
+CALL Init_y(y % rotors(iR), u % rotors(iR), p % rotors(iR), errStat2, errMsg2)
+case(132)
+CALL Init_MiscVars(m % rotors(iR), p % rotors(iR), p, u % rotors(iR), y % rotors(iR), errStat2, errMsg2)
+case(133)
+CALL Init_RotInflow(p % rotors(iR), m % Inflow(1) % RotInflow(iR), errStat2, ErrMsg2)
+case(134)
+call j2_load(j2_sink, j2_AeroDyn_AD_Init_Failed(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle))
+case(135)
+CALL AD_CopyInflowType(m % Inflow(1), m % Inflow(2), MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(136)
+CALL AD_CopyInflowType(m % Inflow(1), m % Inflow(3), MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(137)
+CALL Init_States(m, p, OtherState, errStat2, errMsg2)
+case(138)
+InitOut % Ver = AD_Ver
+case(139)
+CALL AD_SetInitOut(InitInp % MHK, InitInp % WtrDpth, p % rotors(iR), p, InputFileData % rotors(iR), AA_InitOut, InitOut % rotors(iR), errStat2, errMsg2)
+case(140)
+call j2_load(j2_sink, ALLOCATED(p % AFI))
+case(141)
+call j2_load(j2_sink, SIZE(p % AFI))
+case(142)
+call j2_load(j2_sink, ALLOCATED(p % AFI(i) % X_Coord))
+case(143)
+DEALLOCATE(p % AFI(i) % X_Coord)
+case(144)
+call j2_load(j2_sink, ALLOCATED(p % AFI(i) % Y_Coord))
+case(145)
+DEALLOCATE(p % AFI(i) % Y_Coord)
+case(146)
+call j2_store(InitOut % nNodesVel, j2_sink)
+case(147)
+call j2_load(j2_sink, u % rotors(iR) % HubMotion % committed)
+case(148)
+call j2_load(j2_sink, InitOut % nNodesVel)
+case(149)
+call j2_load(j2_sink, u % rotors(iR) % HubMotion % nNodes)
+case(150)
+call j2_load(j2_sink, SIZE(u % rotors(iR) % BladeMotion))
+case(151)
+call j2_load(j2_sink, u % rotors(iR) % BladeMotion(k) % committed)
+case(152)
+call j2_load(j2_sink, u % rotors(iR) % BladeMotion(k) % nNodes)
+case(153)
+call j2_load(j2_sink, u % rotors(iR) % TowerMotion % committed)
+case(154)
+call j2_load(j2_sink, u % rotors(iR) % TowerMotion % nNodes)
+case(155)
+call j2_load(j2_sink, u % rotors(iR) % NacelleMotion % committed)
+case(156)
+call j2_load(j2_sink, u % rotors(iR) % NacelleMotion % nNodes)
+case(157)
+call j2_load(j2_sink, u % rotors(iR) % TFinMotion % committed)
+case(158)
+call j2_load(j2_sink, u % rotors(iR) % TFinMotion % nNodes)
+case(159)
+CALL AD_InitVars(iR, u % rotors(iR), p % rotors(iR), x % rotors(iR), z % rotors(iR), OtherState % rotors(iR), y % rotors(iR), m % rotors(iR), InitOut % rotors(iR), InputFileData % rotors(iR), InitInp % Linearize, InitInp % CompAeroMaps, ErrStat2, ErrMsg2)
+case(160)
+CALL ad_copyinput(u, m % u_perturb, mesh_newcopy, errstat2, errmsg2)
+case(161)
+CALL ad_copyoutput(y, m % y_lin, mesh_newcopy, errstat2, errmsg2)
+case(162)
+call j2_load(j2_sink, InputFileData % SumPrint)
+case(163)
+CALL AD_PrintSum(InputFileData, p % rotors(iR), p, u, y, NumBlades(iR), InputFileData % rotors(iR) % BladeProps(:), ErrStat2, ErrMsg2)
+case(164)
+call j2_load(j2_sink, p % DT)
+case(165)
+call j2_store(Interval, j2_sink)
+case(166)
+CALL j2_AeroDyn_AD_Init_Cleanup(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle)
+case(167)
+call j2_load(j2_sink, GSPotent_none)
+case(168)
+call j2_store(InputFileData % GS % GSPotent, j2_sink)
+case(169)
+call j2_load(j2_sink, GSShadow_none)
+case(170)
+call j2_store(InputFileData % GS % GSShadow, j2_sink)
+case(171)
+call j2_load(j2_sink, GSAero_none)
+case(172)
+call j2_store(InputFileData % GS % GSAero, j2_sink)
+case(173)
+CALL Init_GSParam(InputFileData % GS, p % GS, InputFileData % AirDens, InitInp % MHK, InitInp % WtrDpth, errStat2, errMsg2)
+case(174)
+call j2_load(j2_sink, p % GS % hasGSMod)
+case(175)
+call j2_load(j2_sink, p % GS % GSPotent)
+case(176)
+call j2_load(j2_sink, p % GS % GSShadow)
+case(177)
+call j2_load(j2_sink, p % GS % GSAero)
+case(178)
+call j2_store(p % rotors(1) % hasGSMod, j2_sink)
+case(179)
+call j2_store(p % rotors(1) % GSPotent, j2_sink)
+case(180)
+call j2_store(p % rotors(1) % GSShadow, j2_sink)
+case(181)
+call j2_store(p % rotors(1) % GSAero, j2_sink)
+case(182)
+call j2_store(p % rotors(iR) % hasGSMod, j2_sink)
+case(183)
+call j2_store(p % rotors(iR) % GSPotent, j2_sink)
+case(184)
+call j2_store(p % rotors(iR) % GSShadow, j2_sink)
+case(185)
+call j2_store(p % rotors(iR) % GSAero, j2_sink)
+case(186)
+CALL AllocAry(m % Inflow(1) % GSInflow % InflowVel, 3_IntKi, p % GS % NNodes, 'GSInflow%InflowVel', ErrStat2, ErrMsg2)
+case(187)
+call j2_store_alloc(m % Inflow(1) % GSInflow % InflowVel, j2_sink)
+case(188)
+CALL AD_PrintSum_GS(p % GS, p, u % rotors(1), ErrStat2, ErrMsg2)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_1
+end subroutine AD_Init
+#else
 subroutine AD_Init( InitInp, u, p, x, xd, z, OtherState, y, m, Interval, InitOut, ErrStat, ErrMsg )
 !..................................................................................................................................
 
@@ -966,6 +1388,7 @@ contains
    end subroutine Cleanup
 
 end subroutine AD_Init
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------   
 !> This subroutine reinitializes BEMT and UA, assuming that we will start the simulation over again, with only the inputs being different.
 !! This allows us to bypass reading input files and allocating arrays because p is already set.
@@ -1081,6 +1504,342 @@ end subroutine AD_ReInit
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------   
 !> This routine initializes (allocates) the misc variables for use during the simulation.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE Init_MiscVars(m, p, p_AD, u, y, errStat, errMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(AD_ParameterType), INTENT(IN) :: p_AD
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotOutputType), INTENT(INOUT) :: y
+INTEGER(KIND = IntKi), INTENT(OUT) :: errStat
+CHARACTER(LEN = *), INTENT(OUT) :: errMsg
+INTEGER(KIND = intKi) :: j, k
+INTEGER(KIND = intKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_MiscVars'
+integer(c_int) :: j2_status
+j2_status = j2_execute(6, c_funloc(j2_dispatch_6))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_6(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(errStat, j2_sink)
+case(3)
+call j2_store(errMsg, j2_sink)
+case(4)
+CALL AllocAry(m % DisturbedInflow, 3_IntKi, p % NumBlNds, p % numBlades, 'm%DisturbedInflow', ErrStat2, ErrMsg2)
+case(5)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(6)
+call j2_load(j2_sink, p_AD % SectAvg)
+case(7)
+call j2_load(j2_sink, p_AD % Wake_Mod)
+case(8)
+call j2_load(j2_sink, WakeMod_BEMT)
+case(9)
+CALL allocary(m % sectavginflow, 3_intki, p % numblnds, p % numblades, 'm%SectAvgInflow', errstat2, errmsg2)
+case(10)
+call j2_load(j2_sink, j2_AeroDyn_Init_MiscVars_Failed(m=m, p=p, p_ad=p_ad, u=u, y=y, errstat=errstat, errmsg=errmsg, j=j, k=k, errstat2=errstat2, errmsg2=errmsg2))
+case(11)
+CALL AllocAry(m % orientationAnnulus, 3_IntKi, 3_IntKi, p % NumBlNds, p % numBlades, 'm%orientationAnnulus', ErrStat2, ErrMsg2)
+case(12)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(13)
+CALL AllocAry(m % R_li, 3_IntKi, 3_IntKi, p % NumBlNds, p % numBlades, 'm%R_li', ErrStat2, ErrMsg2)
+case(14)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(15)
+CALL allocary(m % sigmacavit, p % numblnds, p % numblades, 'm%SigmaCavit', errstat2, errmsg2)
+case(16)
+CALL seterrstat(errstat2, errmsg2, errstat, errmsg, routinename)
+case(17)
+CALL allocary(m % sigmacavitcrit, p % numblnds, p % numblades, 'm%SigmaCavitCrit', errstat2, errmsg2)
+case(18)
+CALL seterrstat(errstat2, errmsg2, errstat, errmsg, routinename)
+case(19)
+CALL allocary(m % cavitwarnset, p % numblnds, p % numblades, 'm%CavitWarnSet', errstat2, errmsg2)
+case(20)
+CALL seterrstat(errstat2, errmsg2, errstat, errmsg, routinename)
+case(21)
+call j2_store_alloc(m % SigmaCavit, j2_sink)
+case(22)
+call j2_store_alloc(m % SigmaCavitCrit, j2_sink)
+case(23)
+call j2_store_alloc(m % CavitWarnSet, j2_sink)
+case(24)
+ALLOCATE(m % AllOuts(0 : MaxOutPts), STAT = ErrStat2)
+case(25)
+call j2_load(j2_sink, ErrStat2)
+case(26)
+CALL SetErrStat(ErrID_Fatal, "Error allocating AllOuts.", errStat, errMsg, RoutineName)
+case(27)
+call j2_store_alloc(m % AllOuts, j2_sink)
+case(28)
+CALL AllocAry(m % W_Twr, p % NumTwrNds, 'm%W_Twr', ErrStat2, ErrMsg2)
+case(29)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(30)
+CALL AllocAry(m % X_Twr, p % NumTwrNds, 'm%X_Twr', ErrStat2, ErrMsg2)
+case(31)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(32)
+CALL AllocAry(m % Y_Twr, p % NumTwrNds, 'm%Y_Twr', ErrStat2, ErrMsg2)
+case(33)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(34)
+call j2_load(j2_sink, p % TwrPotent)
+case(35)
+call j2_load(j2_sink, TwrPotent_none)
+case(36)
+call j2_load(j2_sink, p % TwrShadow)
+case(37)
+call j2_load(j2_sink, TwrShadow_none)
+case(38)
+CALL AllocAry(m % TwrClrnc, p % NumBlNds, p % NumBlades, 'm%TwrClrnc', ErrStat2, ErrMsg2)
+case(39)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(40)
+CALL AllocAry(m % Cant, p % NumBlNds, p % NumBlades, 'm%Cant', ErrStat2, ErrMsg2)
+case(41)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(42)
+CALL AllocAry(m % Toe, p % NumBlNds, p % NumBlades, 'm%Toe', ErrStat2, ErrMsg2)
+case(43)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(44)
+CALL AllocAry(m % X, p % NumBlNds, p % NumBlades, 'm%X', ErrStat2, ErrMsg2)
+case(45)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(46)
+CALL AllocAry(m % Y, p % NumBlNds, p % NumBlades, 'm%Y', ErrStat2, ErrMsg2)
+case(47)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(48)
+CALL AllocAry(m % Z, p % NumBlNds, p % NumBlades, 'm%Z', ErrStat2, ErrMsg2)
+case(49)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(50)
+CALL AllocAry(m % hub_theta_x_root, p % NumBlades, 'm%hub_theta_x_root', ErrStat2, ErrMsg2)
+case(51)
+CALL AllocAry(m % M, p % NumBlNds, p % NumBlades, 'm%M', ErrStat2, ErrMsg2)
+case(52)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(53)
+CALL AllocAry(m % Mx, p % NumBlNds, p % NumBlades, 'm%Mx', ErrStat2, ErrMsg2)
+case(54)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(55)
+CALL AllocAry(m % My, p % NumBlNds, p % NumBlades, 'm%My', ErrStat2, ErrMsg2)
+case(56)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(57)
+CALL AllocAry(m % Mz, p % NumBlNds, p % NumBlades, 'm%Mz', ErrStat2, ErrMsg2)
+case(58)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(59)
+CALL AllocAry(m % Vind_i, 3, p % NumBlNds, p % NumBlades, 'm%Vind_i', ErrStat2, ErrMsg2)
+case(60)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(61)
+ALLOCATE(m % B_L_2_H_P(p % NumBlades), STAT = ErrStat2)
+case(62)
+CALL SetErrStat(ErrID_Fatal, "Error allocating B_L_2_H_P mapping structure.", errStat, errMsg, RoutineName)
+case(63)
+CALL MeshCopy(y % HubLoad, m % HubLoad, MESH_NEWCOPY, ErrStat2, ErrMsg2)
+case(64)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(65)
+call j2_load(j2_sink, ErrStat)
+case(66)
+call j2_load(j2_sink, AbortErrLev)
+case(67)
+call j2_load(j2_sink, p % NumBlades)
+case(68)
+call j2_store(k, j2_sink)
+case(69)
+CALL MeshMapCreate(y % BladeLoad(k), m % HubLoad, m % B_L_2_H_P(k), ErrStat2, ErrMsg2)
+case(70)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName // ':B_L_2_H_P(' // TRIM(Num2LStr(K)) // ')')
+case(71)
+ALLOCATE(m % B_L_2_R_P(p % NumBlades), STAT = ErrStat2)
+case(72)
+CALL SetErrStat(ErrID_Fatal, "Error allocating B_L_2_R_P mapping structure.", errStat, errMsg, RoutineName)
+case(73)
+ALLOCATE(m % BladeRootLoad(p % NumBlades), STAT = ErrStat2)
+case(74)
+CALL SetErrStat(ErrID_Fatal, "Error allocating BladeRootLoad mesh array.", errStat, errMsg, RoutineName)
+case(75)
+CALL MeshCopy(SrcMesh = u % BladeRootMotion(k), DestMesh = m % BladeRootLoad(k), CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(76)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(77)
+CALL MeshMapCreate(y % BladeLoad(k), m % BladeRootLoad(k), m % B_L_2_R_P(k), ErrStat2, ErrMsg2)
+case(78)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName // ':B_L_2_R_P(' // TRIM(Num2LStr(K)) // ')')
+case(79)
+call j2_load(j2_sink, p % MHK)
+case(80)
+call j2_load(j2_sink, MHK_None)
+case(81)
+ALLOCATE(m % BladeBuoyLoadPoint(p % NumBlades), STAT = ErrStat2)
+case(82)
+CALL SetErrStat(ErrID_Fatal, "Error allocating BladeBuoyLoadPoint mesh array.", errStat, errMsg, RoutineName)
+case(83)
+ALLOCATE(m % BladeBuoyLoad(p % NumBlades), STAT = ErrStat2)
+case(84)
+CALL SetErrStat(ErrID_Fatal, "Error allocating BladeBuoyLoad mesh array.", errStat, errMsg, RoutineName)
+case(85)
+ALLOCATE(m % B_P_2_B_L(p % NumBlades), STAT = ErrStat2)
+case(86)
+CALL SetErrStat(ErrID_Fatal, "Error allocating B_P_2_B_L mapping structure.", errStat, errMsg, RoutineName)
+case(87)
+CALL MeshCreate(BlankMesh = m % BladeBuoyLoadPoint(k), IOS = COMPONENT_OUTPUT, Nnodes = p % NumBlNds, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(88)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(89)
+call j2_load(j2_sink, p % NumBlNds)
+case(90)
+call j2_store(j, j2_sink)
+case(91)
+CALL MeshPositionNode(m % BladeBuoyLoadPoint(k), j, u % BladeMotion(k) % Position(:, j), errStat2, errMsg2, u % BladeMotion(k) % RefOrientation(:, :, j))
+case(92)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(93)
+CALL MeshConstructElement(m % BladeBuoyLoadPoint(k), ELEMENT_POINT, errStat2, errMsg2, p1 = j)
+case(94)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(95)
+CALL MeshCommit(m % BladeBuoyLoadPoint(k), errStat2, errMsg2)
+case(96)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName // ':BladeBuoyLoadPoint' // TRIM(num2lstr(k)))
+case(97)
+call j2_load(j2_sink, errStat)
+case(98)
+call j2_store_alloc(m % BladeBuoyLoadPoint(k) % Force, j2_sink)
+case(99)
+call j2_store_alloc(m % BladeBuoyLoadPoint(k) % Moment, j2_sink)
+case(100)
+CALL MeshCreate(BlankMesh = m % BladeBuoyLoad(k), IOS = COMPONENT_OUTPUT, Nnodes = p % NumBlNds, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(101)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(102)
+CALL MeshPositionNode(m % BladeBuoyLoad(k), j, u % BladeMotion(k) % Position(:, j), errStat2, errMsg2, u % BladeMotion(k) % RefOrientation(:, :, j))
+case(103)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(104)
+CALL MeshConstructElement(m % BladeBuoyLoad(k), ELEMENT_LINE2, errStat2, errMsg2, p1 = j, p2 = j + 1)
+case(105)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(106)
+CALL MeshCommit(m % BladeBuoyLoad(k), errStat2, errMsg2)
+case(107)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName // ':BladeBuoyLoad' // TRIM(num2lstr(k)))
+case(108)
+call j2_store_alloc(m % BladeBuoyLoad(k) % Force, j2_sink)
+case(109)
+call j2_store_alloc(m % BladeBuoyLoad(k) % Moment, j2_sink)
+case(110)
+CALL MeshMapCreate(m % BladeBuoyLoadPoint(k), m % BladeBuoyLoad(k), m % B_P_2_B_L(k), ErrStat2, ErrMsg2)
+case(111)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName // ':B_P_2_B_L(' // TRIM(Num2LStr(K)) // ')')
+case(112)
+call j2_load(j2_sink, p % NumTwrNds)
+case(113)
+CALL MeshCreate(BlankMesh = m % TwrBuoyLoadPoint, IOS = COMPONENT_OUTPUT, Nnodes = p % NumTwrNds, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(114)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(115)
+CALL MeshPositionNode(m % TwrBuoyLoadPoint, j, u % TowerMotion % Position(:, j), errStat2, errMsg2, u % TowerMotion % RefOrientation(:, :, j))
+case(116)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(117)
+CALL MeshConstructElement(m % TwrBuoyLoadPoint, ELEMENT_POINT, errStat2, errMsg2, p1 = j)
+case(118)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(119)
+CALL MeshCommit(m % TwrBuoyLoadPoint, errStat2, errMsg2)
+case(120)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName // ':TwrBuoyLoadPoint')
+case(121)
+call j2_store_alloc(m % TwrBuoyLoadPoint % Force, j2_sink)
+case(122)
+call j2_store_alloc(m % TwrBuoyLoadPoint % Moment, j2_sink)
+case(123)
+CALL MeshCreate(BlankMesh = m % TwrBuoyLoad, IOS = COMPONENT_OUTPUT, Nnodes = p % NumTwrNds, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(124)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(125)
+CALL MeshPositionNode(m % TwrBuoyLoad, j, u % TowerMotion % Position(:, j), errStat2, errMsg2, u % TowerMotion % RefOrientation(:, :, j))
+case(126)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(127)
+CALL MeshConstructElement(m % TwrBuoyLoad, ELEMENT_LINE2, errStat2, errMsg2, p1 = j, p2 = j + 1)
+case(128)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(129)
+CALL MeshCommit(m % TwrBuoyLoad, errStat2, errMsg2)
+case(130)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName // ':TwrBuoyLoad')
+case(131)
+call j2_store_alloc(m % TwrBuoyLoad % Force, j2_sink)
+case(132)
+call j2_store_alloc(m % TwrBuoyLoad % Moment, j2_sink)
+case(133)
+CALL MeshMapCreate(m % TwrBuoyLoadPoint, m % TwrBuoyLoad, m % T_P_2_T_L, ErrStat2, ErrMsg2)
+case(134)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName // ':T_P_2_T_L')
+case(135)
+CALL AllocAry(m % TwrFI, 3_IntKi, p % NumTwrNds, 'm%TwrFI', ErrStat2, ErrMsg2)
+case(136)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(137)
+CALL AllocAry(m % TwrFA, 3_IntKi, p % NumTwrNds, 'm%TwrFA', ErrStat2, ErrMsg2)
+case(138)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(139)
+CALL AllocAry(m % BlFI, 3_IntKi, p % NumBlNds, p % numBlades, 'm%BlFI', ErrStat2, ErrMsg2)
+case(140)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(141)
+CALL AllocAry(m % BlFA, 3_IntKi, p % NumBlNds, p % numBlades, 'm%BlFA', ErrStat2, ErrMsg2)
+case(142)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(143)
+CALL AllocAry(m % BlMA, 3_IntKi, p % NumBlNds, p % numBlades, 'm%BlMA', ErrStat2, ErrMsg2)
+case(144)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(145)
+call j2_store_alloc(m % W_Twr, j2_sink)
+case(146)
+call j2_store_alloc(m % X_Twr, j2_sink)
+case(147)
+call j2_store_alloc(m % Y_Twr, j2_sink)
+case(148)
+call j2_store(m % FirstWarn_TowerStrike, j2_sink)
+case(149)
+call j2_load(j2_sink, p % GSPotent)
+case(150)
+call j2_load(j2_sink, GSPotent_none)
+case(151)
+call j2_load(j2_sink, p % GSShadow)
+case(152)
+call j2_load(j2_sink, GSShadow_none)
+case(153)
+CALL AllocAry(m % GSClrnc, p % NumBlNds, p % NumBlades, 'm%GSClrnc', ErrStat2, ErrMsg2)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_6
+end subroutine Init_MiscVars
+#else
 subroutine Init_MiscVars(m, p, p_AD, u, y, errStat, errMsg)
    type(RotMiscVarType),          intent(inout)  :: m                !< misc/optimization data (not defined in submodules)
    type(RotParameterType),        intent(in   )  :: p                !< Parameters
@@ -1398,6 +2157,7 @@ contains
    end function Failed
    
 end subroutine Init_MiscVars
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------   
 !> This routine initializes (allocates) the states for use during the simulation.
 #ifdef OPENFAST_KOKKOS
@@ -1468,6 +2228,100 @@ end subroutine Init_States
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------   
 !> This routine initializes AeroDyn meshes and output array variables for use during the simulation.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE Init_y(y, u, p, errStat, errMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(RotOutputType), INTENT(OUT) :: y
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(IN) :: p
+INTEGER(KIND = IntKi), INTENT(OUT) :: errStat
+CHARACTER(LEN = *), INTENT(OUT) :: errMsg
+INTEGER(KIND = intKi) :: k
+INTEGER(KIND = intKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_y'
+integer(c_int) :: j2_status
+j2_status = j2_execute(9, c_funloc(j2_dispatch_9))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_9(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(errStat, j2_sink)
+case(3)
+call j2_store(errMsg, j2_sink)
+case(4)
+call j2_load(j2_sink, p % NumTwrNds)
+case(5)
+call j2_load(j2_sink, p % TwrAero)
+case(6)
+call j2_load(j2_sink, TwrAero_None)
+case(7)
+call j2_load(j2_sink, p % MHK)
+case(8)
+call j2_load(j2_sink, MHK_None)
+case(9)
+CALL MeshCopy(SrcMesh = u % TowerMotion, DestMesh = y % TowerLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(10)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(11)
+call j2_load(j2_sink, ErrStat)
+case(12)
+call j2_load(j2_sink, AbortErrLev)
+case(13)
+call j2_store(y % TowerLoad % nnodes, j2_sink)
+case(14)
+CALL MeshCopy(SrcMesh = u % NacelleMotion, DestMesh = y % NacelleLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(15)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(16)
+call j2_load(j2_sink, p % TFinAero)
+case(17)
+CALL MeshCopy(SrcMesh = u % TFinMotion, DestMesh = y % TFinLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(18)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(19)
+call j2_store(y % TFinLoad % NNodes, j2_sink)
+case(20)
+CALL MeshCopy(SrcMesh = u % HubMotion, DestMesh = y % HubLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(21)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(22)
+ALLOCATE(y % BladeLoad(p % numBlades), STAT = ErrStat2)
+case(23)
+call j2_load(j2_sink, errStat2)
+case(24)
+CALL SetErrStat(ErrID_Fatal, 'Error allocating y%BladeLoad.', ErrStat, ErrMsg, RoutineName)
+case(25)
+call j2_load(j2_sink, p % numBlades)
+case(26)
+call j2_store(k, j2_sink)
+case(27)
+CALL MeshCopy(SrcMesh = u % BladeMotion(k), DestMesh = y % BladeLoad(k), CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case(28)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(29)
+CALL AllocAry(y % WriteOutput, p % NumOuts + p % AA % numOuts + p % BldNd_TotNumOuts, 'WriteOutput', errStat2, errMsg2)
+case(30)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(31)
+call j2_load(j2_sink, p % GSAero)
+case(32)
+call j2_load(j2_sink, GSAero_none)
+case(33)
+CALL MeshCopy(SrcMesh = u % GSMotion, DestMesh = y % GSLoad, CtrlCode = MESH_SIBLING, IOS = COMPONENT_OUTPUT, force = .TRUE., moment = .TRUE., ErrStat = ErrStat2, ErrMess = ErrMsg2)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_9
+end subroutine Init_y
+#else
 subroutine Init_y(y, u, p, errStat, errMsg)
    type(RotOutputType),           intent(  out)  :: y               !< Module outputs
    type(RotInputType),            intent(inout)  :: u               !< Module inputs -- intent(out) because of mesh sibling copy
@@ -1590,8 +2444,282 @@ subroutine Init_y(y, u, p, errStat, errMsg)
    if (ErrStat >= AbortErrLev) RETURN      
    
 end subroutine Init_y
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine initializes AeroDyn meshes and input array variables for use during the simulation.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE Init_u(u, p, p_AD, InputFileData, MHK, WtrDpth, InitInp, errStat, errMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(RotInputType), INTENT(OUT) :: u
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(AD_ParameterType), INTENT(IN) :: p_AD
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(IN) :: MHK
+REAL(KIND = ReKi), INTENT(IN) :: WtrDpth
+TYPE(RotInitInputType), INTENT(IN) :: InitInp
+INTEGER(KIND = IntKi), INTENT(OUT) :: errStat
+CHARACTER(LEN = *), INTENT(OUT) :: errMsg
+REAL(KIND = reKi) :: position(3)
+REAL(KIND = reKi) :: positionL(3)
+REAL(KIND = ReKi) :: p1(3)
+REAL(KIND = ReKi) :: p2(3)
+REAL(KIND = R8Ki) :: theta(3)
+REAL(KIND = R8Ki) :: orientation(3, 3)
+REAL(KIND = R8Ki) :: orientationL(3, 3)
+REAL(KIND = ReKi) :: s
+INTEGER(KIND = intKi) :: j
+INTEGER(KIND = intKi) :: k
+INTEGER(KIND = intKi) :: nnodes
+INTEGER(KIND = intKi) :: nodeCntr
+INTEGER(KIND = intKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_u'
+integer(c_int) :: j2_status
+j2_status = j2_execute(10, c_funloc(j2_dispatch_10))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_10(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+CALL AllocAry(u % UserProp, p % NumBlNds, p % numBlades, 'u%UserProp', ErrStat2, ErrMsg2)
+case(5)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(6)
+call j2_load(j2_sink, errStat)
+case(7)
+call j2_load(j2_sink, AbortErrLev)
+case(8)
+call j2_store_alloc(u % UserProp, j2_sink)
+case(9)
+call j2_load(j2_sink, p % NumTwrNds)
+case(10)
+CALL MeshCreate(BlankMesh = u % TowerMotion, IOS = COMPONENT_INPUT, Nnodes = p % NumTwrNds, ErrStat = ErrStat2, ErrMess = ErrMsg2, Orientation = .TRUE., TranslationDisp = .TRUE., TranslationVel = .TRUE., TranslationAcc = .TRUE.)
+case(11)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(12)
+call j2_load(j2_sink, InitInp % originInit)
+case(13)
+call j2_store(position, j2_sink)
+case(14)
+call j2_store(j, j2_sink)
+case(15)
+call j2_load(j2_sink, MHK)
+case(16)
+call j2_load(j2_sink, MHK_FixedBottom)
+case(17)
+call j2_load(j2_sink, InputFileData % TwrElev(j))
+case(18)
+call j2_load(j2_sink, WtrDpth)
+case(19)
+call j2_store(position(3), j2_sink)
+case(20)
+CALL MeshPositionNode(u % TowerMotion, j, position, errStat2, errMsg2)
+case(21)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(22)
+CALL MeshConstructElement(u % TowerMotion, ELEMENT_LINE2, errStat2, errMsg2, p1 = j, p2 = j + 1)
+case(23)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(24)
+CALL MeshCommit(u % TowerMotion, errStat2, errMsg2)
+case(25)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(26)
+call j2_load(j2_sink, u % TowerMotion % RefOrientation)
+case(27)
+call j2_store_alloc(u % TowerMotion % Orientation, j2_sink)
+case(28)
+call j2_store_alloc(u % TowerMotion % TranslationDisp, j2_sink)
+case(29)
+call j2_store_alloc(u % TowerMotion % TranslationVel, j2_sink)
+case(30)
+CALL CreateInputPointMesh(u % HubMotion, InitInp % HubPosition, InitInp % HubOrientation, errStat2, errMsg2, hasMotion = .TRUE., hasLoads = .FALSE., hasAcc = .FALSE.)
+case(31)
+call j2_load(j2_sink, j2_AeroDyn_Init_u_Failed(u=u, p=p, p_ad=p_ad, inputfiledata=inputfiledata, mhk=mhk, wtrdpth=wtrdpth, initinp=initinp, errstat=errstat, errmsg=errmsg, position=position, positionl=positionl, theta=theta, orientation=orientation, orientationl=orientationl, j=j, k=k, errstat2=errstat2, errmsg2=errmsg2))
+case(32)
+call j2_load(j2_sink, p % TFinAero)
+case(33)
+call j2_load(j2_sink, InitInp % NacellePosition)
+case(34)
+call j2_load(j2_sink, InitInp % NacelleOrientation)
+case(35)
+call j2_load(j2_sink, InputFileData % TFin % TFinRefP_n)
+case(36)
+call j2_load(j2_sink, InputFileData % TFin % TFinAngles(1))
+case(37)
+call j2_store(theta(1), j2_sink)
+case(38)
+call j2_load(j2_sink, InputFileData % TFin % TFinAngles(2))
+case(39)
+call j2_store(theta(2), j2_sink)
+case(40)
+call j2_load(j2_sink, InputFileData % TFin % TFinAngles(3))
+case(41)
+call j2_store(theta(3), j2_sink)
+case(42)
+call j2_load(j2_sink, EulerConstructZYX(theta))
+case(43)
+call j2_store(orientationL, j2_sink)
+case(44)
+call j2_load(j2_sink, orientationL)
+case(45)
+call j2_store(orientation, j2_sink)
+case(46)
+CALL CreateInputPointMesh(u % TFinMotion, position, orientation, errStat2, errMsg2, hasMotion = .TRUE., hasLoads = .FALSE., hasAcc = .FALSE.)
+case(47)
+call j2_store(u % TFinMotion % NNodes, j2_sink)
+case(48)
+ALLOCATE(u % BladeRootMotion(p % NumBlades), STAT = ErrStat2)
+case(49)
+call j2_load(j2_sink, ErrStat2)
+case(50)
+CALL SetErrStat(ErrID_Fatal, 'Error allocating u%BladeRootMotion array.', ErrStat, ErrMsg, RoutineName)
+case(51)
+call j2_load(j2_sink, p % NumBlades)
+case(52)
+call j2_store(k, j2_sink)
+case(53)
+CALL CreateInputPointMesh(u % BladeRootMotion(k), InitInp % BladeRootPosition(:, k), InitInp % BladeRootOrientation(:, :, k), errStat2, errMsg2, hasMotion = .TRUE., hasLoads = .FALSE.)
+case(54)
+ALLOCATE(u % BladeMotion(p % NumBlades), STAT = ErrStat2)
+case(55)
+CALL SetErrStat(ErrID_Fatal, 'Error allocating u%BladeMotion array.', ErrStat, ErrMsg, RoutineName)
+case(56)
+CALL MeshCreate(BlankMesh = u % BladeMotion(k), IOS = COMPONENT_INPUT, Nnodes = InputFileData % BladeProps(k) % NumBlNds, ErrStat = ErrStat2, ErrMess = ErrMsg2, Orientation = .TRUE., TranslationDisp = .TRUE., TranslationVel = .TRUE., RotationVel = .TRUE., TranslationAcc = .TRUE., RotationAcc = .TRUE.)
+case(57)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(58)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % NumBlNds)
+case(59)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % BlCrvAC(j))
+case(60)
+call j2_store(positionL(1), j2_sink)
+case(61)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % BlSwpAC(j))
+case(62)
+call j2_store(positionL(2), j2_sink)
+case(63)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % BlSpn(j))
+case(64)
+call j2_store(positionL(3), j2_sink)
+case(65)
+call j2_load(j2_sink, u % BladeRootMotion(k) % Position(:, 1))
+case(66)
+call j2_load(j2_sink, positionL)
+case(67)
+call j2_load(j2_sink, u % BladeRootMotion(k) % RefOrientation(:, :, 1))
+case(68)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % BlCrvAng(j))
+case(69)
+call j2_load(j2_sink, InputFileData % BladeProps(k) % BlTwist(j))
+case(70)
+call j2_load(j2_sink, EulerConstruct(theta))
+case(71)
+CALL MeshPositionNode(u % BladeMotion(k), j, position, errStat2, errMsg2, orientation)
+case(72)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(73)
+CALL MeshConstructElement(u % BladeMotion(k), ELEMENT_LINE2, errStat2, errMsg2, p1 = j, p2 = j + 1)
+case(74)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName)
+case(75)
+CALL MeshCommit(u % BladeMotion(k), errStat2, errMsg2)
+case(76)
+CALL SetErrStat(errStat2, errMsg2, errStat, errMsg, RoutineName // ':BladeMotion' // TRIM(num2lstr(k)))
+case(77)
+call j2_load(j2_sink, u % BladeMotion(k) % RefOrientation)
+case(78)
+call j2_store_alloc(u % BladeMotion(k) % Orientation, j2_sink)
+case(79)
+call j2_store_alloc(u % BladeMotion(k) % TranslationDisp, j2_sink)
+case(80)
+call j2_store_alloc(u % BladeMotion(k) % TranslationVel, j2_sink)
+case(81)
+call j2_store_alloc(u % BladeMotion(k) % RotationVel, j2_sink)
+case(82)
+call j2_store_alloc(u % BladeMotion(k) % TranslationAcc, j2_sink)
+case(83)
+call j2_store_alloc(u % BladeMotion(k) % RotationAcc, j2_sink)
+case(84)
+call j2_load(j2_sink, p_AD % CompAeroMaps)
+case(85)
+call j2_load(j2_sink, cross_product(u % HubMotion % RefOrientation(1, :, 1) * InitInp % RotSpeed, u % BladeMotion(k) % Position(:, j) - u % HubMotion % Position(:, 1)))
+case(86)
+call j2_store(u % BladeMotion(k) % TranslationVel(:, j), j2_sink)
+case(87)
+call j2_load(j2_sink, ReKi)
+case(88)
+CALL CreateInputPointMesh(u % NacelleMotion, position, InitInp % NacelleOrientation, errStat2, errMsg2, hasMotion = .TRUE., hasLoads = .FALSE., hasAcc = .FALSE.)
+case(89)
+call j2_load(j2_sink, p % hasGSMod)
+case(90)
+CALL MeshCreate(BlankMesh = u % GSMotion, IOS = COMPONENT_INPUT, Nnodes = p_AD % GS % NNodes, ErrStat = ErrStat2, ErrMess = ErrMsg2, TranslationDisp = .TRUE., TranslationVel = .TRUE.)
+case(91)
+call j2_store(nodeCntr, j2_sink)
+case(92)
+call j2_load(j2_sink, nodeCntr)
+case(93)
+call j2_load(j2_sink, p_AD % GS % NJoints)
+case(94)
+call j2_store(j, j2_sink)
+case(95)
+call j2_load(j2_sink, p_AD % GS % Joints(j) % position)
+case(96)
+call j2_store(position, j2_sink)
+case(97)
+CALL MeshPositionNode(u % GSMotion, nodeCntr, position, errStat2, errMsg2)
+case(98)
+call j2_load(j2_sink, p_AD % GS % NMembers)
+case(99)
+call j2_load(j2_sink, p_AD % GS % Members(j) % NElements)
+case(100)
+call j2_store(nnodes, j2_sink)
+case(101)
+call j2_load(j2_sink, nnodes)
+case(102)
+call j2_load(j2_sink, p_AD % GS % Joints(p_AD % GS % Members(j) % NodeIndx(1)) % position)
+case(103)
+call j2_store(p1, j2_sink)
+case(104)
+call j2_load(j2_sink, p_AD % GS % Joints(p_AD % GS % Members(j) % NodeIndx(nnodes)) % position)
+case(105)
+call j2_store(p2, j2_sink)
+case(106)
+call j2_store(k, j2_sink)
+case(107)
+call j2_load(j2_sink, k)
+case(108)
+call j2_store(s, j2_sink)
+case(109)
+call j2_load(j2_sink, s)
+case(110)
+call j2_load(j2_sink, p1)
+case(111)
+call j2_load(j2_sink, p2)
+case(112)
+CALL MeshConstructElement(u % GSMotion, ELEMENT_POINT, errStat2, errMsg2, j)
+case(113)
+CALL MeshCommit(u % GSMotion, errStat2, errMsg2)
+case(114)
+call j2_store_alloc(u % GSMotion % TranslationDisp, j2_sink)
+case(115)
+call j2_store_alloc(u % GSMotion % TranslationVel, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_10
+end subroutine Init_u
+#else
 subroutine Init_u( u, p, p_AD, InputFileData, MHK, WtrDpth, InitInp, errStat, errMsg )
 !..................................................................................................................................
 
@@ -1885,10 +3013,82 @@ contains
         Failed =  ErrStat >= AbortErrLev
    end function Failed
 end subroutine Init_u
+#endif
 
 
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine sets data storage in OtherState for wind information
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE Init_RotInflow(p, RotInflow, errStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(RotInflowType), INTENT(INOUT) :: RotInflow
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: k
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_RotInflow'
+integer(c_int) :: j2_status
+j2_status = j2_execute(12, c_funloc(j2_dispatch_12))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_12(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+ALLOCATE(RotInflow % Blade(p % numBlades), STAT = ErrStat2)
+case(5)
+call j2_load(j2_sink, ErrStat2)
+case(6)
+CALL SetErrStat(ErrID_Fatal, 'Error allocating RotInflow%Blade', errStat, errMsg, RoutineName)
+case(7)
+call j2_load(j2_sink, j2_AeroDyn_Init_RotInflow_Failed(p=p, rotinflow=rotinflow, errstat=errstat, errmsg=errmsg, k=k, errmsg2=errmsg2, errstat2=errstat2))
+case(8)
+call j2_load(j2_sink, p % NumBlades)
+case(9)
+call j2_store(k, j2_sink)
+case(10)
+CALL AllocAry(RotInflow % Blade(k) % InflowVel, 3_IntKi, p % NumBlNds, 'RotInflow%Blade(k)%InflowVel', ErrStat2, ErrMsg2)
+case(11)
+call j2_store_alloc(RotInflow % Blade(k) % InflowVel, j2_sink)
+case(12)
+call j2_load(j2_sink, p % MHK)
+case(13)
+CALL AllocAry(RotInflow % Blade(k) % InflowAcc, 3_IntKi, p % NumBlNds, 'RotInflow%Blade(k)%InflowAcc', ErrStat2, ErrMsg2)
+case(14)
+call j2_store_alloc(RotInflow % Blade(k) % InflowAcc, j2_sink)
+case(15)
+CALL AllocAry(RotInflow % Tower % InflowVel, 3_IntKi, p % NumTwrNds, 'RotInflow%Tower%InflowVel', ErrStat2, ErrMsg2)
+case(16)
+CALL AllocAry(RotInflow % Tower % InflowAcc, 3_IntKi, p % NumTwrNds, 'RotInflow%Tower%InflowAcc', ErrStat2, ErrMsg2)
+case(17)
+call j2_store(RotInflow % InflowOnHub, j2_sink)
+case(18)
+call j2_store(RotInflow % InflowOnNacelle, j2_sink)
+case(19)
+call j2_store(RotInflow % InflowOnTailFin, j2_sink)
+case(20)
+call j2_store(RotInflow % AvgDiskVel, j2_sink)
+case(21)
+call j2_store_alloc(RotInflow % Tower % InflowVel, j2_sink)
+case(22)
+call j2_load(j2_sink, MHK_None)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_12
+end subroutine Init_RotInflow
+#else
 subroutine Init_RotInflow( p, RotInflow, errStat, ErrMsg )
    type(RotParameterType),       intent(in   )  :: p                 !< Parameters
    type(RotInflowType),          intent(inout)  :: RotInflow        !< OtherState%RotInflow(iR)
@@ -1943,10 +3143,293 @@ contains
         Failed =  ErrStat >= AbortErrLev
    end function Failed
 end subroutine Init_RotInflow
+#endif
 
 
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine sets AeroDyn parameters for use during the simulation; these variables are not changed after AD_Init.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE SetParameters(InitInp, InputFileData, RotData, p, p_AD, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputFile), INTENT(INOUT) :: InputFileData
+TYPE(RotInputFile), INTENT(INOUT) :: RotData
+TYPE(RotParameterType), INTENT(INOUT) :: p
+TYPE(AD_ParameterType), INTENT(INOUT) :: p_AD
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+INTEGER(KIND = IntKi) :: ErrStat2
+INTEGER(KIND = IntKi) :: j, k
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'SetParameters'
+integer(c_int) :: j2_status
+j2_status = j2_execute(14, c_funloc(j2_dispatch_14))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_14(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+call j2_load(j2_sink, InputFileData % UA_Init % UAMod)
+case(5)
+call j2_load(j2_sink, UA_None)
+case(6)
+call j2_store(p_AD % UA_Flag, j2_sink)
+case(7)
+call j2_load(j2_sink, InitInp % CompAeroMaps)
+case(8)
+call j2_store(p_AD % CompAeroMaps, j2_sink)
+case(9)
+call j2_load(j2_sink, InitInp % CompSeaSt)
+case(10)
+call j2_store(p_AD % CompSeaSt, j2_sink)
+case(11)
+call j2_load(j2_sink, InputFileData % SectAvg)
+case(12)
+call j2_store(p_AD % SectAvg, j2_sink)
+case(13)
+call j2_load(j2_sink, InputFileData % SA_Weighting)
+case(14)
+call j2_store(p_AD % SA_Weighting, j2_sink)
+case(15)
+call j2_load(j2_sink, InputFileData % SA_PsiBwd)
+case(16)
+call j2_load(j2_sink, D2R)
+case(17)
+call j2_store(p_AD % SA_PsiBwd, j2_sink)
+case(18)
+call j2_load(j2_sink, InputFileData % SA_PsiFwd)
+case(19)
+call j2_store(p_AD % SA_PsiFwd, j2_sink)
+case(20)
+call j2_load(j2_sink, InputFileData % SA_nPerSec)
+case(21)
+call j2_store(p_AD % SA_nPerSec, j2_sink)
+case(22)
+call j2_load(j2_sink, InitInp % MHK)
+case(23)
+call j2_store(p % MHK, j2_sink)
+case(24)
+call j2_load(j2_sink, InputFileData % DBEMT_Mod)
+case(25)
+call j2_store(p % DBEMT_Mod, j2_sink)
+case(26)
+call j2_load(j2_sink, InputFileData % TwrPotent)
+case(27)
+call j2_store(p % TwrPotent, j2_sink)
+case(28)
+call j2_load(j2_sink, InputFileData % TwrShadow)
+case(29)
+call j2_store(p % TwrShadow, j2_sink)
+case(30)
+call j2_load(j2_sink, InputFileData % TwrAero)
+case(31)
+call j2_store(p % TwrAero, j2_sink)
+case(32)
+call j2_load(j2_sink, InputFileData % CavitCheck)
+case(33)
+call j2_store(p % CavitCheck, j2_sink)
+case(34)
+call j2_load(j2_sink, InputFileData % NacelleDrag)
+case(35)
+call j2_store(p % NacelleDrag, j2_sink)
+case(36)
+call j2_load(j2_sink, RotData % NacArea)
+case(37)
+call j2_store(p % NacArea, j2_sink)
+case(38)
+call j2_load(j2_sink, RotData % NacCd)
+case(39)
+call j2_store(p % NacCd, j2_sink)
+case(40)
+call j2_load(j2_sink, RotData % NacDragAC)
+case(41)
+call j2_store(p % NacDragAC, j2_sink)
+case(42)
+call j2_load(j2_sink, InputFileData % CompAA)
+case(43)
+call j2_store(p % CompAA, j2_sink)
+case(44)
+call j2_load(j2_sink, p % NumBlades)
+case(45)
+call j2_load(j2_sink, RotData % BladeProps(1) % NumBlNds)
+case(46)
+call j2_store(p % NumBlNds, j2_sink)
+case(47)
+call j2_load(j2_sink, p % MHK)
+case(48)
+call j2_load(j2_sink, MHK_None)
+case(49)
+CALL AllocAry(p % BlCenBn, p % NumBlNds, p % NumBlades, 'BlCenBn', ErrStat2, ErrMsg2)
+case(50)
+CALL AllocAry(p % BlCenBt, p % NumBlNds, p % NumBlades, 'BlCenBt', ErrStat2, ErrMsg2)
+case(51)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(52)
+call j2_load(j2_sink, RotData % NumTwrNds)
+case(53)
+call j2_load(j2_sink, p % TwrPotent)
+case(54)
+call j2_load(j2_sink, TwrPotent_none)
+case(55)
+call j2_load(j2_sink, p % TwrShadow)
+case(56)
+call j2_load(j2_sink, TwrShadow_none)
+case(57)
+call j2_load(j2_sink, p % TwrAero)
+case(58)
+call j2_load(j2_sink, TwrAero_none)
+case(59)
+call j2_store(p % NumTwrNds, j2_sink)
+case(60)
+CALL move_alloc(RotData % TwrDiam, p % TwrDiam)
+case(61)
+CALL move_alloc(RotData % TwrCd, p % TwrCd)
+case(62)
+CALL move_alloc(RotData % TwrTI, p % TwrTI)
+case(63)
+CALL move_alloc(RotData % TwrCb, p % TwrCb)
+case(64)
+CALL move_alloc(RotData % TwrCp, p % TwrCp)
+case(65)
+CALL move_alloc(RotData % TwrCa, p % TwrCa)
+case(66)
+call j2_store(k, j2_sink)
+case(67)
+call j2_load(j2_sink, RotData % BladeProps(k) % BlCenBn)
+case(68)
+call j2_store(p % BlCenBn(:, k), j2_sink)
+case(69)
+call j2_load(j2_sink, RotData % BladeProps(k) % BlCenBt)
+case(70)
+call j2_store(p % BlCenBt(:, k), j2_sink)
+case(71)
+call j2_load(j2_sink, RotData % VolHub)
+case(72)
+call j2_store(p % VolHub, j2_sink)
+case(73)
+call j2_load(j2_sink, RotData % HubCenBx)
+case(74)
+call j2_store(p % HubCenBx, j2_sink)
+case(75)
+call j2_load(j2_sink, RotData % VolNac)
+case(76)
+call j2_store(p % VolNac, j2_sink)
+case(77)
+call j2_load(j2_sink, RotData % NacCenB)
+case(78)
+call j2_store(p % NacCenB, j2_sink)
+case(79)
+call j2_store(p % VolBl, j2_sink)
+case(80)
+call j2_store(p % VolTwr, j2_sink)
+case(81)
+call j2_load(j2_sink, InitInp % Gravity)
+case(82)
+call j2_store(p % Gravity, j2_sink)
+case(83)
+call j2_load(j2_sink, InputFileData % AirDens)
+case(84)
+call j2_store(p % AirDens, j2_sink)
+case(85)
+call j2_load(j2_sink, InputFileData % KinVisc)
+case(86)
+call j2_store(p % KinVisc, j2_sink)
+case(87)
+call j2_load(j2_sink, InputFileData % Patm)
+case(88)
+call j2_store(p % Patm, j2_sink)
+case(89)
+call j2_load(j2_sink, InputFileData % Pvap)
+case(90)
+call j2_store(p % Pvap, j2_sink)
+case(91)
+call j2_load(j2_sink, InputFileData % SpdSound)
+case(92)
+call j2_store(p % SpdSound, j2_sink)
+case(93)
+call j2_load(j2_sink, InitInp % WtrDpth)
+case(94)
+call j2_store(p % WtrDpth, j2_sink)
+case(95)
+call j2_load(j2_sink, InitInp % MSL2SWL)
+case(96)
+call j2_store(p % MSL2SWL, j2_sink)
+case(97)
+CALL AllocAry(p % BlTwist, p % NumBlNds, p % numBlades, 'p%BlTwist', ErrStat2, ErrMsg2)
+case(98)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(99)
+call j2_load(j2_sink, ErrStat)
+case(100)
+call j2_load(j2_sink, AbortErrLev)
+case(101)
+call j2_load(j2_sink, p % numBlades)
+case(102)
+call j2_load(j2_sink, p % NumBlNds)
+case(103)
+call j2_store(j, j2_sink)
+case(104)
+call j2_load(j2_sink, RotData % BladeProps(k) % BlTwist(j))
+case(105)
+call j2_store(p % BlTwist(j, k), j2_sink)
+case(106)
+call j2_load(j2_sink, InputFileData % NumOuts)
+case(107)
+call j2_store(p % numOuts, j2_sink)
+case(108)
+call j2_load(j2_sink, InputFileData % NBlOuts)
+case(109)
+call j2_store(p % NBlOuts, j2_sink)
+case(110)
+call j2_load(j2_sink, InputFileData % BlOutNd)
+case(111)
+call j2_store(p % BlOutNd, j2_sink)
+case(112)
+call j2_load(j2_sink, p % NumTwrNds)
+case(113)
+call j2_load(j2_sink, InputFileData % NTwOuts)
+case(114)
+call j2_store(p % NTwOuts, j2_sink)
+case(115)
+call j2_load(j2_sink, InputFileData % TwOutNd)
+case(116)
+call j2_store(p % TwOutNd, j2_sink)
+case(117)
+CALL SetOutParam(InputFileData % OutList, p, p_AD, ErrStat2, ErrMsg2)
+case(118)
+CALL setErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(119)
+CALL AllBldNdOuts_SetParameters(InputFileData, p, p_AD, ErrStat2, ErrMsg2)
+case(120)
+CALL setErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(121)
+call j2_load(j2_sink, InputFileData % GS % GSPotent)
+case(122)
+call j2_store(p % GSPotent, j2_sink)
+case(123)
+call j2_load(j2_sink, InputFileData % GS % GSShadow)
+case(124)
+call j2_store(p % GSShadow, j2_sink)
+case(125)
+call j2_load(j2_sink, InputFileData % GS % GSAero)
+case(126)
+call j2_store(p % GSAero, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_14
+end subroutine SetParameters
+#else
 subroutine SetParameters( InitInp, InputFileData, RotData, p, p_AD, ErrStat, ErrMsg )
    TYPE(AD_InitInputType),       intent(in   )  :: InitInp          !< Input data for initialization routine, out is needed because of copy below
    TYPE(AD_InputFile),           INTENT(INout)  :: InputFileData    !< Data stored in the module's input file -- intent(out) only for move_alloc statements
@@ -2086,6 +3569,7 @@ subroutine SetParameters( InitInp, InputFileData, RotData, p, p_AD, ErrStat, Err
 
    
 end subroutine SetParameters
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine sets parameters for use during the buoyancy calculation; these variables are not changed after AD_Init.
 #ifdef OPENFAST_KOKKOS
@@ -6410,6 +7894,478 @@ END SUBROUTINE ValidateNumBlades
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This routine validates the inputs from the AeroDyn input files.
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE ValidateInputData(InitInp, InputFileData, NumBl, calcCrvAngle, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputFile), INTENT(IN) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBl(:)
+LOGICAL, INTENT(IN) :: calcCrvAngle(:)
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+REAL(KIND = ReKi) :: BlCbSum
+REAL(KIND = ReKi) :: TwrCbSum
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: iBld
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ValidateInputData'
+integer(c_int) :: j2_status
+j2_status = j2_execute(19, c_funloc(j2_dispatch_19))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_19(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+call j2_load(j2_sink, InputFileData % DTAero)
+case(5)
+CALL SetErrStat(ErrID_Fatal, 'DTAero must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(6)
+call j2_load(j2_sink, InputFileData % Wake_Mod)
+case(7)
+call j2_load(j2_sink, WakeMod_None)
+case(8)
+call j2_load(j2_sink, WakeMod_BEMT)
+case(9)
+call j2_load(j2_sink, WakeMod_FVW)
+case(10)
+CALL SetErrStat(ErrID_Fatal, 'Wake_Mod must be ' // TRIM(num2lstr(WakeMod_None)) // ' (none), ' // TRIM(num2lstr(WakeMod_BEMT)) // ' (BEMT), ' // ' or ' // TRIM(num2lstr(WakeMod_FVW)) // ' (FVW).', ErrStat, ErrMsg, RoutineName)
+case(11)
+call j2_load(j2_sink, InputFileData % TwrPotent)
+case(12)
+call j2_load(j2_sink, TwrPotent_none)
+case(13)
+call j2_load(j2_sink, TwrPotent_baseline)
+case(14)
+call j2_load(j2_sink, TwrPotent_Bak)
+case(15)
+CALL SetErrStat(ErrID_Fatal, 'TwrPotent must be 0 (none), 1 (baseline potential flow), or 2 (potential flow with Bak correction).', ErrStat, ErrMsg, RoutineName)
+case(16)
+call j2_load(j2_sink, InputFileData % TwrShadow)
+case(17)
+call j2_load(j2_sink, TwrShadow_none)
+case(18)
+call j2_load(j2_sink, TwrShadow_Powles)
+case(19)
+call j2_load(j2_sink, TwrShadow_Eames)
+case(20)
+CALL SetErrStat(ErrID_Fatal, 'TwrShadow must be 0 (none), 1 (Powles tower shadow modle), or 2 (Eames tower shadow model).', ErrStat, ErrMsg, RoutineName)
+case(21)
+call j2_load(j2_sink, SIZE(NumBl))
+case(22)
+call j2_store(iR, j2_sink)
+case(23)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrTI)
+case(24)
+CALL SetErrStat(ErrID_Fatal, 'The turbulence intensity for the Eames tower shadow model must be greater than 0.05 and less than 1.', ErrStat, ErrMsg, RoutineName)
+case(25)
+CALL SetErrStat(ErrID_Warn, 'The turbulence intensity for the Eames tower shadow model above 0.4 may return unphysical results.  Interpret with caution.', ErrStat, ErrMsg, RoutineName)
+case(26)
+call j2_load(j2_sink, InputFileData % TwrAero)
+case(27)
+call j2_load(j2_sink, TwrAero_none)
+case(28)
+call j2_load(j2_sink, TwrAero_noVIV)
+case(29)
+CALL SetErrStat(ErrID_Fatal, 'TwrAero must be 0 (none) or 1 (Tower aero on).', ErrStat, ErrMsg, RoutineName)
+case(30)
+call j2_load(j2_sink, j2_AeroDyn_ValidateInputData_Failed(initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld))
+case(31)
+call j2_load(j2_sink, InitInp % MHK)
+case(32)
+call j2_load(j2_sink, MHK_None)
+case(33)
+call j2_load(j2_sink, InputFileData % CavitCheck)
+case(34)
+CALL SetErrStat(ErrID_Fatal, 'A cavitation check can only be performed for an MHK turbine.', ErrStat, ErrMsg, RoutineName)
+case(35)
+call j2_load(j2_sink, InputFileData % CompAA)
+case(36)
+CALL SetErrStat(ErrID_Fatal, 'The aeroacoustics module cannot be used with an MHK turbine.', ErrStat, ErrMsg, RoutineName)
+case(37)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFinAero)
+case(38)
+CALL SetErrStat(ErrID_Fatal, 'A tail fin cannot be modeled for an MHK turbine.', ErrStat, ErrMsg, RoutineName)
+case(39)
+call j2_load(j2_sink, InputFileData % AirDens)
+case(40)
+CALL SetErrStat(ErrID_Fatal, 'The density of the working fluid must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(41)
+call j2_load(j2_sink, InputFileData % KinVisc)
+case(42)
+CALL SetErrStat(ErrID_Fatal, 'The kinesmatic viscosity (KinVisc) must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(43)
+call j2_load(j2_sink, InputFileData % SpdSound)
+case(44)
+CALL SetErrStat(ErrID_Fatal, 'The speed of sound (SpdSound) must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(45)
+call j2_load(j2_sink, InputFileData % Pvap)
+case(46)
+CALL SetErrStat(ErrID_Fatal, 'The vapour pressure (Pvap) must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(47)
+call j2_load(j2_sink, InputFileData % Patm)
+case(48)
+CALL SetErrStat(ErrID_Fatal, 'The atmospheric pressure (Patm)  must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(49)
+call j2_load(j2_sink, InputFileData % BEM_Mod)
+case(50)
+call j2_load(j2_sink, BEMMod_2D)
+case(51)
+call j2_load(j2_sink, BEMMod_3D)
+case(52)
+CALL j2_AeroDyn_ValidateInputData_Fatal('BEM_Mod must be 1 or 2.', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(53)
+call j2_load(j2_sink, InputFileData % MaxIter)
+case(54)
+CALL SetErrStat(ErrID_Fatal, 'MaxIter must be greater than 0.', ErrStat, ErrMsg, RoutineName)
+case(55)
+call j2_load(j2_sink, InputFileData % IndToler)
+case(56)
+call j2_load(j2_sink, EqualRealNos(InputFileData % IndToler, 0.0_ReKi))
+case(57)
+CALL SetErrStat(ErrID_Fatal, 'IndToler must be greater than 0.', ErrStat, ErrMsg, RoutineName)
+case(58)
+call j2_load(j2_sink, InputFileData % Skew_Mod)
+case(59)
+call j2_load(j2_sink, Skew_Mod_Orthogonal)
+case(60)
+call j2_load(j2_sink, Skew_Mod_None)
+case(61)
+call j2_load(j2_sink, Skew_Mod_Active)
+case(62)
+CALL j2_AeroDyn_ValidateInputData_Fatal('Skew_Mod must be -1, 0, or 1.', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(63)
+call j2_load(j2_sink, InputFileData % SkewRedistr_Mod)
+case(64)
+call j2_load(j2_sink, SkewRedistrMod_None)
+case(65)
+call j2_load(j2_sink, SkewRedistrMod_PittPeters)
+case(66)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SkewRedistr_Mod should be 0 or 1', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(67)
+call j2_load(j2_sink, InputFileData % SectAvg)
+case(68)
+call j2_load(j2_sink, InputFileData % SA_Weighting)
+case(69)
+call j2_load(j2_sink, SA_Wgt_Uniform)
+case(70)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SectAvgWeighting should be Uniform (=1) for now.', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(71)
+call j2_load(j2_sink, InputFileData % SA_nPerSec)
+case(72)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SectAvgNPoints must be >=1', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(73)
+call j2_load(j2_sink, InputFileData % SA_PsiBwd)
+case(74)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SectAvgPsiBwd must be negative', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(75)
+call j2_load(j2_sink, InputFileData % SA_PsiFwd)
+case(76)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SectAvgPsiFwd must be positive', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(77)
+CALL j2_AeroDyn_ValidateInputData_Fatal('SectAvgPsiFwd must be strictly higher than SA_PsiBwd', initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(78)
+call j2_load(j2_sink, InputFileData % UA_Init % UAMod)
+case(79)
+CALL SetErrStat(ErrID_Fatal, 'Cannot use unsteady aerodynamics module with a cavitation check', ErrStat, ErrMsg, RoutineName)
+case(80)
+call j2_load(j2_sink, InputFileData % InCol_Cpmin)
+case(81)
+CALL SetErrStat(ErrID_Fatal, 'InCol_Cpmin must not be 0 to do a cavitation check.', ErrStat, ErrMsg, RoutineName)
+case(82)
+call j2_load(j2_sink, InputFileData % NumAFfiles)
+case(83)
+CALL SetErrStat(ErrID_Fatal, 'The number of unique airfoil tables (NumAFfiles) must be greater than zero.', ErrStat, ErrMsg, RoutineName)
+case(84)
+call j2_store(iBld, j2_sink)
+case(85)
+call j2_load(j2_sink, NumBl(iR))
+case(86)
+call j2_load(j2_sink, calcCrvAngle(iBld : iBld + NumBl(iR) - 1))
+case(87)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(1) % NumBlNds)
+case(88)
+CALL SetErrStat(ErrID_Fatal, 'There must be at least three nodes per blade to calculate BlCrvAng.', ErrStat, ErrMsg, RoutineName)
+case(89)
+CALL SetErrStat(ErrID_Fatal, 'There must be at least two nodes per blade.', ErrStat, ErrMsg, RoutineName)
+case(90)
+call j2_load(j2_sink, iBld)
+case(91)
+call j2_store(k, j2_sink)
+case(92)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % NumBlNds)
+case(93)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k - 1) % NumBlNds)
+case(94)
+CALL SetErrStat(ErrID_Fatal, 'All blade property files must have the same number of blade nodes.', ErrStat, ErrMsg, RoutineName)
+case(95)
+call j2_store(j, j2_sink)
+case(96)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlAFID(j))
+case(97)
+CALL SetErrStat(ErrID_Fatal, 'Blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be a number between 1 and NumAFfiles (' // TRIM(Num2LStr(InputFileData % NumAFfiles)) // ').', ErrStat, ErrMsg, RoutineName)
+case(98)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlChord(j))
+case(99)
+CALL SetErrStat(ErrID_Fatal, 'The chord for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than 0.', ErrStat, ErrMsg, RoutineName)
+case(100)
+call j2_load(j2_sink, EqualRealNos(InputFileData % rotors(iR) % BladeProps(k) % BlSpn(1), 0.0_ReKi))
+case(101)
+CALL SetErrStat(ErrID_Fatal, 'Blade ' // TRIM(Num2LStr(k)) // ' span location must start at 0.0 m', ErrStat, ErrMsg, RoutineName)
+case(102)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlSpn(j))
+case(103)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlSpn(j - 1))
+case(104)
+CALL SetErrStat(ErrID_Fatal, 'Blade ' // TRIM(Num2LStr(k)) // ' nodes must be entered in increasing elevation.', ErrStat, ErrMsg, RoutineName)
+case(105)
+call j2_store(BlCbSum, j2_sink)
+case(106)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlCb(j))
+case(107)
+CALL SetErrStat(ErrID_Fatal, 'The buoyancy coefficient for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(108)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % t_c(j))
+case(109)
+CALL SetErrStat(ErrID_Fatal, 'The thickness to chord ratio for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(110)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlCan(j))
+case(111)
+CALL SetErrStat(ErrID_Fatal, 'The chordwise added mass coefficient for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(112)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlCat(j))
+case(113)
+CALL SetErrStat(ErrID_Fatal, 'The edgewise added mass coefficient for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(114)
+call j2_load(j2_sink, InputFileData % rotors(iR) % BladeProps(k) % BlCam(j))
+case(115)
+CALL SetErrStat(ErrID_Fatal, 'The pitch added mass coefficient for blade ' // TRIM(Num2LStr(k)) // ' node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(116)
+call j2_load(j2_sink, BlCbSum)
+case(117)
+call j2_load(j2_sink, InputFileData % rotors(iR) % VolHub)
+case(118)
+CALL SetErrStat(ErrID_Fatal, 'If blade buoyancy is calculated, hub buoyancy must be calculated, and vice versa.', ErrStat, ErrMsg, RoutineName)
+case(119)
+call j2_load(j2_sink, InputFileData % rotors(iR) % NumTwrNds)
+case(120)
+CALL SetErrStat(ErrID_Fatal, 'There must be at least two nodes on the tower.', ErrStat, ErrMsg, RoutineName)
+case(121)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrDiam(j))
+case(122)
+CALL SetErrStat(ErrID_Fatal, 'The diameter for tower node ' // TRIM(Num2LStr(j)) // ' must be greater than 0.', ErrStat, ErrMsg, RoutineName)
+case(123)
+call j2_load(j2_sink, MHK_Floating)
+case(124)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrElev(j))
+case(125)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrElev(j - 1))
+case(126)
+CALL SetErrStat(ErrID_Fatal, 'The tower nodes must be entered in decreasing elevation for a floating MHK turbine.', ErrStat, ErrMsg, RoutineName)
+case(127)
+CALL SetErrStat(ErrID_Fatal, 'The tower nodes must be entered in increasing elevation.', ErrStat, ErrMsg, RoutineName)
+case(128)
+call j2_store(TwrCbSum, j2_sink)
+case(129)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrCb(j))
+case(130)
+CALL SetErrStat(ErrID_Fatal, 'The buoyancy coefficient for tower node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(131)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TwrCa(j))
+case(132)
+CALL SetErrStat(ErrID_Fatal, 'The added mass coefficient for tower node ' // TRIM(Num2LStr(j)) // ' must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(133)
+call j2_load(j2_sink, TwrCbSum)
+case(134)
+call j2_load(j2_sink, InputFileData % rotors(iR) % VolNac)
+case(135)
+CALL SetErrStat(ErrID_Fatal, 'If tower buoyancy is calculated, nacelle buoyancy must be calculated, and vice versa.', ErrStat, ErrMsg, RoutineName)
+case(136)
+CALL SetErrStat(ErrID_Fatal, 'The hub volume must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(137)
+CALL SetErrStat(ErrID_Fatal, 'The nacelle volume must be greater than or equal to 0.', ErrStat, ErrMsg, RoutineName)
+case(138)
+call j2_load(j2_sink, InputFileData % NTwOuts)
+case(139)
+CALL SetErrStat(ErrID_Fatal, 'NTwOuts must be between 0 and 9 (inclusive).', ErrStat, ErrMsg, RoutineName)
+case(140)
+call j2_load(j2_sink, InputFileData % TwOutNd(j))
+case(141)
+CALL SetErrStat(ErrID_Fatal, ' All TwOutNd values must be between 1 and ' // TRIM(Num2LStr(InputFileData % rotors(iR) % NumTwrNds)) // ' (inclusive).', ErrStat, ErrMsg, RoutineName)
+case(142)
+call j2_load(j2_sink, InputFileData % NBlOuts)
+case(143)
+CALL SetErrStat(ErrID_Fatal, 'NBlOuts must be between 0 and 9 (inclusive).', ErrStat, ErrMsg, RoutineName)
+case(144)
+call j2_load(j2_sink, InputFileData % BlOutNd(j))
+case(145)
+CALL SetErrStat(ErrID_Fatal, ' All BlOutNd values must be between 1 and ' // TRIM(Num2LStr(InputFileData % rotors(iR) % BladeProps(1) % NumBlNds)) // ' (inclusive).', ErrStat, ErrMsg, RoutineName)
+case(146)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinMod)
+case(147)
+call j2_load(j2_sink, TFinAero_polar)
+case(148)
+call j2_load(j2_sink, InputFileData % rotors(iR) % TFin % TFinAFID)
+case(149)
+call j2_load(j2_sink, k)
+case(150)
+call j2_load(j2_sink, j)
+case(151)
+CALL j2_AeroDyn_ValidateInputData_Fatal('The variable TFinAFID (in AeroDyn TailFin file) needs to be between 1 and NumAFfiles (' // TRIM(num2lstr(j)) // '), currently: ' // TRIM(num2lstr(k)), initinp=initinp, inputfiledata=inputfiledata, numbl=numbl, calccrvangle=calccrvangle, errstat=errstat, errmsg=errmsg, blcbsum=blcbsum, twrcbsum=twrcbsum, k=k, j=j, ir=ir, ibld=ibld)
+case(152)
+call j2_load(j2_sink, InitInp % Linearize)
+case(153)
+CALL SetErrStat(ErrID_Fatal, 'Wake_Mod must be 0 or 1 for linearization.', ErrStat, ErrMsg, RoutineName)
+case(154)
+call j2_load(j2_sink, UA_None)
+case(155)
+call j2_load(j2_sink, UA_HGM)
+case(156)
+call j2_load(j2_sink, UA_HGMV)
+case(157)
+call j2_load(j2_sink, UA_OYE)
+case(158)
+CALL SetErrStat(ErrID_Fatal, 'UA_Mod must be 0, 4, 5, or 6 for linearization.', ErrStat, ErrMsg, RoutineName)
+case(159)
+call j2_load(j2_sink, InputFileData % DBEMT_Mod)
+case(160)
+call j2_load(j2_sink, DBEMT_None)
+case(161)
+call j2_load(j2_sink, DBEMT_frozen)
+case(162)
+call j2_load(j2_sink, DBEMT_cont_tauConst)
+case(163)
+CALL SetErrStat(ErrID_Fatal, 'DBEMT_Mod must be -1 (frozen), 0 (none), or 3 (continuous formulation with constant tau1) for linearization. Set DBEMT_Mod=-1,0,3.', ErrStat, ErrMsg, RoutineName)
+case(164)
+call j2_load(j2_sink, InputFileData % NacelleDrag)
+case(165)
+CALL SetErrStat(ErrID_Fatal, 'Nacelle drag cannot currently be used for linearization. Set NacelleDrag = false.', ErrStat, ErrMsg, RoutineName)
+case(166)
+call j2_load(j2_sink, InputFileData % rotors(iR) % NacArea)
+case(167)
+CALL SetErrStat(ErrID_Fatal, 'Nacelle projected area should not be negative for drag model.', ErrStat, ErrMsg, RoutineName)
+case(168)
+call j2_load(j2_sink, InputFileData % rotors(iR) % NacCd)
+case(169)
+CALL SetErrStat(ErrID_Fatal, 'Nacelle drag coefficient should not be negative for drag model.', ErrStat, ErrMsg, RoutineName)
+case(170)
+call j2_load(j2_sink, InputFileData % GS % GSAero)
+case(171)
+call j2_load(j2_sink, GSAero_none)
+case(172)
+call j2_load(j2_sink, GSAero_noVIV)
+case(173)
+CALL SetErrStat(ErrID_Fatal, 'GSAero must be 0 (none) or 1 (multi-member generalized tower aero/hydro on).', ErrStat, ErrMsg, RoutineName)
+case(174)
+call j2_load(j2_sink, InputFileData % GS % GSPotent)
+case(175)
+call j2_load(j2_sink, GSPotent_none)
+case(176)
+call j2_load(j2_sink, GSPotent_baseline)
+case(177)
+call j2_load(j2_sink, GSPotent_Bak)
+case(178)
+CALL SetErrStat(ErrID_Fatal, 'GSPotent must be 0 (none), 1 (baseline potential flow), or 2 (potential flow with Bak correction).', ErrStat, ErrMsg, RoutineName)
+case(179)
+call j2_load(j2_sink, InputFileData % GS % GSShadow)
+case(180)
+call j2_load(j2_sink, GSShadow_none)
+case(181)
+call j2_load(j2_sink, GSShadow_Powles)
+case(182)
+call j2_load(j2_sink, GSShadow_Eames)
+case(183)
+CALL SetErrStat(ErrID_Fatal, 'GSShadow must be 0 (none), 1 (Powles model), or 2 (Eames model).', ErrStat, ErrMsg, RoutineName)
+case(184)
+call j2_load(j2_sink, InputFileData % GS % NJoints)
+case(185)
+CALL SetErrStat(ErrID_Fatal, 'NumGSJoints cannot be negative.', ErrStat, ErrMsg, RoutineName)
+case(186)
+CALL SetErrStat(ErrID_Fatal, 'Generalized support structure requires at least two joints (NumGSJoints>=2).', ErrStat, ErrMsg, RoutineName)
+case(187)
+call j2_load(j2_sink, InputFileData % GS % InpJoints(j) % JointID)
+case(188)
+CALL SetErrStat(ErrID_Fatal, 'GSJointID cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(189)
+call j2_load(j2_sink, InputFileData % GS % InpJoints(k) % JointID)
+case(190)
+CALL SetErrStat(ErrID_Fatal, 'GSJointID must be unique for each joint; check row '//TRIM(num2lstr(j))//' and row '//TRIM(num2lstr(k)), ErrStat, ErrMsg, RoutineName)
+case(191)
+call j2_load(j2_sink, InputFileData % GS % NMembers)
+case(192)
+CALL SetErrStat(ErrID_Fatal, 'NumGSMembers cannot be negative.', ErrStat, ErrMsg, RoutineName)
+case(193)
+CALL SetErrStat(ErrID_Warn, 'A generalized support (GS) model is enabled (GSPotent, GSShadow, or GSAero), but no GS members are defined (NumGSMembers=0); the GS model will be disabled.', ErrStat, ErrMsg, RoutineName)
+case(194)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MemberID)
+case(195)
+CALL SetErrStat(ErrID_Fatal, 'GSMemberID cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(196)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(k) % MemberID)
+case(197)
+CALL SetErrStat(ErrID_Fatal, 'GSMemberID must be unique for each member; check row '//TRIM(num2lstr(j))//' and row '//TRIM(num2lstr(k)), ErrStat, ErrMsg, RoutineName)
+case(198)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MJointID1)
+case(199)
+CALL SetErrStat(ErrID_Fatal, 'GSMJointID1 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(200)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MJointID2)
+case(201)
+CALL SetErrStat(ErrID_Fatal, 'GSMJointID2 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(202)
+CALL SetErrStat(ErrID_Fatal, 'GSMJointID1 and GSMJointID2 must be distinct for each member; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(203)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MDiam1)
+case(204)
+CALL SetErrStat(ErrID_Fatal, 'GSMDia1 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(205)
+call j2_load(j2_sink, EqualRealNos(InputFileData % GS % InpMembers(j) % MDiam1, 0.0_ReKi))
+case(206)
+CALL SetErrStat(ErrID_Fatal, 'GSMDia1 must be greater than zero when GSPotent or GSShadow is enabled; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(207)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MDiam2)
+case(208)
+CALL SetErrStat(ErrID_Fatal, 'GSMDia2 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(209)
+call j2_load(j2_sink, EqualRealNos(InputFileData % GS % InpMembers(j) % MDiam2, 0.0_ReKi))
+case(210)
+CALL SetErrStat(ErrID_Fatal, 'GSMDia2 must be greater than zero when GSPotent or GSShadow is enabled; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(211)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MCd1)
+case(212)
+CALL SetErrStat(ErrID_Fatal, 'GSMCd1 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(213)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MCd2)
+case(214)
+CALL SetErrStat(ErrID_Fatal, 'GSMCd2 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(215)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MTI1)
+case(216)
+CALL SetErrStat(ErrID_Fatal, 'GSMTI1 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(217)
+call j2_load(j2_sink, InputFileData % GS % InpMembers(j) % MTI2)
+case(218)
+CALL SetErrStat(ErrID_Fatal, 'GSMTI2 cannot be negative; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(219)
+CALL SetErrStat(ErrID_Fatal, 'The turbulence intensity (GSMTI1/GSMTI2) for the Eames GS shadow model must be greater than 0.05 and less than 1; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case(220)
+CALL SetErrStat(ErrID_Warn, 'The turbulence intensity (GSMTI1/GSMTI2) for the Eames GS shadow model above 0.4 may return unphysical results. Interpret with caution; check row '//TRIM(num2lstr(j)), ErrStat, ErrMsg, RoutineName)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_19
+end subroutine ValidateInputData
+#else
 SUBROUTINE ValidateInputData( InitInp, InputFileData, NumBl, calcCrvAngle, ErrStat, ErrMsg )
 !..................................................................................................................................
       
@@ -6912,6 +8868,7 @@ contains
    end function Failed
    
 END SUBROUTINE ValidateInputData
+#endif
 !----------------------------------------------------------------------------------------------------------------------------------
 !> This subroutine sets up the data structures and initializes AirfoilInfo to get the necessary AFI parameters. It then verifies 
 !! that the UA parameters are included in the AFI tables if UA is being used.
@@ -10170,6 +12127,212 @@ subroutine pack_members(p_GS, nMem, off, idx, rr, cd, ti)
 end subroutine pack_members
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: body in C++ (src/modules/Aero_Dyn_Setup_Linear/AeroDynSetup.cpp)
+SUBROUTINE AD_InitVars(iR, u, p, x, z, OtherState, y, m, InitOut, InputFileData, Linearize, CompAeroMaps, ErrStat, ErrMsg)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+INTEGER(KIND = IntKi), INTENT(IN) :: iR
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(INOUT) :: p
+TYPE(RotContinuousStateType), INTENT(INOUT) :: x
+TYPE(RotConstraintStateType), INTENT(INOUT) :: z
+TYPE(RotOtherStateType), INTENT(INOUT) :: OtherState
+TYPE(RotOutputType), INTENT(INOUT) :: y
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotInitOutputType), INTENT(INOUT) :: InitOut
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+LOGICAL, INTENT(IN) :: Linearize
+LOGICAL, INTENT(IN) :: CompAeroMaps
+INTEGER(KIND = IntKi), INTENT(OUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(OUT) :: ErrMsg
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_ModuleVars'
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 4) :: RotorLabel
+CHARACTER(LEN = 64) :: NodeLabel
+CHARACTER(LEN = 1), PARAMETER :: UVW(3) = ['U', 'V', 'W']
+REAL(KIND = R8Ki) :: Perturb, PerturbTower, PerturbBlade(MaxBl)
+INTEGER(KIND = IntKi) :: i, j, n, state, Flags
+LOGICAL :: LinearizeLoc
+integer(c_int) :: j2_status
+j2_status = j2_execute(30, c_funloc(j2_dispatch_30))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_30(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrID_None)
+case(2)
+call j2_store(ErrStat, j2_sink)
+case(3)
+call j2_store(ErrMsg, j2_sink)
+case(4)
+call j2_load(j2_sink, Linearize)
+case(5)
+call j2_load(j2_sink, CompAeroMaps)
+case(6)
+call j2_load(j2_sink, p % MHK)
+case(7)
+call j2_load(j2_sink, MHK_None)
+case(8)
+call j2_store(LinearizeLoc, j2_sink)
+case(9)
+call j2_load(j2_sink, Num2LStr(iR))
+case(10)
+call j2_store(RotorLabel, j2_sink)
+case(11)
+call j2_load(j2_sink, D2R_D)
+case(12)
+call j2_store(Perturb, j2_sink)
+case(13)
+call j2_load(j2_sink, p % NumBlades)
+case(14)
+call j2_store(i, j2_sink)
+case(15)
+call j2_load(j2_sink, InputFileData % BladeProps(i) % BlSpn(InputFileData % BladeProps(i) % NumBlNds))
+case(16)
+call j2_store(PerturbBlade(i), j2_sink)
+case(17)
+call j2_load(j2_sink, u % TowerMotion % NNodes)
+case(18)
+call j2_load(j2_sink, u % TowerMotion % Position(3, u % TowerMotion % NNodes))
+case(19)
+call j2_store(PerturbTower, j2_sink)
+case(20)
+ALLOCATE(InitOut % Vars % x(0))
+case(21)
+call j2_load(j2_sink, p % BEMT % DBEMT % lin_nx)
+case(22)
+call j2_store(j, j2_sink)
+case(23)
+call j2_load(j2_sink, p % NumBlNds)
+case(24)
+CALL MV_AddVar(InitOut % Vars % x, "DBEMT%Element%vind", FieldScalar, DatLoc(AD_x_BEMT_DBEMT_element_vind, i, j), Num = 2, Flags = IOR(VF_DerivOrder2, VF_RotFrame), Perturb = Perturb, LinNames = [j2_AeroDyn_AD_InitVars_DBEMTLinName(j, i, "axial", .FALSE., ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc), j2_AeroDyn_AD_InitVars_DBEMTLinName(j, i, "tangential", .FALSE., ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc)])
+case(25)
+CALL MV_AddVar(InitOut % Vars % x, "DBEMT%Element%vind_1", FieldScalar, DatLoc(AD_x_BEMT_DBEMT_element_vind_1, i, j), Num = 2, Flags = IOR(VF_DerivOrder2, VF_RotFrame), Perturb = Perturb, LinNames = [j2_AeroDyn_AD_InitVars_DBEMTLinName(j, i, "axial", .TRUE., ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc), j2_AeroDyn_AD_InitVars_DBEMTLinName(j, i, "tangential", .TRUE., ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc)])
+case(26)
+call j2_load(j2_sink, p % BEMT % UA % lin_nx)
+case(27)
+call j2_store(n, j2_sink)
+case(28)
+call j2_load(j2_sink, p % BEMT % UA % lin_xIndx(n, 1))
+case(29)
+call j2_load(j2_sink, p % BEMT % UA % lin_xIndx(n, 2))
+case(30)
+call j2_load(j2_sink, p % BEMT % UA % lin_xIndx(n, 3))
+case(31)
+call j2_store(state, j2_sink)
+case(32)
+call j2_load(j2_sink, state)
+case(33)
+call j2_load(j2_sink, Num2Lstr(state))
+case(34)
+call j2_load(j2_sink, Num2Lstr(j))
+case(35)
+call j2_load(j2_sink, Num2Lstr(i))
+case(36)
+call j2_store(NodeLabel, j2_sink)
+case(37)
+CALL MV_AddVar(InitOut % Vars % x, NodeLabel, FieldScalar, DatLoc(AD_x_BEMT_UA_element_x, i, j), iAry = state, Flags = IOR(VF_DerivOrder1, VF_RotFrame), Perturb = p % BEMT % UA % dx(state), LinNames = [NodeLabel])
+case(38)
+call j2_load(j2_sink, p % BEMT % lin_nx)
+case(39)
+CALL SetErrStat(ErrID_Fatal, 'Number of lin states for bem should be zero', ErrStat, ErrMsg, RoutineName)
+case(40)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Nacelle", [FieldTransDisp, FieldOrientation], DatLoc(AD_u_NacelleMotion), Mesh = u % NacelleMotion, Perturbs = [PerturbBlade(1), Perturb])
+case(41)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Hub", [FieldTransDisp, FieldOrientation, FieldAngularVel], DatLoc(AD_u_HubMotion), Mesh = u % HubMotion, Perturbs = [PerturbBlade(1), Perturb, Perturb])
+case(42)
+CALL MV_AddMeshVar(InitOut % Vars % u, "TFin", [FieldTransDisp, FieldOrientation, FieldTransVel], DatLoc(AD_u_TFinMotion), Mesh = u % TFinMotion, Perturbs = [Perturb, Perturb, Perturb])
+case(43)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Tower", [FieldTransDisp, FieldOrientation, FieldTransVel, FieldTransAcc], DatLoc(AD_u_TowerMotion), Mesh = u % TowerMotion, Perturbs = [PerturbTower, Perturb, PerturbTower, PerturbTower])
+case(44)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Blade root " // Num2LStr(j), [FieldOrientation], DatLoc(AD_u_BladeRootMotion, j), Mesh = u % BladeRootMotion(j), Perturbs = [Perturb])
+case(45)
+call j2_load(j2_sink, VF_None)
+case(46)
+call j2_store(Flags, j2_sink)
+case(47)
+call j2_load(j2_sink, j)
+case(48)
+call j2_load(j2_sink, VF_AeroMap)
+case(49)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Blade " // Num2LStr(j), [FieldTransDisp, FieldOrientation, FieldTransVel], DatLoc(AD_u_BladeMotion, j), Flags = Flags, Mesh = u % BladeMotion(j), Perturbs = [PerturbBlade(j), Perturb, PerturbBlade(j)])
+case(50)
+CALL MV_AddMeshVar(InitOut % Vars % u, "Blade " // Num2LStr(j), [FieldAngularVel, FieldTransAcc, FieldAngularAcc], DatLoc(AD_u_BladeMotion, j), Mesh = u % BladeMotion(j), Perturbs = [Perturb, PerturbBlade(j), Perturb])
+case(51)
+CALL MV_AddVar(InitOut % Vars % u, "UserProp Blade" // IdxStr(j), FieldScalar, DatLoc(AD_u_UserProp), jAry = j, Flags = VF_Linearize + VF_RotFrame, Num = p % NumBlNds, Perturb = Perturb, LinNames = [(MV_LinName('User property on blade ' // TRIM(Num2LStr(j)) // ', node ' // TRIM(Num2LStr(i)) // ', -'), i = 1, p % NumBlNds)])
+case(52)
+CALL MV_AddVar(InitOut % Vars % u, "HWindSpeed", FieldScalar, DatLoc(AD_u_HWindSpeed), Flags = VF_ExtLin + VF_Linearize, Perturb = Perturb, LinNames = ['Extended input: horizontal wind speed (steady/uniform wind), m/s'])
+case(53)
+CALL MV_AddVar(InitOut % Vars % u, "PLExp", FieldScalar, DatLoc(AD_u_PLexp), Flags = VF_ExtLin + VF_Linearize, Perturb = Perturb, LinNames = ['Extended input: vertical power-law shear exponent, -'])
+case(54)
+CALL MV_AddVar(InitOut % Vars % u, "PropagationDir", FieldScalar, DatLoc(AD_u_PropagationDir), Flags = VF_ExtLin + VF_Linearize, Perturb = Perturb, LinNames = ['Extended input: propagation direction, rad'])
+case(55)
+CALL MV_AddMeshVar(InitOut % Vars % y, "Nacelle", LoadFields, DatLoc(AD_y_NacelleLoad), Mesh = y % NacelleLoad)
+case(56)
+CALL MV_AddMeshVar(InitOut % Vars % y, "Hub", LoadFields, DatLoc(AD_y_HubLoad), Mesh = y % HubLoad)
+case(57)
+CALL MV_AddMeshVar(InitOut % Vars % y, "TFin", LoadFields, DatLoc(AD_y_TFinLoad), Mesh = y % TFinLoad)
+case(58)
+CALL MV_AddMeshVar(InitOut % Vars % y, "Tower", LoadFields, DatLoc(AD_y_TowerLoad), Mesh = y % TowerLoad)
+case(59)
+call j2_load(j2_sink, VF_Line)
+case(60)
+call j2_load(j2_sink, Flags)
+case(61)
+CALL MV_AddMeshVar(InitOut % Vars % y, "Blade " // Num2LStr(j), LoadFields, DatLoc(AD_y_BladeLoad, j), Flags = Flags, Mesh = y % BladeLoad(j))
+case(62)
+call j2_load(j2_sink, p % NumOuts)
+case(63)
+CALL MV_AddVar(InitOut % Vars % y, InitOut % WriteOutputHdr(j), FieldScalar, DatLoc(AD_y_WriteOutput), iAry = j, Flags = VF_WriteOut + j2_AeroDyn_AD_InitVars_OutParamFlags(p % OutParam(j) % Indx, ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc), LinNames = [TRIM(InitOut % WriteOutputHdr(j)) // ', ' // TRIM(InitOut % WriteOutputUnt(j))])
+case(64)
+call j2_load(j2_sink, p % BldNd_TotNumOuts)
+case(65)
+CALL MV_AddVar(InitOut % Vars % y, InitOut % WriteOutputHdr(j), FieldScalar, DatLoc(AD_y_WriteOutput), iAry = j, Flags = VF_WriteOut + VF_RotFrame, LinNames = [TRIM(InitOut % WriteOutputHdr(j)) // ', ' // TRIM(InitOut % WriteOutputUnt(j))])
+case(66)
+CALL mv_initvarsjac(initout % vars, m % jac, linearizeloc, errstat2, errmsg2)
+case(67)
+call j2_load(j2_sink, j2_AeroDyn_AD_InitVars_Failed(ir=ir, u=u, p=p, x=x, z=z, otherstate=otherstate, y=y, m=m, initout=initout, inputfiledata=inputfiledata, linearize=linearize, compaeromaps=compaeromaps, errstat=errstat, errmsg=errmsg, errstat2=errstat2, errmsg2=errmsg2, rotorlabel=rotorlabel, nodelabel=nodelabel, perturb=perturb, perturbtower=perturbtower, perturbblade=perturbblade, i=i, j=j, n=n, state=state, flags=flags, linearizeloc=linearizeloc))
+case(68)
+call j2_load(j2_sink, LinearizeLoc)
+case(69)
+CALL ad_copyrotcontinuousstatetype(x, m % x_init, mesh_newcopy, errstat2, errmsg2)
+case(70)
+CALL ad_copyrotcontinuousstatetype(x, m % x_perturb, mesh_newcopy, errstat2, errmsg2)
+case(71)
+CALL ad_copyrotcontinuousstatetype(x, m % dxdt_lin, mesh_newcopy, errstat2, errmsg2)
+case(72)
+CALL ad_copyrotinputtype(u, m % u_perturb, mesh_newcopy, errstat2, errmsg2)
+case(73)
+CALL ad_copyrotoutputtype(y, m % y_lin, mesh_newcopy, errstat2, errmsg2)
+case(74)
+CALL ad_copyrototherstatetype(otherstate, m % otherstate_init, mesh_newcopy, errstat2, errmsg2)
+case(75)
+CALL ad_copyrototherstatetype(otherstate, m % otherstate_jac, mesh_newcopy, errstat2, errmsg2)
+case(76)
+CALL ad_copyrotconstraintstatetype(z, m % z_lin, mesh_newcopy, errstat2, errmsg2)
+case(77)
+call j2_load(j2_sink, p % DBEMT_Mod)
+case(78)
+call j2_load(j2_sink, DBEMT_frozen)
+case(79)
+CALL allocary(m % bemt % axind_op, p % numblnds, p % numblades, 'm%BEMT%AxInd_op', errstat2, errmsg2)
+case(80)
+CALL allocary(m % bemt % tnind_op, p % numblnds, p % numblades, 'm%BEMT%TnInd_op', errstat2, errmsg2)
+case(81)
+CALL MV_AddMeshVar(InitOut % Vars % u, "General Support", [FieldTransDisp, FieldTransVel], DatLoc(AD_u_GSMotion), Mesh = u % GSMotion, Perturbs = [PerturbTower, PerturbTower], Active = p % hasGSMod)
+case(82)
+CALL MV_AddMeshVar(InitOut % Vars % y, "General Support", LoadFields, DatLoc(AD_y_GSLoad), Mesh = y % GSLoad, Active = (p % GSAero /= GSAero_none))
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_30
+end subroutine AD_InitVars
+#else
 subroutine AD_InitVars(iR, u, p, x, z, OtherState, y, m, InitOut, InputFileData, Linearize, CompAeroMaps, ErrStat, ErrMsg)
    integer(IntKi),               intent(in)     :: iR         !< Rotor number
    type(RotInputType),           intent(inout)  :: u              !< An initial guess for the input; input mesh must be defined
@@ -10464,6 +12627,7 @@ contains
       Failed =  ErrStat >= AbortErrLev
    end function Failed
 end subroutine
+#endif
 
 !++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 ! ###### The following four routines are Jacobian routines for linearization capabilities #######
@@ -12236,6 +14400,528 @@ error stop "Unknown Job 2 adapter operation"
 end select
 end subroutine j2_dispatch_48
 end subroutine j2_AeroDyn_AD_VarsPackExtInput_CalcExtOP
+#endif
+#ifdef OPENFAST_KOKKOS
+! ad-setup-linear: module-level helpers of the C++ setup routines (AeroDynSetup.cpp)
+SUBROUTINE j2_AeroDyn_AD_Init_Fatal(errMsg_in, initinp, u, p, x, xd, z, otherstate, y, m, interval, initout, errstat, errmsg, i, k, ir, aa_initout, errstat2, errmsg2, fileinfo_in, inputfiledata, pripath, unecho, nrotors, numblades, aeroprojmod, calccrvangle)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: errMsg_in
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_Init'
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputType), INTENT(INOUT) :: u
+TYPE(AD_ParameterType), INTENT(INOUT) :: p
+TYPE(AD_ContinuousStateType), INTENT(INOUT) :: x
+TYPE(AD_DiscreteStateType), INTENT(INOUT) :: xd
+TYPE(AD_ConstraintStateType), INTENT(INOUT) :: z
+TYPE(AD_OtherStateType), INTENT(INOUT) :: OtherState
+TYPE(AD_OutputType), INTENT(INOUT) :: y
+TYPE(AD_MiscVarType), INTENT(INOUT) :: m
+REAL(KIND = DbKi), INTENT(INOUT) :: interval
+TYPE(AD_InitOutputType), INTENT(INOUT) :: InitOut
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = *), INTENT(INOUT) :: errMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: iR
+TYPE(AA_InitOutputType) :: AA_InitOut
+INTEGER(KIND = IntKi) :: errStat2
+CHARACTER(LEN = ErrMsgLen) :: errMsg2
+TYPE(FileInfoType) :: FileInfo_In
+TYPE(AD_InputFile) :: InputFileData
+CHARACTER(LEN = 1024) :: PriPath
+INTEGER(KIND = IntKi) :: UnEcho
+INTEGER(KIND = IntKi) :: nRotors
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: NumBlades
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: AeroProjMod
+LOGICAL, ALLOCATABLE, DIMENSION(:) :: calcCrvAngle
+integer(c_int) :: j2_status
+j2_status = j2_execute(2, c_funloc(j2_dispatch_2))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_2(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrID_Fatal, errMsg_in, ErrStat, ErrMsg, RoutineName)
+case(2)
+CALL j2_AeroDyn_AD_Init_Cleanup(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_2
+end subroutine j2_AeroDyn_AD_Init_Fatal
+LOGICAL FUNCTION j2_AeroDyn_AD_Init_Failed(initinp, u, p, x, xd, z, otherstate, y, m, interval, initout, errstat, errmsg, i, k, ir, aa_initout, errstat2, errmsg2, fileinfo_in, inputfiledata, pripath, unecho, nrotors, numblades, aeroprojmod, calccrvangle) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_Init'
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputType), INTENT(INOUT) :: u
+TYPE(AD_ParameterType), INTENT(INOUT) :: p
+TYPE(AD_ContinuousStateType), INTENT(INOUT) :: x
+TYPE(AD_DiscreteStateType), INTENT(INOUT) :: xd
+TYPE(AD_ConstraintStateType), INTENT(INOUT) :: z
+TYPE(AD_OtherStateType), INTENT(INOUT) :: OtherState
+TYPE(AD_OutputType), INTENT(INOUT) :: y
+TYPE(AD_MiscVarType), INTENT(INOUT) :: m
+REAL(KIND = DbKi), INTENT(INOUT) :: interval
+TYPE(AD_InitOutputType), INTENT(INOUT) :: InitOut
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = *), INTENT(INOUT) :: errMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: iR
+TYPE(AA_InitOutputType) :: AA_InitOut
+INTEGER(KIND = IntKi) :: errStat2
+CHARACTER(LEN = ErrMsgLen) :: errMsg2
+TYPE(FileInfoType) :: FileInfo_In
+TYPE(AD_InputFile) :: InputFileData
+CHARACTER(LEN = 1024) :: PriPath
+INTEGER(KIND = IntKi) :: UnEcho
+INTEGER(KIND = IntKi) :: nRotors
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: NumBlades
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: AeroProjMod
+LOGICAL, ALLOCATABLE, DIMENSION(:) :: calcCrvAngle
+integer(c_int) :: j2_status
+j2_status = j2_execute(3, c_funloc(j2_dispatch_3))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_3(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case(5)
+call j2_load(j2_sink, Failed)
+case(6)
+CALL j2_AeroDyn_AD_Init_Cleanup(initinp=initinp, u=u, p=p, x=x, xd=xd, z=z, otherstate=otherstate, y=y, m=m, interval=interval, initout=initout, errstat=errstat, errmsg=errmsg, i=i, k=k, ir=ir, aa_initout=aa_initout, errstat2=errstat2, errmsg2=errmsg2, fileinfo_in=fileinfo_in, inputfiledata=inputfiledata, pripath=pripath, unecho=unecho, nrotors=nrotors, numblades=numblades, aeroprojmod=aeroprojmod, calccrvangle=calccrvangle)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_3
+end function j2_AeroDyn_AD_Init_Failed
+SUBROUTINE j2_AeroDyn_AD_Init_Cleanup(initinp, u, p, x, xd, z, otherstate, y, m, interval, initout, errstat, errmsg, i, k, ir, aa_initout, errstat2, errmsg2, fileinfo_in, inputfiledata, pripath, unecho, nrotors, numblades, aeroprojmod, calccrvangle)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'AD_Init'
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputType), INTENT(INOUT) :: u
+TYPE(AD_ParameterType), INTENT(INOUT) :: p
+TYPE(AD_ContinuousStateType), INTENT(INOUT) :: x
+TYPE(AD_DiscreteStateType), INTENT(INOUT) :: xd
+TYPE(AD_ConstraintStateType), INTENT(INOUT) :: z
+TYPE(AD_OtherStateType), INTENT(INOUT) :: OtherState
+TYPE(AD_OutputType), INTENT(INOUT) :: y
+TYPE(AD_MiscVarType), INTENT(INOUT) :: m
+REAL(KIND = DbKi), INTENT(INOUT) :: interval
+TYPE(AD_InitOutputType), INTENT(INOUT) :: InitOut
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = *), INTENT(INOUT) :: errMsg
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: iR
+TYPE(AA_InitOutputType) :: AA_InitOut
+INTEGER(KIND = IntKi) :: errStat2
+CHARACTER(LEN = ErrMsgLen) :: errMsg2
+TYPE(FileInfoType) :: FileInfo_In
+TYPE(AD_InputFile) :: InputFileData
+CHARACTER(LEN = 1024) :: PriPath
+INTEGER(KIND = IntKi) :: UnEcho
+INTEGER(KIND = IntKi) :: nRotors
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: NumBlades
+INTEGER(KIND = IntKi), ALLOCATABLE, DIMENSION(:) :: AeroProjMod
+LOGICAL, ALLOCATABLE, DIMENSION(:) :: calcCrvAngle
+integer(c_int) :: j2_status
+j2_status = j2_execute(4, c_funloc(j2_dispatch_4))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_4(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL AD_DestroyInputFile(InputFileData, ErrStat2, ErrMsg2)
+case(2)
+CALL NWTC_Library_Destroyfileinfotype(FileInfo_In, ErrStat2, ErrMsg2)
+case(3)
+CALL AA_DestroyInitOutput(AA_InitOut, ErrStat2, ErrMsg2)
+case(4)
+call j2_load(j2_sink, ALLOCATED(NumBlades))
+case(5)
+DEALLOCATE(NumBlades)
+case(6)
+call j2_load(j2_sink, ALLOCATED(AeroProjMod))
+case(7)
+DEALLOCATE(AeroProjMod)
+case(8)
+call j2_load(j2_sink, ALLOCATED(calcCrvAngle))
+case(9)
+DEALLOCATE(calcCrvAngle)
+case(10)
+call j2_load(j2_sink, UnEcho)
+case(11)
+CLOSE(UNIT = UnEcho)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_4
+end subroutine j2_AeroDyn_AD_Init_Cleanup
+LOGICAL FUNCTION j2_AeroDyn_Init_MiscVars_Failed(m, p, p_ad, u, y, errstat, errmsg, j, k, errstat2, errmsg2) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_MiscVars'
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(AD_ParameterType), INTENT(IN) :: p_AD
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotOutputType), INTENT(INOUT) :: y
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = *), INTENT(INOUT) :: errMsg
+INTEGER(KIND = intKi) :: j
+INTEGER(KIND = intKi) :: k
+INTEGER(KIND = intKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+integer(c_int) :: j2_status
+j2_status = j2_execute(7, c_funloc(j2_dispatch_7))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_7(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_7
+end function j2_AeroDyn_Init_MiscVars_Failed
+LOGICAL FUNCTION j2_AeroDyn_Init_u_Failed(u, p, p_ad, inputfiledata, mhk, wtrdpth, initinp, errstat, errmsg, position, positionl, theta, orientation, orientationl, j, k, errstat2, errmsg2) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_u'
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(AD_ParameterType), INTENT(IN) :: p_AD
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(IN) :: MHK
+REAL(KIND = ReKi), INTENT(IN) :: WtrDpth
+TYPE(RotInitInputType), INTENT(IN) :: InitInp
+INTEGER(KIND = IntKi), INTENT(INOUT) :: errStat
+CHARACTER(LEN = *), INTENT(INOUT) :: errMsg
+REAL(KIND = reKi) :: position(3)
+REAL(KIND = reKi) :: positionL(3)
+REAL(KIND = R8Ki) :: theta(3)
+REAL(KIND = R8Ki) :: orientation(3, 3)
+REAL(KIND = R8Ki) :: orientationL(3, 3)
+INTEGER(KIND = intKi) :: j
+INTEGER(KIND = intKi) :: k
+INTEGER(KIND = intKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+integer(c_int) :: j2_status
+j2_status = j2_execute(11, c_funloc(j2_dispatch_11))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_11(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_11
+end function j2_AeroDyn_Init_u_Failed
+LOGICAL FUNCTION j2_AeroDyn_Init_RotInflow_Failed(p, rotinflow, errstat, errmsg, k, errmsg2, errstat2) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_RotInflow'
+TYPE(RotParameterType), INTENT(IN) :: p
+TYPE(RotInflowType), INTENT(INOUT) :: RotInflow
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: k
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+INTEGER(KIND = IntKi) :: ErrStat2
+integer(c_int) :: j2_status
+j2_status = j2_execute(13, c_funloc(j2_dispatch_13))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_13(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_13
+end function j2_AeroDyn_Init_RotInflow_Failed
+SUBROUTINE j2_AeroDyn_ValidateInputData_Fatal(ErrMsg_in, initinp, inputfiledata, numbl, calccrvangle, errstat, errmsg, blcbsum, twrcbsum, k, j, ir, ibld)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), INTENT(IN) :: ErrMsg_in
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ValidateInputData'
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputFile), INTENT(IN) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBl(:)
+LOGICAL, INTENT(IN) :: calcCrvAngle(:)
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+REAL(KIND = ReKi) :: BlCbSum
+REAL(KIND = ReKi) :: TwrCbSum
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: iBld
+integer(c_int) :: j2_status
+j2_status = j2_execute(20, c_funloc(j2_dispatch_20))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_20(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrID_Fatal, ErrMsg_in, ErrStat, ErrMsg, RoutineName)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_20
+end subroutine j2_AeroDyn_ValidateInputData_Fatal
+LOGICAL FUNCTION j2_AeroDyn_ValidateInputData_Failed(initinp, inputfiledata, numbl, calccrvangle, errstat, errmsg, blcbsum, twrcbsum, k, j, ir, ibld) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'ValidateInputData'
+TYPE(AD_InitInputType), INTENT(IN) :: InitInp
+TYPE(AD_InputFile), INTENT(IN) :: InputFileData
+INTEGER(KIND = IntKi), INTENT(IN) :: NumBl(:)
+LOGICAL, INTENT(IN) :: calcCrvAngle(:)
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+REAL(KIND = ReKi) :: BlCbSum
+REAL(KIND = ReKi) :: TwrCbSum
+INTEGER(KIND = IntKi) :: k
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: iR
+INTEGER(KIND = IntKi) :: iBld
+integer(c_int) :: j2_status
+j2_status = j2_execute(21, c_funloc(j2_dispatch_21))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_21(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, ErrStat)
+case(2)
+call j2_load(j2_sink, AbortErrLev)
+case(3)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_21
+end function j2_AeroDyn_ValidateInputData_Failed
+CHARACTER(LEN = LinChanLen) FUNCTION j2_AeroDyn_AD_InitVars_DBEMTLinName(BladeNum, NodeNum, Direction, Deriv, ir, u, p, x, z, otherstate, y, m, initout, inputfiledata, linearize, compaeromaps, errstat, errmsg, errstat2, errmsg2, rotorlabel, nodelabel, perturb, perturbtower, perturbblade, i, j, n, state, flags, linearizeloc) RESULT(DBEMTLinName)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+INTEGER(KIND = IntKi), INTENT(IN) :: BladeNum, NodeNum
+CHARACTER(LEN = *), INTENT(IN) :: Direction
+LOGICAL, INTENT(IN) :: Deriv
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_ModuleVars'
+CHARACTER(LEN = 1), PARAMETER :: UVW(3) = ['U', 'V', 'W']
+INTEGER(KIND = IntKi), INTENT(IN) :: iR
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(INOUT) :: p
+TYPE(RotContinuousStateType), INTENT(INOUT) :: x
+TYPE(RotConstraintStateType), INTENT(INOUT) :: z
+TYPE(RotOtherStateType), INTENT(INOUT) :: OtherState
+TYPE(RotOutputType), INTENT(INOUT) :: y
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotInitOutputType), INTENT(INOUT) :: InitOut
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+LOGICAL, INTENT(IN) :: Linearize
+LOGICAL, INTENT(IN) :: CompAeroMaps
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 4) :: RotorLabel
+CHARACTER(LEN = 64) :: NodeLabel
+REAL(KIND = R8Ki) :: Perturb
+REAL(KIND = R8Ki) :: PerturbTower
+REAL(KIND = R8Ki) :: PerturbBlade(MaxBl)
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: n
+INTEGER(KIND = IntKi) :: state
+INTEGER(KIND = IntKi) :: Flags
+LOGICAL :: LinearizeLoc
+integer(c_int) :: j2_status
+j2_status = j2_execute(31, c_funloc(j2_dispatch_31))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_31(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, Direction)
+case(2)
+call j2_load(j2_sink, Num2LStr(BladeNum))
+case(3)
+call j2_load(j2_sink, Num2LStr(NodeNum))
+case(4)
+call j2_store(DBEMTLinName, j2_sink)
+case(5)
+call j2_load(j2_sink, Deriv)
+case(6)
+call j2_load(j2_sink, DBEMTLinName)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_31
+end function j2_AeroDyn_AD_InitVars_DBEMTLinName
+INTEGER(KIND = IntKi) FUNCTION j2_AeroDyn_AD_InitVars_OutParamFlags(ind, ir, u, p, x, z, otherstate, y, m, initout, inputfiledata, linearize, compaeromaps, errstat, errmsg, errstat2, errmsg2, rotorlabel, nodelabel, perturb, perturbtower, perturbblade, i, j, n, state, flags, linearizeloc) RESULT(OutParamFlags)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+INTEGER(KIND = IntKi), INTENT(IN) :: ind
+INTEGER(KIND = IntKi), PARAMETER :: RotFrameInds(*) = [BAzimuth, BPitch, BNVUndx, BNVUndy, BNVUndz, BNVDisx, BNVDisy, BNVDisz, BNSTVx, BNSTVy, BNSTVz, BNVRel, BNDynP, BNRe, BNM, BNVIndx, BNVIndy, BNAxInd, BNTnInd, BNAlpha, BNTheta, BNPhi, BNCurve, BNCl, BNCd, BNCm, BNCx, BNCy, BNCn, BNCt, BNFl, BNFd, BNMm, BNFx, BNFy, BNFn, BNFt, BNClrnc]
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_ModuleVars'
+CHARACTER(LEN = 1), PARAMETER :: UVW(3) = ['U', 'V', 'W']
+INTEGER(KIND = IntKi), INTENT(IN) :: iR
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(INOUT) :: p
+TYPE(RotContinuousStateType), INTENT(INOUT) :: x
+TYPE(RotConstraintStateType), INTENT(INOUT) :: z
+TYPE(RotOtherStateType), INTENT(INOUT) :: OtherState
+TYPE(RotOutputType), INTENT(INOUT) :: y
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotInitOutputType), INTENT(INOUT) :: InitOut
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+LOGICAL, INTENT(IN) :: Linearize
+LOGICAL, INTENT(IN) :: CompAeroMaps
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 4) :: RotorLabel
+CHARACTER(LEN = 64) :: NodeLabel
+REAL(KIND = R8Ki) :: Perturb
+REAL(KIND = R8Ki) :: PerturbTower
+REAL(KIND = R8Ki) :: PerturbBlade(MaxBl)
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: n
+INTEGER(KIND = IntKi) :: state
+INTEGER(KIND = IntKi) :: Flags
+LOGICAL :: LinearizeLoc
+integer(c_int) :: j2_status
+j2_status = j2_execute(32, c_funloc(j2_dispatch_32))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_32(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+call j2_load(j2_sink, RotFrameInds)
+case(2)
+call j2_load(j2_sink, ind)
+case(3)
+call j2_load(j2_sink, VF_RotFrame)
+case(4)
+call j2_store(OutParamFlags, j2_sink)
+case(5)
+call j2_load(j2_sink, VF_None)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_32
+end function j2_AeroDyn_AD_InitVars_OutParamFlags
+LOGICAL FUNCTION j2_AeroDyn_AD_InitVars_Failed(ir, u, p, x, z, otherstate, y, m, initout, inputfiledata, linearize, compaeromaps, errstat, errmsg, errstat2, errmsg2, rotorlabel, nodelabel, perturb, perturbtower, perturbblade, i, j, n, state, flags, linearizeloc) RESULT(Failed)
+use Job2_HostBridge, only: j2_execute, j2_load, j2_store, j2_store_alloc
+use, intrinsic :: iso_c_binding, only: c_funloc, c_ptr, c_int
+CHARACTER(LEN = *), PARAMETER :: RoutineName = 'Init_ModuleVars'
+CHARACTER(LEN = 1), PARAMETER :: UVW(3) = ['U', 'V', 'W']
+INTEGER(KIND = IntKi), INTENT(IN) :: iR
+TYPE(RotInputType), INTENT(INOUT) :: u
+TYPE(RotParameterType), INTENT(INOUT) :: p
+TYPE(RotContinuousStateType), INTENT(INOUT) :: x
+TYPE(RotConstraintStateType), INTENT(INOUT) :: z
+TYPE(RotOtherStateType), INTENT(INOUT) :: OtherState
+TYPE(RotOutputType), INTENT(INOUT) :: y
+TYPE(RotMiscVarType), INTENT(INOUT) :: m
+TYPE(RotInitOutputType), INTENT(INOUT) :: InitOut
+TYPE(RotInputFile), INTENT(IN) :: InputFileData
+LOGICAL, INTENT(IN) :: Linearize
+LOGICAL, INTENT(IN) :: CompAeroMaps
+INTEGER(KIND = IntKi), INTENT(INOUT) :: ErrStat
+CHARACTER(LEN = *), INTENT(INOUT) :: ErrMsg
+INTEGER(KIND = IntKi) :: ErrStat2
+CHARACTER(LEN = ErrMsgLen) :: ErrMsg2
+CHARACTER(LEN = 4) :: RotorLabel
+CHARACTER(LEN = 64) :: NodeLabel
+REAL(KIND = R8Ki) :: Perturb
+REAL(KIND = R8Ki) :: PerturbTower
+REAL(KIND = R8Ki) :: PerturbBlade(MaxBl)
+INTEGER(KIND = IntKi) :: i
+INTEGER(KIND = IntKi) :: j
+INTEGER(KIND = IntKi) :: n
+INTEGER(KIND = IntKi) :: state
+INTEGER(KIND = IntKi) :: Flags
+LOGICAL :: LinearizeLoc
+integer(c_int) :: j2_status
+j2_status = j2_execute(33, c_funloc(j2_dispatch_33))
+if (j2_status /= 0) error stop "Job 2 C++ execution failed"
+contains
+subroutine j2_dispatch_33(j2_operation, j2_sink) bind(C)
+integer(c_int), value :: j2_operation
+type(c_ptr), value :: j2_sink
+select case(j2_operation)
+case(1)
+CALL SetErrStat(ErrStat2, ErrMsg2, ErrStat, ErrMsg, RoutineName)
+case(2)
+call j2_load(j2_sink, ErrStat)
+case(3)
+call j2_load(j2_sink, AbortErrLev)
+case(4)
+call j2_store(Failed, j2_sink)
+case default
+error stop "Unknown Job 2 adapter operation"
+end select
+end subroutine j2_dispatch_33
+end function j2_AeroDyn_AD_InitVars_Failed
 #endif
 !----------------------------------------------------------------------------------------------------------------------------------
 END MODULE AeroDyn
