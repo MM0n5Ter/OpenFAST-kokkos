@@ -1,0 +1,49 @@
+{
+  "repo": "afd824960d544bcb6416795ef01f71c146ccb2bb",
+  "openfast": "12fa3fc671502a40f1071d323c4dbfb522e29b3f",
+  "r-test": "dfb039d20845b292c2df21fdf2dcbe1b1eb499b3",
+  "cpu": "Apple M4",
+  "os": "macOS-15.6-arm64-arm-64bit-Mach-O",
+  "python": "3.13.5",
+  "numpy": "2.1.3",
+  "threads": {
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "OMP_DYNAMIC": "FALSE",
+    "KOKKOS_NUM_THREADS": "1"
+  },
+  "pin": {
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_Fortran_FLAGS": "-B/usr/bin",
+    "DOUBLE_PRECISION": "ON",
+    "OPENMP": "OFF",
+    "OPENFAST_KOKKOS": "",
+    "CMAKE_Fortran_FLAGS_RELEASE": "-O3",
+    "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+    "OFK_FAST_FMA": "",
+    "Fortran": "GNU Fortran (conda-forge gcc 16.2.0-7) 16.2.0",
+    "CXX": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "driver_sha256": "b9c107c1bed4ed77c0b8cc44a4a36b2e252b8f196d8a361a54ce0c6e1ba70e14",
+    "coupled_sha256": "7cbf5c2e49772d0d436740b42c63b1f44de951cc1043f0def59cb336a497fde1"
+  },
+  "port": {
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_Fortran_FLAGS": "-B/usr/bin",
+    "DOUBLE_PRECISION": "ON",
+    "OPENMP": "OFF",
+    "OPENFAST_KOKKOS": "ON",
+    "CMAKE_Fortran_FLAGS_RELEASE": "-O3",
+    "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+    "OFK_FAST_FMA": "ON",
+    "Fortran": "GNU Fortran (conda-forge gcc 16.2.0-7) 16.2.0",
+    "CXX": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "driver_sha256": "c70988351a03ac80a94d488a98b8e203857c4e56d5fcfe7addcb2503973c1d4b",
+    "coupled_sha256": "128e733f1680b3878eafd0b0cd673eefb7ed654b371ec5fb619e4fe0ee1ece06"
+  },
+  "kokkos_version": "50300",
+  "backends": [
+    "SERIAL"
+  ]
+}
