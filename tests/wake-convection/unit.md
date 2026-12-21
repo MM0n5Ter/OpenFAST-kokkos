@@ -135,12 +135,12 @@ Worst L0 difference per build: 0 (DP OpenMP, SP OpenMP, DP Serial; strict and fa
 **A. Equality with the Fortran** (pin built with its own flags, OPENMP=OFF; this unit has no OpenMP directive): strict and fast, double and single precision, on every L0 case: `x` (all six arrays, whole allocations), the `dxdt` argument, `m%dxdt`, `m%W(:)%{Vind,Vwnd}_{NW,FW}`, `m%r_wind`, ErrStat, ErrMsg and the printed ground warnings are bit-identical to the pin's (no NaN occurred in these outputs; NaN = NaN would be counted apart). Host CPU only (Sapphire Rapids); no GPU claim (decision #12, D3). Excluded: the pin's out-of-bounds write of C28 (outside the input domain).
 **B. Reproducibility** (same build, same mode): identical outputs at 1/4/8 OpenMP threads, on Kokkos::Serial and across processes (L0 dumps). Says nothing about equality with the Fortran.
 
-## Open questions (port phase)
+## Questions from the port phase (answered by the user, 2026-12-20: all yes)
 
-1. C28: the pin writes out of bounds for `nNWPanels = 0` with `WakeAtTE`. The port clamps. Accept the clamp (a divergence only where the pin is undefined), or report upstream?
-2. The extracted-routine L0 (`extract_fvw.py`) tests the four `FVW.f90` routines with `WakeInducedVelocities` replaced by a stand-in; the system check (R6/R8, next phase) is where the real induced velocities meet them. Agree?
-3. Smoke fast mode differs from the pin by ≤ 2e-12 relative; L0 shows this unit's fast mode equals the pin, so the difference should come from other units' fast modes (R1). Isolate it in the R8 phase (e.g. fast elsewhere, this unit strict)?
-4. Fusions F3, C1, C2, C3 were not applied (porting goal). Close them as "not needed", or keep for a performance phase?
+1. C28: the pin writes out of bounds for `nNWPanels = 0` with `WakeAtTE`. The port clamps. Accept the clamp (a divergence only where the pin is undefined), or report upstream? **Yes: keep the clamp, report upstream later.**
+2. The extracted-routine L0 (`extract_fvw.py`) tests the four `FVW.f90` routines with `WakeInducedVelocities` replaced by a stand-in; the system check (R6/R8, next phase) is where the real induced velocities meet them. Agree? **Yes.**
+3. Smoke fast mode differs from the pin by ≤ 2e-12 relative; L0 shows this unit's fast mode equals the pin, so the difference should come from other units' fast modes (R1). Isolate it in the R8 phase (e.g. fast elsewhere, this unit strict)? **Yes.**
+4. Fusions F3, C1, C2, C3 were not applied (porting goal). Close them as "not needed", or keep for a performance phase? **Closed as not needed.**
 
 ## Decisions
 
