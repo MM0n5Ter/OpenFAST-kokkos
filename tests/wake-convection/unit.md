@@ -4,6 +4,8 @@ Analysis: [notes/olaf-convection-placement.md](../../notes/olaf-convection-place
 
 ## Status (2026-12-20)
 
+- **System-gate phase skipped by the user (2026-12-20).** R6, R8, system claim 1 beyond the four smoke decks, P2, P4, P6 and A8 (CUDA build) are not run for this unit; the evidence is L0, the mutation check and the `ad_BAR_OLAF` smoke runs.
+
 - **Port + L0 + shim phase done (CPU, host space).** K1–K7 run in C++/Kokkos (`DefaultHostExecutionSpace`, unmanaged views through `types/FVW_Views.hpp`) behind the frozen interfaces; every routine is shimmed in the overlay (`FVW.f90`, `FVW_Subs.f90`). L0: strict = fast = pin bitwise, double and single, OpenMP 1/4/8 threads and Serial. Mutations: every non-equivalent mutant caught. `u15-omp` and `u15-off` OpenFAST trees build and link; A1, A2, A5 pass. Smoke `ad_BAR_OLAF` (+ rk4, frozen-NW, FreeWakeStart-inside decks) vs the pin: strict byte-identical.
 - Next phase (orchestrator): R6, R8, P2, P4 on `med`; the modified decks of "Tests" as full R-gates.
 - Earlier: analysis done 2026-12-20. D1 decided by the user (include the wind-point pack); D2–D4 taken as recommended (user said go ahead with the port, did not object).
