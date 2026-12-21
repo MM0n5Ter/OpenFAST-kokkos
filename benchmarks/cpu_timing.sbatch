@@ -29,9 +29,14 @@ ln -sfn $PIN $W/builds/build-pin; ln -sfn $OMP $W/builds/build-omp
 CPU=$(grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //')
 echo "node $(hostname) cpu '$CPU' cores $(nproc) mem $(free -g | awk '/Mem:/{print $2}')G pin=$PIN port=$OMP"
 cd $REPO/benchmarks
+# Runs a command; prints "<name> maxrss_kb=N" (peak RSS over all waited-for descendants) to stderr.
+RSS='import resource,subprocess,sys
+rc=subprocess.call(sys.argv[2:])
+print(sys.argv[1], "maxrss_kb=%d" % resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, file=sys.stderr)
+sys.exit(rc)'
 step() {  # step <name> <command...>: wall time, exit code and peak RSS of the step
   local name=$1; shift; local t0=$(date +%s)
-  /usr/bin/time -f "$name maxrss_kb=%M" "$@" > $W/$name.out 2> $W/$name.err
+  $PY -c "$RSS" "$name" "$@" > $W/$name.out 2> $W/$name.err
   local rc=$?
   echo "STEP $name rc=$rc wall_s=$(( $(date +%s) - t0 )) $(grep -h maxrss_kb $W/$name.err | tail -1)"
 }

@@ -51,9 +51,14 @@ GPU=$(nvidia-smi --query-gpu=name --format=csv,noheader | head -1)
   echo "sections '$SECTIONS' repeats b3=$REPEATS_B3 b1=$REPEATS_B1 b2=$REPEATS_B2"
   nvidia-smi --query-gpu=name,memory.total,driver_version,clocks.max.sm --format=csv,noheader; } | tee $W/node.txt
 cd $REPO/benchmarks
+# Runs a command; prints "<name> maxrss_kb=N" (peak RSS over all waited-for descendants) to stderr.
+RSS='import resource,subprocess,sys
+rc=subprocess.call(sys.argv[2:])
+print(sys.argv[1], "maxrss_kb=%d" % resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, file=sys.stderr)
+sys.exit(rc)'
 step() {  # step <name> <command...>: wall time, exit code and peak RSS of the step
   local name=$1; shift; local t0=$(date +%s)
-  /usr/bin/time -f "$name maxrss_kb=%M" "$@" > $W/$name.out 2> $W/$name.err
+  $PY -c "$RSS" "$name" "$@" > $W/$name.out 2> $W/$name.err
   local rc=$?
   echo "STEP $name rc=$rc wall_s=$(( $(date +%s) - t0 )) $(grep -h maxrss_kb $W/$name.err | tail -1)"
 }
