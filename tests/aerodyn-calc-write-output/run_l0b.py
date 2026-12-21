@@ -200,7 +200,9 @@ def main():
             compile_fortran(path, "-DOPENFAST_KOKKOS", "-c", overlay_src / "aerodyn/src/AeroDyn_IO.f90",
                             "-o", "candidate.o")
             objects.append("candidate.o")
-            for unit, src in (("aerodyn-setoutparam", "setoutparam"), (HERE.name, "calc_write_output")):
+            for unit, src in (("aerodyn-setoutparam", "setoutparam"), (HERE.name, "calc_write_output"),
+                              ("aerodyn-set-vtk-default-blade-params", "vtk_blade"),
+                              ("aerodyn-set-cant-angle", "cant_angle")):
                 obj = src + ".o"
                 subprocess.run([cxx, "-std=c++20", "-O3", "-ffp-contract=off", "-c",
                                 overlay_src / f"kokkos/src/{unit}/{src}.cpp", "-o", obj],

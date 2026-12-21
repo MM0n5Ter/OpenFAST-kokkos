@@ -1,0 +1,13 @@
+mode,file,symbol,lines_hit,lines_total,edges_hit,edges_total
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_ad.,3,3,0,0
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_ad.,7,7,4,4
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_fvw.,3,3,2,2
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_fvw.,1,1,0,0
+inlinecov,calc_write_output.cpp,rotor_summaryId,6,6,2,2
+inlinecov,calc_write_output.cpp,ofk_output_rotor_summary_r8,1,1,0,0
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_ad.,3,3,0,0
+releasecov,AeroDyn_IO.f90,calc_writeoutput_ad.,7,7,4,4
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_fvw.,3,3,2,2
+releasecov,AeroDyn_IO.f90,calc_writeoutput_fvw.,1,1,0,0
+releasecov,calc_write_output.cpp,rotor_summaryId,6,6,2,2
+releasecov,calc_write_output.cpp,ofk_output_rotor_summary_r8,1,1,0,0

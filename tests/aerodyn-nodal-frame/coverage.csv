@@ -1,0 +1,9 @@
+mode,file,symbol,lines_hit,lines_total,edges_hit,edges_total
+inlinecov,oracle.f90,MOD_calc_writeallbldndoutput ,6,6,18,18
+inlinecov,AeroDyn_AllBldNdOuts_IO.f90,MOD_calc_writeallbldndoutput ,1,1,1,2
+inlinecov,nodal_output.cpp,polar_framesId,13,13,8,8
+inlinecov,nodal_output.cpp,ofk_nodal_frame_r8,1,1,0,0
+releasecov,oracle.f90,MOD_calc_writeallbldndoutput ,6,6,18,18
+releasecov,AeroDyn_AllBldNdOuts_IO.f90,MOD_calc_writeallbldndoutput ,1,1,1,2
+releasecov,nodal_output.cpp,polar_framesId,13,13,8,8
+releasecov,nodal_output.cpp,ofk_nodal_frame_r8,1,1,0,0

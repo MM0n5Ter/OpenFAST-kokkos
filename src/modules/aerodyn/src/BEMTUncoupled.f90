@@ -897,7 +897,9 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
 
    real(R8Ki), parameter :: InductionLimit = 1000000.0_R8Ki
 
+#ifdef OPENFAST_KOKKOS
    real(R8Ki) :: yaw_cos
+#endif
 
    IsValidSolution  = .true.
 
@@ -909,11 +911,17 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
    ! Temporary variables:
    !.....................................................
    effectiveYaw = abs( CHI0 )
+#ifdef OPENFAST_KOKKOS
    yaw_cos = cos(effectiveYaw)
    if (equalrealnos(yaw_cos,0.0_R8Ki)) then
         effectiveYaw = effectiveYaw + sqrt(epsilon(effectiveYaw))
         yaw_cos = cos(effectiveYaw)
    endif
+#else
+   if (equalrealnos(cos(effectiveYaw),0.0_R8Ki)) then
+        effectiveYaw = effectiveYaw + sqrt(epsilon(effectiveYaw))
+   endif
+#endif
    !effectiveYaw =  min( 40.0_R8Ki*D2R, effectiveYaw )
    sphi = sin(real(phi,R8Ki))
    cphi = cos(real(phi,R8Ki))
@@ -932,9 +940,15 @@ subroutine inductionFactors2( BEM_Mod, B, r, chord, phi, cn, ct, Vx, Vy, drdz,ca
    k = k*kCorrectionFactor**2
 
 
+#ifdef OPENFAST_KOKKOS
    if (.not.MomentumCorr) then
        ac = ac_from_cos(yaw_cos)
        k0 = ac / (1.0_R8Ki-ac)
+#else
+   ac = ac_val(effectiveYaw)
+   k0 = ac / (1.0_R8Ki-ac)
+   if (.not.MomentumCorr) then
+#endif
        if (k <= k0 ) then
            if (VxCorrected > 0.0) then
                a = k/(k+1.0)
@@ -994,6 +1008,7 @@ end subroutine inductionFactors2
 !> Return critical value above which the high thrust correction is applied
 !! Note: since we use the convention for a such that "Wn =- an Un" (and not Wn = - a0 U0)
 !! Then an = a0/cos(chi)
+#ifdef OPENFAST_KOKKOS
 real(R8Ki) function ac_val(chi)
    real(R8Ki), intent(in) :: chi
    ac_val = ac_from_cos(cos(chi))
@@ -1004,6 +1019,14 @@ pure real(R8Ki) function ac_from_cos(yaw_cos)
    ! Keep the default-kind literal used by the pin.
    ac_from_cos = min(0.35/yaw_cos, 0.5_R8Ki)
 end function ac_from_cos
+#else
+real(R8Ki) function ac_val(chi)
+   implicit none
+   real(R8Ki), intent(in) :: chi
+   ac_val = 0.35/cos(chi) ! See e.g. Spera
+   ac_val = min( ac_val, 0.5_R8Ki )
+end function ac_val
+#endif
 
 !-----------------------------------------------------------------------------------------
 !> Solve for `a` by equating thrust between

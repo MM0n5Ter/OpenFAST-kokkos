@@ -1,0 +1,7 @@
+{
+  "modules/aerodyn/aerodyn_driver.exe": "c06c0ce6262200c80047bdb7e2a5029aa50110687a8bede2588731977acd2934",
+  "unit_tests/aerodyn_utest.exe": "a67331362cc6212960a5341d82a0b52ca704019b3b5e852bc4cb3914563fe1e6",
+  "glue-codes/openfast/openfast.exe": "9ac251cb1bc9622722aad4de518145c493774f2ed6bc73d46af9eb4e8e24c880",
+  "modules/openfast-library/libopenfastlib.dll": "05aafa8c8ee644fa171fd514528b92f77b7705dd95d8a3c0de146eab7d494c44",
+  "modules/aerodyn/libaerodyn_inflow_c_binding.dll": "cc0f57669f6f7def5becf75dea457eca2e6f48c1361e28dd5200e525dcad20b1"
+}

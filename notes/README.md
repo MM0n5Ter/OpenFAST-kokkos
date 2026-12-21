@@ -24,6 +24,27 @@ These are working notes. Numbers were measured on `deps/openfast` at `12fa3fc` w
 - [benchmarks.md](benchmarks.md): **the three benchmark applications** for the final presentation (elliptical wing, flow past a cylinder, NREL Phase VI + BAR), what each delivers, metrics, and work packages with resources.
 - [harness.md](harness.md): **how to build the test harness for each translated file or library**: L0 oracle tests, regression, API checks and performance runs
 - [bemt-dbemt-placement.md](bemt-dbemt-placement.md): initial BEMT/DBEMT call graph, placement and differential-test audit
+- [Job 4 CPU review](job4-review.md) links the 23 unit cards and compares the saved regression and timing records.
 - [aerodyn-setoutparam-placement.md](aerodyn-setoutparam-placement.md) records the Job 4 channel-selection contract and proposed L0 cases.
 - [aerodyn-calc-write-output-placement.md](aerodyn-calc-write-output-placement.md) records the Job 4 ordinary-output interface, state ownership and proposed L0 cases.
 - [aerodyn-calc-write-all-bld-nd-output-placement.md](aerodyn-calc-write-all-bld-nd-output-placement.md) records the Job 4 all-blade-node interface and L0 plan.
+- [aerodyn-set-vtk-default-blade-params-placement.md](aerodyn-set-vtk-default-blade-params-placement.md) records the Job 4 VTK fallback geometry, undefined status reads and L0 plan.
+- [aerodyn-bld-nd-outs-set-out-param-placement.md](aerodyn-bld-nd-outs-set-out-param-placement.md) inventories Job 4 I/O and proposes nodal channel selection through the existing public setup procedure.
+- [aerodyn-all-bld-nd-outs-init-out-placement.md](aerodyn-all-bld-nd-outs-init-out-placement.md) maps the Job 4 nodal header order, fixed widths and warning threshold.
+- [aerodyn-all-bld-nd-outs-set-parameters-placement.md](aerodyn-all-bld-nd-outs-set-parameters-placement.md) maps Job 4 node selection, partial reads and range errors.
+- [aerodyn-set-cant-angle-placement.md](aerodyn-set-cant-angle-placement.md) covers the Job 4 blade cant angle and endpoint stencils.
+- [aerodyn-set-vtk-surface-placement.md](aerodyn-set-vtk-surface-placement.md) covers Job 4 tower radius scaling and VTK surface ownership.
+- [aerodyn-read-blade-inputs-placement.md](aerodyn-read-blade-inputs-placement.md) covers Job 4 blade angle conversion and the straight-blade reset.
+- [aerodyn-calc-max-radius-placement.md](aerodyn-calc-max-radius-placement.md) covers the FVW projected radius and remaining Job 4 inventory.
+- [aerodyn-rotor-scalars-placement.md](aerodyn-rotor-scalars-placement.md) covers FVW rotor speed, skew angle and precision.
+- [aerodyn-bemt-output-radius-placement.md](aerodyn-bemt-output-radius-placement.md) covers the non-FVW radius scan in Calc_WriteOutput.
+- [aerodyn-rotor-loads-placement.md](aerodyn-rotor-loads-placement.md) covers hub and blade-root load rotations.
+- [aerodyn-hub-wind-power-placement.md](aerodyn-hub-wind-power-placement.md) covers disk-average wind and individual blade power.
+- [aerodyn-buoyancy-loads-placement.md](aerodyn-buoyancy-loads-placement.md) covers buoyancy and nacelle drag frame conversions.
+- [aerodyn-node-velocities-placement.md](aerodyn-node-velocities-placement.md) covers tower and blade velocity transforms.
+- [aerodyn-induced-velocity-placement.md](aerodyn-induced-velocity-placement.md) covers global BEMT induced velocity.
+- [aerodyn-section-kinematics-placement.md](aerodyn-section-kinematics-placement.md) covers selected BEMT and FVW velocities and angles.
+- [aerodyn-rotor-summary-placement.md](aerodyn-rotor-summary-placement.md) covers rotor speed, area, power and FVW tip speed ratio.
+- [aerodyn-output-angles-placement.md](aerodyn-output-angles-placement.md) covers azimuth, curvature, skew and tail angles.
+- [aerodyn-node-clearance-placement.md](aerodyn-node-clearance-placement.md) covers blade node clearance reporting.
+- [aerodyn-nodal-frame-placement.md](aerodyn-nodal-frame-placement.md) covers polar frames for all-blade nodal output.

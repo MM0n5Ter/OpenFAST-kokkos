@@ -69,7 +69,9 @@ def main():
     if args.overlay == "on":
         cpp = repo / "src/modules/kokkos/src"
         for unit, name in (("aerodyn-setoutparam", "setoutparam"),
-                           ("aerodyn-calc-write-output", "calc_write_output")):
+                           ("aerodyn-calc-write-output", "calc_write_output"),
+                           ("aerodyn-set-vtk-default-blade-params", "vtk_blade"),
+                           ("aerodyn-set-cant-angle", "cant_angle")):
             obj = name + ".o"
             run("g++", "-std=c++20", "-ffp-contract=off", *coverage,
                 "-c", cpp / unit / (name + ".cpp"), "-o", obj)

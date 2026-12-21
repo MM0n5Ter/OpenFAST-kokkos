@@ -203,10 +203,13 @@ CONTAINS
 !----------------------------------------------------------------------------------------------------------------------------------
 
 !----------------------------------------------------------------------------------------------------------------------------------
-!> This subroutine populates the headers with the blade node outputs.  The iteration cycle is blade:node:channel (channel iterated
+!> This subroutine populates the headers with the blade node outputs.  The iteration cycle is channel:blade:node (node iterated
 !! fastest).  If this iteration order is changed, it should be changed in the Calc_WriteAllBldNdOutput routine as well.
 SUBROUTINE AllBldNdOuts_InitOut( InitOut, p, InputFileData, ErrStat, ErrMsg )
 
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_int, c_char
+#endif
    TYPE(RotInitOutputType),      INTENT(INOUT)  :: InitOut                          ! output data
    TYPE(RotParameterType),       INTENT(IN   )  :: p                                ! The rotor parameters
    TYPE(RotInputFile),           INTENT(IN   )  :: InputFileData                    ! All the data in the AeroDyn input file (want Blade Span for channel name)
@@ -214,12 +217,26 @@ SUBROUTINE AllBldNdOuts_InitOut( InitOut, p, InputFileData, ErrStat, ErrMsg )
    CHARACTER(*),                 INTENT(  OUT)  :: ErrMsg                           ! The error message, if an error occurred
 
    INTEGER(IntKi)                               :: INDX                             ! Index count within WriteOutput
+#ifdef OPENFAST_KOKKOS
+   integer(IntKi) :: channel, span
+   interface
+      subroutine ofk_nodal_headers(blades, count, nodes, width, name, units, headers, output_units) &
+            bind(C, name='ofk_nodal_headers')
+         import :: c_int, c_char
+         integer(c_int), value :: blades, count, width
+         integer(c_int), intent(in) :: nodes(*)
+         character(kind=c_char), intent(in) :: name(*), units(*)
+         character(kind=c_char), intent(out) :: headers(*), output_units(*)
+      end subroutine
+   end interface
+#else
    INTEGER(IntKi)                               :: IdxBlade                         ! Counter to which blade we are on
    INTEGER(IntKi)                               :: IdxNodeOut                       ! Counter to the blade node we ae on
    INTEGER(IntKi)                               :: IdxNode                          ! Counter to the blade node we ae on
    INTEGER(IntKi)                               :: IdxChan                          ! Counter to the channel we are outputting.
    CHARACTER(16)                                :: ChanPrefix                       ! Name prefix (AB#N###)
    CHARACTER(6)                                 :: TmpChar                          ! Temporary char array to hold the node digits (3 places only!!!!)
+#endif
    CHARACTER(*), PARAMETER                      :: RoutineName = ('AllBldNdOuts_InitOut')
 
 
@@ -229,7 +246,7 @@ SUBROUTINE AllBldNdOuts_InitOut( InitOut, p, InputFileData, ErrStat, ErrMsg )
 
 
 
-         ! Warn if we will run into issues with more than 99 nodes.
+         ! Warn if we will run into issues with more than 999 nodes.
       IF (p%NumBlNds > 999 ) CALL SetErrStat(ErrID_Severe,'More than 999 blade nodes in use.  Output channel headers will not '// &
             'correctly reflect blade stations beyond 999. Modifications to the variable ChanLen in FAST are required.',ErrStat,ErrMsg,RoutineName)
 
@@ -239,6 +256,17 @@ SUBROUTINE AllBldNdOuts_InitOut( InitOut, p, InputFileData, ErrStat, ErrMsg )
          ! NOTE: we populate invalid names as well (some names are not valid outputs for certain configurations).  That means we will have zeros in those values.
       INDX = p%NumOuts + p%AA%numOuts + 1       ! The WriteOutput array is sized to p%NumOuts + p%AA%numOuts + AllBldNdOuts
 
+#ifdef OPENFAST_KOKKOS
+      ! Empty lists can leave the node, channel and destination arrays unallocated.
+      if (p%BldNd_NumOuts <= 0 .or. p%BldNd_BladesOut <= 0 .or. p%BldNd_NumNodesOut <= 0) return
+      span = p%BldNd_BladesOut * p%BldNd_NumNodesOut
+      do channel = 1, p%BldNd_NumOuts
+         call ofk_nodal_headers(int(p%BldNd_BladesOut,c_int), int(p%BldNd_NumNodesOut,c_int), &
+              p%BldNd_BlOutNd, int(ChanLen,c_int), p%BldNd_OutParam(channel)%Name, p%BldNd_OutParam(channel)%Units, &
+              InitOut%WriteOutputHdr(INDX:INDX+span-1), InitOut%WriteOutputUnt(INDX:INDX+span-1))
+         INDX = INDX + span
+      end do
+#else
       DO IdxChan=1,p%BldNd_NumOuts
 
          DO IdxBlade=1,p%BldNd_BladesOut
@@ -259,6 +287,7 @@ SUBROUTINE AllBldNdOuts_InitOut( InitOut, p, InputFileData, ErrStat, ErrMsg )
          ENDDO
 
       ENDDO
+#endif
 
 END SUBROUTINE AllBldNdOuts_InitOut
 
@@ -337,6 +366,18 @@ SUBROUTINE Calc_WriteAllBldNdOutput( p, p_AD, u, m, m_AD, x, y, OtherState, RotI
 
    end enum
    interface
+      subroutine nodal_frame(blades, turn, hub, frames) &
+#ifdef OPENFAST_DOUBLE_PRECISION
+            bind(C,name='ofk_nodal_frame_r8')
+#else
+            bind(C,name='ofk_nodal_frame_r4')
+#endif
+         import :: c_int, ReKi, R8Ki
+         integer(c_int), value :: blades
+         real(ReKi), value :: turn
+         real(R8Ki), intent(in) :: hub(3,3)
+         real(ReKi), intent(out) :: frames(3,3,*)
+      end subroutine
       subroutine nodal_eval(op, count, nodes, out, axis, scale, degrees, half_turn, full_turn, a, b, c, basis) &
 #ifdef OPENFAST_DOUBLE_PRECISION
             bind(C,name='ofk_nodal_eval_r8')
@@ -358,14 +399,8 @@ SUBROUTINE Calc_WriteAllBldNdOutput( p, p_AD, u, m, m_AD, x, y, OtherState, RotI
    if (p%BldNd_BladesOut <= 0 .or. p%BldNd_NumOuts <= 0) return
    fvw = p_AD%Wake_Mod == WakeMod_FVW
    if (fvw) W2B => p_AD%FVW%Bld2Wings(iRot,:)
-   ! Preserve the pin's mixed-kind MATMUL and physical blade spacing.
-      do iB=1,p%NumBlades
-         psi_hub = TwoPi*(real(iB-1,ReKi))/real(p%NumBlades,ReKi)
-         R_ph(1,1:3) = (/ 1.0_ReKi, 0.0_ReKi    , 0.0_ReKi     /)
-         R_ph(2,1:3) = (/ 0.0_ReKi, cos(psi_hub), sin(psi_hub) /)
-         R_ph(3,1:3) = (/ 0.0_ReKi,-sin(psi_hub), cos(psi_hub) /)
-         R_pi(1:3,1:3,iB) = matmul(R_ph, u%HubMotion%Orientation(1:3,1:3,1) )
-      enddo
+   ! Physical blade spacing is independent of the requested output count.
+   if (p%NumBlades > 0) call nodal_frame(p%NumBlades, TwoPi, u%HubMotion%Orientation(:,:,1), R_pi)
 
    iOut = p%NumOuts + p%AA%numOuts + 1
    do IdxChan=1,p%BldNd_NumOuts
@@ -1766,6 +1801,9 @@ SUBROUTINE AllBldNdOuts_SetParameters( InputFileData, p, p_AD, ErrStat, ErrMsg )
 !..................................................................................................................................
 
 
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_int
+#endif
       ! Passed variables:
 
    TYPE(AD_InputFile),           INTENT(IN   )  :: InputFileData    !< Data stored in the module's input file
@@ -1778,7 +1816,24 @@ SUBROUTINE AllBldNdOuts_SetParameters( InputFileData, p, p_AD, ErrStat, ErrMsg )
    CHARACTER(4)                                 :: NodeStr
    CHARACTER(1024)                              :: LineStr
    INTEGER                                      :: IOS
+#ifdef OPENFAST_KOKKOS
+   integer(c_int) :: invalid
+   interface
+      subroutine ofk_nodal_all_nodes(n, nodes) bind(C, name='ofk_nodal_all_nodes')
+         import :: c_int
+         integer(c_int), value :: n
+         integer(c_int), intent(out) :: nodes(*)
+      end subroutine
+      subroutine ofk_nodal_check_nodes(n, nodes, incomplete, sentinel, used, invalid) bind(C, name='ofk_nodal_check_nodes')
+         import :: c_int
+         integer(c_int), value :: n, incomplete, sentinel
+         integer(c_int), intent(in) :: nodes(*)
+         integer(c_int), intent(out) :: used, invalid
+      end subroutine
+   end interface
+#else
    INTEGER                                      :: I
+#endif
 
       ! local variables
    character(*), parameter                  :: RoutineName = 'AllBldNdOuts_SetParameters'
@@ -1817,9 +1872,13 @@ SUBROUTINE AllBldNdOuts_SetParameters( InputFileData, p, p_AD, ErrStat, ErrMsg )
          SELECT CASE (TRIM(NodeStr))
          CASE ("ALL")
             p%BldNd_NumNodesOut = p%NumBlNds
+#ifdef OPENFAST_KOKKOS
+            if (p%NumBlNds > 0) call ofk_nodal_all_nodes(int(p%NumBlNds,c_int), p%BldNd_BlOutNd)
+#else
             DO I=1,p%BldNd_NumNodesOut
                p%BldNd_BlOutNd(i) = i
             END DO
+#endif
          CASE ("TIP")
             p%BldNd_NumNodesOut = 1
             p%BldNd_BlOutNd(1) = p%NumBlNds
@@ -1837,6 +1896,21 @@ SUBROUTINE AllBldNdOuts_SetParameters( InputFileData, p, p_AD, ErrStat, ErrMsg )
          end if
 
          READ (LineStr, *,IOSTAT=IOS) p%BldNd_BlOutNd
+#ifdef OPENFAST_KOKKOS
+         ! Fortran owns list-directed parsing. Only incomplete reads use the sentinel.
+         if (p%NumBlNds > 0) then
+            call ofk_nodal_check_nodes(int(p%NumBlNds,c_int), p%BldNd_BlOutNd, merge(1_c_int,0_c_int,IOS/=0), &
+                 int(WrongNo,c_int), p%BldNd_NumNodesOut, invalid)
+            if (p%BldNd_NumNodesOut < 1) then
+               call SetErrStat(ErrID_Fatal,"Error reading numeric nodes from BldNd_BlOutNd.",ErrStat,ErrMsg,RoutineName)
+               return
+            else if (invalid /= 0) then
+               call SetErrStat(ErrID_Fatal,"Invalid node listed in BldNd_BlOutNd. Nodes must be in the range [1,"// &
+                    trim(num2lstr(p%NumBlNds))//"].",ErrStat,ErrMsg,RoutineName)
+               return
+            end if
+         end if
+#else
             IF (IOS /= 0) THEN
                DO I = 1, p%NumBlNds
                   IF ( p%BldNd_BlOutNd(I) .EQ. WrongNo ) THEN
@@ -1858,6 +1932,7 @@ SUBROUTINE AllBldNdOuts_SetParameters( InputFileData, p, p_AD, ErrStat, ErrMsg )
                   RETURN
                ENDIF
             END DO
+#endif
       END SELECT
    ELSE
       p%BldNd_NumNodesOut = 0
@@ -1895,6 +1970,9 @@ END SUBROUTINE AllBldNdOuts_SetParameters
 SUBROUTINE BldNdOuts_SetOutParam(BldNd_OutList, p, p_AD, ErrStat, ErrMsg )
 !..................................................................................................................................
 
+#ifdef OPENFAST_KOKKOS
+   use, intrinsic :: iso_c_binding, only: c_char, c_int
+#endif
    IMPLICIT                        NONE
 
       ! Passed variables
@@ -1912,6 +1990,18 @@ SUBROUTINE BldNdOuts_SetOutParam(BldNd_OutList, p, p_AD, ErrStat, ErrMsg )
    INTEGER                      :: J                                               ! Generic loop-counting index
    INTEGER                      :: INDX                                            ! Index for valid arrays
 
+#ifdef OPENFAST_KOKKOS
+   integer(c_int) :: rows(p%BldNd_NumOuts), signs(p%BldNd_NumOuts)
+   interface
+      subroutine ofk_nodal_channel_lookup(count, width, requests, nrows, name_width, names, matches, raw_signs) &
+            bind(C, name='ofk_nodal_channel_lookup')
+         import :: c_char, c_int
+         integer(c_int), value :: count, width, nrows, name_width
+         character(kind=c_char), intent(in) :: requests(*), names(*)
+         integer(c_int), intent(out) :: matches(*), raw_signs(*)
+      end subroutine
+   end interface
+#endif
    LOGICAL                      :: InvalidOutput(1:BldNd_MaxOutPts)                      ! This array determines if the output channel is valid for this configuration
    CHARACTER(*), PARAMETER      :: RoutineName = "BldNdOuts_SetOutParam"
 
@@ -2083,11 +2173,23 @@ SUBROUTINE BldNdOuts_SetOutParam(BldNd_OutList, p, p_AD, ErrStat, ErrMsg )
       ! Set index, name, and units for all of the output channels.
       ! If a selected output channel is not available by this module set ErrStat = ErrID_Warn.
 
+#ifdef OPENFAST_KOKKOS
+   ! Pass only the requested prefix. Sequence association packs strided sections.
+   if (p%BldNd_NumOuts > 0) then
+      call ofk_nodal_channel_lookup(int(p%BldNd_NumOuts,c_int), int(ChanLen,c_int), BldNd_OutList(:p%BldNd_NumOuts), &
+           size(ValidParamAry,kind=c_int), int(OutStrLenM1,c_int), ValidParamAry, rows, signs)
+   end if
+#endif
    DO I = 1,p%BldNd_NumOuts
 
       p%BldNd_OutParam(I)%Name  = BldNd_OutList(I)
 
+#ifdef OPENFAST_KOKKOS
+      Indx = rows(I)
+      p%BldNd_OutParam(I)%SignM = signs(I)
+#else
       Indx = FindValidChannelIndx(BldNd_OutList(I), ValidParamAry, p%BldNd_OutParam(I)%SignM)
+#endif
 
       if (p%BldNd_OutParam(I)%SignM /= 1) then   ! this won't be used
          CALL SetErrStat(ErrID_Severe, "Negative channels not allowed for nodal outputs. Resetting channel name.", ErrStat, ErrMsg, RoutineName)

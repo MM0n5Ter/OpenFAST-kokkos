@@ -1,0 +1,13 @@
+mode,channel,samples,differences,max_abs,peak_normalized
+strict,VUndxp,102,0,0.0,0.0
+strict,VUndyp,102,0,0.0,
+strict,VUndzp,102,0,0.0,
+strict,Fxp,102,0,0.0,0.0
+strict,Fyp,102,0,0.0,0.0
+strict,Fzp,102,0,0.0,0.0
+fast,VUndxp,102,0,0.0,0.0
+fast,VUndyp,102,0,0.0,
+fast,VUndzp,102,0,0.0,
+fast,Fxp,102,19,1.546140993013978e-11,1.5584797291902766e-15
+fast,Fyp,102,37,5.002220859751105e-12,2.5805557764447485e-15
+fast,Fzp,102,20,1.1368683772161603e-13,1.878334771935849e-14

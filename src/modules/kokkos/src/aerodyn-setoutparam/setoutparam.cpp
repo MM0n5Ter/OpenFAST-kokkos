@@ -46,7 +46,42 @@ int find_channel(std::string_view request, const char* names, int count, int wid
   return -1;
 }
 
+struct ChannelMatch {
+  int slot;
+  int sign;
+};
+
+ChannelMatch resolve_channel(std::string_view request, const char* names, int table_count, int table_width) {
+  const char first = request.front();
+  int sign = 1;
+  if (first == '-' || first == '_') {
+    request.remove_prefix(1);
+    sign = -1;
+  }
+  int match = find_channel(request, names, table_count, table_width);
+  if (match < 0 && (first == 'm' || first == 'M')) {
+    request.remove_prefix(1);
+    sign = -1;
+    match = find_channel(request, names, table_count, table_width);
+  }
+  return {match, sign};
+}
+
 }  // namespace
+
+// Preserve the prefix sign even for unknown or disabled nodal channels.
+// Rows are one-based (zero for unknown). Fortran owns the ID mask.
+extern "C" void ofk_nodal_channel_lookup(int request_count, int request_width, const char* requests,
+                                        int table_count, int table_width, const char* names,
+                                        int* matches, int* channel_signs) {
+  for (int i = 0; i < request_count; ++i) {
+    std::string_view request{requests + static_cast<std::size_t>(i) * request_width,
+                             static_cast<std::size_t>(request_width)};
+    const auto [slot, sign] = resolve_channel(request, names, table_count, table_width);
+    matches[i] = slot + 1;
+    channel_signs[i] = sign;
+  }
+}
 
 extern "C" void ofk_set_out_param_lookup(int request_count, int request_width, const char* requests,
                                         int table_count, int table_width, const char* names,
@@ -55,18 +90,7 @@ extern "C" void ofk_set_out_param_lookup(int request_count, int request_width, c
   for (int i = 0; i < request_count; ++i) {
     std::string_view request{requests + static_cast<std::size_t>(i) * request_width,
                              static_cast<std::size_t>(request_width)};
-    const char first = request.front();
-    int sign = 1;
-    if (first == '-' || first == '_') {
-      request.remove_prefix(1);
-      sign = -1;
-    }
-    int match = find_channel(request, names, table_count, table_width);
-    if (match < 0 && (first == 'm' || first == 'M')) {
-      request.remove_prefix(1);
-      sign = -1;
-      match = find_channel(request, names, table_count, table_width);
-    }
+    const auto [match, sign] = resolve_channel(request, names, table_count, table_width);
     // The mask starts at Fortran index zero. Return positive table indices in
     // Fortran's indexing, zero for known disabled, and -1 for unknown names.
     if (match < 0) {

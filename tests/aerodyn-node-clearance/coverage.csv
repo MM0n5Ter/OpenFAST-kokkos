@@ -1,0 +1,9 @@
+mode,file,symbol,lines_hit,lines_total,edges_hit,edges_total
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_ad.,15,15,18,18
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_ad.,8,8,10,10
+inlinecov,calc_write_output.cpp,node_clearanceId,6,6,4,4
+inlinecov,calc_write_output.cpp,ofk_output_clearance_r8,1,1,0,0
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_ad.,15,15,18,18
+releasecov,AeroDyn_IO.f90,calc_writeoutput_ad.,8,8,10,10
+releasecov,calc_write_output.cpp,node_clearanceId,6,6,4,4
+releasecov,calc_write_output.cpp,ofk_output_clearance_r8,1,1,0,0

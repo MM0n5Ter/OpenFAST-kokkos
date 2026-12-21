@@ -862,3 +862,41 @@ generated description. There were no production changes in this timing
 follow-up. Saved logs and scripts are under build-bemt-ablation.
 balanced.py writes balanced/driver.csv, affinity.py writes
 affinity/driver.csv and profile.py writes profile/stages.csv.
+
+## OFF critical induction threshold, 2026-12-16
+
+The VTK API audit on 7334d62 exposed a separate BEMT A5 issue. The
+private helper ac_from_cos introduced for yaw cosine reuse also entered
+the OFF archive. In the overlay BEMTUncoupled.f90, guard the cached
+cosine, the moved threshold calculation and that helper with
+OPENFAST_KOKKOS. OFF now evaluates the threshold before the momentum
+branch and keeps the pin's two assignments with default-kind 0.35
+(pin modules/aerodyn/src/BEMTUncoupled.f90:791–793,852–858). ON retains
+the measured optimization. There is no DBEMT change.
+
+[check_off_threshold.py](check_off_threshold.py) compares OFF to the
+original source and ON to the unmodified 7334d62 file. Use Windows
+Python with GNU nm and objdump on PATH and a new output directory.
+
+```sh
+python check_off_threshold.py "$BEFORE" "$OUT" "$PIN_R4" "$PIN_R8" "$PIN_OMP"
+```
+
+All six comparisons passed on GNU 16.2 x86-64. The checks include
+preprocessed statements, global symbols and disassembly with relocations
+for inductionFactors2, ac_val and the ON-only ac_from_cos. The first
+whole-object comparison detected embedded source line numbers in
+parametricStudy. Each of the six full disassemblies differed only at
+four I/O line immediates. OFF reference lines 1328/1329/1332/1335 and
+ON reference lines 1566/1567/1570/1573 map to 1589/1590/1593/1596
+with identical OPEN, WRITE, WRITE and CLOSE statements. The script
+checks both the statements and the corresponding instruction bytes.
+This diagnostic targets GNU x86-64 code generation.
+
+The fresh Release R8 OFF AeroDyn archive matches all 1,192 global
+module definitions from build-bemt-full-resume/pin under the VTK
+check_api.py counting rule. The only removal relative to build-vtk/off
+is __bemtuncoupled_MOD_ac_from_cos. Local evidence is in build-vtk/a5
+(before.f90, threshold, off/make.log and check.log). The archived
+ON system runs predate the correction. No previous L0, R5, system
+or timing campaign was repeated.

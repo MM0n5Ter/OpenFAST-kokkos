@@ -1,0 +1,13 @@
+mode,file,symbol,lines_hit,lines_total,edges_hit,edges_total
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_bemt.,7,7,0,0
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_bemt.,5,5,8,8
+inlinecov,AeroDyn_IO_ref.f90,calc_writeoutput_fvw.,7,7,0,0
+inlinecov,AeroDyn_IO.f90,calc_writeoutput_fvw.,5,5,8,8
+inlinecov,calc_write_output.cpp,section_kinematicsId,13,13,8,8
+inlinecov,calc_write_output.cpp,ofk_output_kinematics_r8,1,1,0,0
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_bemt.,7,7,0,0
+releasecov,AeroDyn_IO.f90,calc_writeoutput_bemt.,5,5,8,8
+releasecov,AeroDyn_IO_ref.f90,calc_writeoutput_fvw.,7,7,0,0
+releasecov,AeroDyn_IO.f90,calc_writeoutput_fvw.,5,5,8,8
+releasecov,calc_write_output.cpp,section_kinematicsId,13,13,8,8
+releasecov,calc_write_output.cpp,ofk_output_kinematics_r8,1,1,0,0
