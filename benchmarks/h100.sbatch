@@ -24,8 +24,8 @@
 #
 # Budget: one H100 here bills 1,876 billing-minutes per minute, and Slurm reserves the full -t.
 #   Full job (-t 0:50):     about 94,000 billing-minutes reserved.
-#   Headline only (b3 pass 1 + 1 GPU repeat, -t 0:20), about 37,500:
-#     sbatch -t 0:20:00 --export=ALL,SECTIONS=b3,REPEATS_B3=2 benchmarks/h100.sbatch
+#   Headline only (b3 pass 1 + 1 GPU repeat, -t 0:19), about 35,600 (fits the ~36,600 left on 2026-12-21):
+#     sbatch -t 0:19:00 --export=ALL,SECTIONS=b3,REPEATS_B3=2 benchmarks/h100.sbatch
 set -u
 T=/weka/scratch/jhu/zli426/zzhan381/Transformation
 REPO=$T/OpenFAST-kokkos
