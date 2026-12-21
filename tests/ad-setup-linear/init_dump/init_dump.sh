@@ -18,7 +18,7 @@ one() {
   local n=$1
   for t in pin1 pin2 ovr1; do
     local d=$W/$t; mkdir -p $d
-    for e in $src/*; do b=$(basename $e); [ "$b" = "$n" ] || [ -e $d/$b ] || ln -s $e $d/$b 2>/dev/null; done
+    for e in $src/*; do b=$(basename $e); [ "$b" = "$n" ] || [ -e $d/$b ] || ln -sfn $e $d/$b 2>/dev/null; done
     rm -rf $d/$n; cp -rL $src/$n $d/$n
     local exe=$PE; [ $t = ovr1 ] && exe=$OE
     ( cd $d/$n; if [ $K = ad ]; then $exe ad_driver.dvr; else $exe $n.fst; fi > dump_stdout.log 2>&1; echo $? > dump_rc )
@@ -38,3 +38,5 @@ one() {
 }
 export -f one; export PE OE W K src D
 printf '%s\n' "$@" | xargs -P ${OFK_P:-8} -I{} bash -c 'one {}'
+n=$(git -C $RT status --porcelain --untracked-files=all | wc -l)
+echo "r-test tree untouched: $([ $n = 0 ] && echo PASS || echo FAIL: $n entries)"
