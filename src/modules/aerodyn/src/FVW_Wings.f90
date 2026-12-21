@@ -11,6 +11,8 @@ module FVW_Wings
 #ifdef OPENFAST_KOKKOS
    use FVW_BiotSavart, only: PRECISION_UI, fourpi_inv, MIN_EXP_VALUE
    use, intrinsic :: iso_c_binding, only: c_int
+   use, intrinsic :: iso_c_binding, only: c_ptr     ! unit olaf-rest S2
+   use FVW_Views, only: ofk_handle                  ! unit olaf-rest S2: type views (MeshType through ofk_views_base)
 #endif
  
    implicit none
@@ -59,6 +61,20 @@ module FVW_Wings
       end subroutine ofk_cs_end
    end interface
    private :: OFK_CS_RK, ofk_cs_enabled, ofk_cs_begin, ofk_cs_wing, ofk_cs_build, ofk_cs_vvar, ofk_cs_end, ofk_cs_setup
+   ! Unit olaf-rest, sub-unit S2 fvw-step-host (tests/olaf-rest/unit.md): Wings_Panelling in plain C++
+   ! (modules/kokkos/src/olaf-rest/fvw_host.cpp). OFK_FVWH=fortran runs the pin's body.
+   interface
+      integer(c_int) function ofk_fvwh_enabled() bind(C, name='ofk_fvwh_enabled')
+         import :: c_int
+      end function ofk_fvwh_enabled
+      integer(c_int) function ofk_fvwh_wings_panelling(mh, nMesh, p, m) bind(C, name='ofk_fvwh_wings_panelling')
+         import :: c_int, c_ptr
+         type(c_ptr),    intent(in) :: mh(*)
+         integer(c_int), value      :: nMesh
+         type(c_ptr),    value      :: p, m
+      end function ofk_fvwh_wings_panelling
+   end interface
+   private :: ofk_fvwh_enabled, ofk_fvwh_wings_panelling, c_ptr, ofk_handle
 #endif
 
 contains
@@ -191,9 +207,21 @@ contains
       real(ReKi), dimension(3) :: DP_TE ! Distance between reference point and trailing edge
       real(ReKi), dimension(3) :: P1,P2,P3,P4,P5,P7,P8,P6,P9,P10
       real(ReKi), dimension(3) :: DP1, DP2, DP3
+#ifdef OPENFAST_KOKKOS
+      type(c_ptr) :: ofk_mh(size(Meshes))
+#endif
       ! Initialize ErrStat
       ErrStat = ErrID_None
       ErrMsg  = ""
+#ifdef OPENFAST_KOKKOS
+      ! Unit olaf-rest S2: plain C++; the pin's body below if OFK_FVWH=fortran or if the C++ refuses
+      if (ofk_fvwh_enabled() /= 0) then
+         do iW = 1, size(Meshes)
+            ofk_mh(iW) = ofk_handle(Meshes(iW))
+         enddo
+         if (ofk_fvwh_wings_panelling(ofk_mh, size(Meshes), ofk_handle(p), ofk_handle(m)) == 0) return
+      endif
+#endif
       ! --- Position of leading edge (LE) and trailing edge (TE)
       ! NOTE, this assumes one to one between InputMesh and FVW Mesh
       do iW = 1,p%nWings

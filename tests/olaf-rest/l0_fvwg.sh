@@ -7,6 +7,8 @@
 # One verdict line per case; details in <work>/l0_fvwg.log.
 #   tests/olaf-rest/l0_fvwg.sh <build tree> <work dir> [case ...]
 # Glue cases read the DISCON controllers from OFK_BASELINE (default: a tree where ctest built them).
+# The switch of the reference runs is OFK_L0_REF (default OFK_FVWG=fortran, sub-unit S1; OFK_FVWP=fortran for S3,
+# OFK_FVWH=fortran for S2); OFK_L0_MODE sets OFK_MODE (default strict).
 set -u
 KO=$1; W=$2; shift 2
 R=$(cd "$(dirname "$0")/../.." && pwd); RT=$R/deps/openfast/reg_tests/r-test; H=$R/tests/wake-wind
@@ -20,7 +22,8 @@ ln -sfn ${OFK_BASELINE:-/weka/scratch/jhu/zli426/zzhan381/Transformation/opt/bui
 bash $H/l0_ww.sh /bin/true $W/ww g2 gedge gend srcpnl fwlive > /dev/null 2>&1
 for x in $W/ww/cases/*; do [ -d $x ] && [ ! -L $x ] && ln -sfn $x $W/ad/ww_$(basename $x); done
 module load gcc/12.3.0 openblas/0.3.28 >/dev/null 2>&1 || true
-export OFK_MODE=strict OMP_NUM_THREADS=1
+export OFK_MODE=${OFK_L0_MODE:-strict} OMP_NUM_THREADS=1
+REF=${OFK_L0_REF:-OFK_FVWG=fortran}
 NP=${OFK_NP:-1}
 declare -A C=(
  [bar]="ad ad_BAR_OLAF -"  [barpart]="ad ad_BAR_OLAF_RegFunctionPart2 -"  [b1n2]="ad ad_B1n2_OLAF -"
@@ -71,7 +74,7 @@ CASES=${*:-bar barpart b1n2 ell helix kite quad sphere vawt rk4 frozen fwstart d
 for c in $CASES; do [ -n "${C[$c]:-}" ] || { echo "unknown case $c"; exit 2; }; build_case $c > /dev/null; done
 for c in $CASES; do
   set -- ${C[$c]}; d=$W/$1/$c
-  throttle; run $d ref1 OFK_FVWG=fortran & throttle; run $d ref2 OFK_FVWG=fortran & throttle; run $d fvwg &
+  throttle; run $d ref1 $REF & throttle; run $d ref2 $REF & throttle; run $d fvwg &
 done
 wait
 rc=0
