@@ -135,7 +135,8 @@ if __name__ == "__main__":
     parser.add_argument("--builds", type=Path, default=Path.cwd())
     parser.add_argument("--repo", type=Path, default=HERE.parents[1])
     parser.add_argument("--pin", type=Path)
-    parser.add_argument("--device", choices=["serial", "cpu", "both"], default="both")
+    parser.add_argument("--device", choices=["serial", "cpu", "both", "gpu"], default="both",
+                        help="gpu: only the CUDA port runs (strict, fast), e.g. for repeated GPU timings")
     parser.add_argument("--prepare-only", action="store_true")
     a = parser.parse_args()
     pin = a.pin or a.repo/"deps/openfast"
@@ -146,8 +147,8 @@ if __name__ == "__main__":
         refs = {k: output("git", "-C", str(p), "rev-parse", "HEAD")
                 for k, p in (("pin", pin), ("port", a.repo), ("rtest", rtest))}
         matrix = []
-        for n in ([1] if a.device == "serial" else [1, 8]):
+        for n in ([] if a.device == "gpu" else [1] if a.device == "serial" else [1, 8]):
             matrix.extend([("pin", n, ""), ("omp", n, "strict"), ("omp", n, "fast")])
-        if a.device == "both":
+        if a.device in ("both", "gpu"):
             matrix.extend([("cuda", 1, "strict"), ("cuda", 1, "fast")])
         measure(a.work, a.builds.resolve(), refs, a.device, matrix)
