@@ -1,0 +1,63 @@
+{
+  "method": "Differences in cumulative Codex counters over the listed migration turns, including in-turn validation. Excludes separate planning, later optimization, reporting, publication and benchmarking.",
+  "modules": {
+    "AeroAcoustics": {
+      "uncached_input_tokens": 732873,
+      "cached_input_tokens": 57930624,
+      "output_tokens": 362079,
+      "total_tokens": 59025576
+    },
+    "AeroDyn Setup / Linearization": {
+      "uncached_input_tokens": 1031356,
+      "cached_input_tokens": 51769344,
+      "output_tokens": 299378,
+      "total_tokens": 53100078
+    }
+  },
+  "stages": [
+    {
+      "module": "AeroAcoustics",
+      "turn": 7,
+      "stage": "TIPNOIS",
+      "start_utc": "2026-11-17T03:38:30.633000+00:00",
+      "through_utc": "2026-11-17T04:00:19.331000+00:00",
+      "uncached_input_tokens": 331117,
+      "cached_input_tokens": 9604352,
+      "output_tokens": 53918,
+      "total_tokens": 9989387
+    },
+    {
+      "module": "AeroAcoustics",
+      "turn": 11,
+      "stage": "Small procedures and composition",
+      "start_utc": "2026-12-07T20:49:18.589000+00:00",
+      "through_utc": "2026-12-07T21:14:52.882000+00:00",
+      "uncached_input_tokens": 128889,
+      "cached_input_tokens": 6193280,
+      "output_tokens": 62964,
+      "total_tokens": 6385133
+    },
+    {
+      "module": "AeroAcoustics",
+      "turn": 15,
+      "stage": "Full module and integration",
+      "start_utc": "2026-12-07T22:38:43.172000+00:00",
+      "through_utc": "2026-12-08T00:33:30.533000+00:00",
+      "uncached_input_tokens": 272867,
+      "cached_input_tokens": 42132992,
+      "output_tokens": 245197,
+      "total_tokens": 42651056
+    },
+    {
+      "module": "AeroDyn Setup / Linearization",
+      "turn": 26,
+      "stage": "Job 2 execution",
+      "start_utc": "2026-12-12T02:56:02.490000+00:00",
+      "through_utc": "2026-12-12T05:18:22.671000+00:00",
+      "uncached_input_tokens": 1031356,
+      "cached_input_tokens": 51769344,
+      "output_tokens": 299378,
+      "total_tokens": 53100078
+    }
+  ]
+}
