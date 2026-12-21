@@ -1,0 +1,5 @@
+label,files,files_identical,channels,channels_identical,max_rel_diff
+port-strict-omp1,5,5,2710,2710,0.000e+00
+port-fast-omp1,5,0,2710,1020,1.144e-12
+port-strict-h100,5,1,2710,1360,5.256e-14
+port-fast-h100,5,0,2710,1022,2.330e-12
